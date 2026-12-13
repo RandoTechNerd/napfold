@@ -17,7 +17,7 @@ export const MATERIALS = {
   Floor_Carpet: { color: "#b8a68e", rough: 1 }, Floor_Laminate: { color: "#c49a6c", rough: 0.6 }, Floor_Vinyl: { color: "#d8dcde", rough: 0.5 }, Floor_Wood: { color: "#a8784c", rough: 0.55 },
   Floor_Joists: { color: "#c8b48e", rough: 0.9 }, Stair_Oak: { color: "#b58a5a", rough: 0.55 },
   Deck_Timber: { color: "#9c6b43", rough: 0.75 }, Deck_Fascia: { color: "#7d5536", rough: 0.8 }, Wood_Teak: { color: "#8a5a35", rough: 0.6 },
-  Glass: { color: "#bfe3f5", rough: 0.05, opacity: 0.35 }, Demolish: { color: "#d9534f", rough: 1, opacity: 0.16 }, Frame_White: { color: "#f7f7f5", rough: 0.5 }, Stone_Sill: { color: "#cfcac0", rough: 0.8 },
+  Glass: { color: "#bfe3f5", rough: 0.05, opacity: 0.35 }, Curtain: { color: "#b49d7e", rough: 1, double: true }, Demolish: { color: "#d9534f", rough: 1, opacity: 0.16 }, Frame_White: { color: "#f7f7f5", rough: 0.5 }, Stone_Sill: { color: "#cfcac0", rough: 0.8 },
   Door_White: { color: "#f4f1ea", rough: 0.5 }, Door_Front: { color: "#2f4a5c", rough: 0.4 },
   Ceramic_White: { color: "#fbfbfb", rough: 0.15 }, Cabinet_Grey: { color: "#7c8a92", rough: 0.5 }, Worktop_Stone: { color: "#e8e4dc", rough: 0.25 }, Plinth_Dark: { color: "#2b2b2b", rough: 0.8 },
   Metal_White: { color: "#e9ecee", rough: 0.4, metal: 0.2 }, Metal_Dark: { color: "#3c4148", rough: 0.4, metal: 0.5 }, Metal_Corrugated: { color: "#aab1b8", rough: 0.35, metal: 0.7 },
@@ -36,14 +36,14 @@ const FLOOR_MAT = { carpet: "Floor_Carpet", laminate: "Floor_Laminate", vinyl: "
  * that floor); "cut" = floors below `level` whole, `level` itself sliced at cutH, nothing above.
  */
 export function buildScene(M, opts = {}) {
-  const { view = "full", cutH = 1.2, furnish = true } = opts;
+  const { view = "full", cutH = 1.2, furnish = true, curtains = false } = opts;   // curtains: the live 3D view only
   const levels = M.levels || [M];
   const focus = Math.min(opts.level ?? levels.length - 1, levels.length - 1);
   const parts = [];
   levels.forEach((L, i) => {
     if (view !== "full" && i > focus) return;
     const lv = view === "cut" && i === focus ? "cut" : "open";
-    for (const p of sceneForLevel(L, { view: lv, cutH, furnish }, i)) { shiftZ(p, L.z || 0); p.level = i; parts.push(p); }
+    for (const p of sceneForLevel(L, { view: lv, cutH, furnish, curtains }, i)) { shiftZ(p, L.z || 0); p.level = i; parts.push(p); }
   });
   // every roof is shown with the whole house; with a floor opened up, the roofs of floors below it stay on
   for (const rf of M.roofs || (M.roof ? [{ ...M.roof, level: levels.length - 1, z0: levels.at(-1).z + M.S.ceiling }] : []))
@@ -81,7 +81,7 @@ export function subtractRects(r, holes) {
   return pieces.filter((q) => q[2] - q[0] > 1e-3 && q[3] - q[1] > 1e-3);
 }
 
-function sceneForLevel(M, { view = "open", cutH = 1.2, furnish = true } = {}, levelIndex = 0) {
+function sceneForLevel(M, { view = "open", cutH = 1.2, furnish = true, curtains = false } = {}, levelIndex = 0) {
   const { S } = M;
   const H = M.wallH ?? S.ceiling;
   const top = view === "cut" ? Math.min(cutH, S.ceiling) : H;
@@ -151,6 +151,29 @@ function sceneForLevel(M, { view = "open", cutH = 1.2, furnish = true } = {}, le
       ? [[f[0] - 0.05, Math.min(f[1], f[3]) + (out < 0 ? -0.05 : 0.01), o.z0 - 0.05], [f[2] + 0.05, Math.max(f[1], f[3]) + (out > 0 ? 0.05 : -0.01), o.z0 + 0.01]]
       : [[Math.min(f[0], f[2]) + (out < 0 ? -0.05 : 0.01), f[1] - 0.05, o.z0 - 0.05], [Math.max(f[0], f[2]) + (out > 0 ? 0.05 : -0.01), f[3] + 0.05, o.z0 + 0.01]];
     add({ kind: "box", name: `Sill_${o.id}`, group: "windows", mat: "Stone_Sill", min: sill[0], max: sill[1] });
+  }
+
+  // ---- curtains: a pleated panel gathered at each side of every window and sliding door, just inside the glass, so
+  // a window reads as a lived-in room from outside (the room itself stays the model's own furniture). Only in the live
+  // 3D view (opts.curtains): drawings, IFC and BREPcode describe the building, not its soft furnishings ----
+  for (const o of curtains ? ops.filter((x) => !x.isDoor || x.type === "slider") : []) {
+    const f = o.foot, v = o.axis === "v", out = o.toSide < 0 ? 1 : -1;
+    const span = v ? [f[1], f[3]] : [f[0], f[2]], W = span[1] - span[0];
+    if (W < 0.5) continue;
+    const inner = v ? (out > 0 ? f[0] : f[2]) : (out > 0 ? f[1] : f[3]), t0 = inner - out * 0.07;   // 7 cm into the room
+    const isDoor = o.type === "slider", zb = isDoor ? 0.02 : Math.max(0.02, (o.z0 || 0) - 0.12), zt0 = isDoor ? o.h + 0.06 : (o.z0 || 0) + o.h + 0.1;
+    const zt = view === "cut" ? Math.min(zt0, top) : zt0;
+    if (zt - zb < 0.3) continue;
+    const pw = Math.min(0.6, Math.max(0.22, W * 0.2));
+    for (const [a0, a1] of [[span[0] - 0.04, span[0] - 0.04 + pw], [span[1] + 0.04 - pw, span[1] + 0.04]]) {
+      const n = Math.max(3, Math.round((a1 - a0) / 0.07)), verts = [], faces = [];
+      for (let i = 0; i <= n; i++) {
+        const a = a0 + ((a1 - a0) * i) / n, t = t0 - out * (i % 2 ? 0.035 : 0);
+        for (const z of [zb, zt]) verts.push(v ? [t, a, z] : [a, t, z]);
+      }
+      for (let i = 0; i < n; i++) { const b = i * 2; faces.push([b, b + 2, b + 3, b + 1]); }   // drawn double-sided
+      parts.push({ kind: "poly", name: `Curtain_${o.id}`, group: "fittings", mat: "Curtain", verts, faces });
+    }
   }
 
   // ---- sliding doors: two glazed panels in the wall, one in front of the other, closed ----

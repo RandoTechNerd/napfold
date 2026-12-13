@@ -334,7 +334,7 @@ export function dressHouse(house, { facade = [], floors = null, region = "us", l
       mesh.material = FRAME_DARK ??= new THREE.MeshStandardMaterial({ name: "Frame_Dark", color: LOOKS.frame.dark.color, roughness: 0.45, metalness: 0.4 });
     } else if (mat === "Glass") {
       // real windows in daylight read darker than the sky and mirror it: a deeper tint, more reflection
-      mesh.material = GLASS ??= new THREE.MeshStandardMaterial({ name: "Glass", color: "#566d7b", roughness: 0.03, metalness: 0.2, transparent: true, opacity: 0.72, envMapIntensity: 2 });
+      mesh.material = GLASS ??= new THREE.MeshStandardMaterial({ name: "Glass", color: "#5e7684", roughness: 0.03, metalness: 0.2, transparent: true, opacity: 0.5, envMapIntensity: 1.6 });
     } else if (/^Floor_/.test(mat || "")) {
       const key = { Floor_Laminate: "oak", Floor_Wood: "walnut", Floor_Carpet: "carpet", Floor_Vinyl: "vinyl" }[mat];
       if (!key) continue;

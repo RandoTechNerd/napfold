@@ -874,7 +874,7 @@ function rebuild(reframe = false) {
 }
 function show3d(reframe) {
   const M = out.model;
-  viewer.show(buildScene(M, { view, cutH, furnish: furnOn, level }), { facade: M.envEdges, floors: (M.levels || [M]).map((L) => ({ env: L.env, z0: L.z || 0, z1: (L.z || 0) + (L.wallH ?? M.S.ceiling) })), region: M.S.region, looks: M.S.looks || {} });
+  viewer.show(buildScene(M, { view, cutH, furnish: furnOn, level, curtains: true }), { facade: M.envEdges, floors: (M.levels || [M]).map((L) => ({ env: L.env, z0: L.z || 0, z1: (L.z || 0) + (L.wallH ?? M.S.ceiling) })), region: M.S.region, looks: M.S.looks || {} });
   const FL = (M.levels || [M])[Math.min(level ?? 0, (M.levels || [M]).length - 1)];
   const us = M.S.region === "us";
   const area = (a) => (us ? `${Math.round(a * 10.7639)} sq ft` : `${a.toFixed(1)} m²`);

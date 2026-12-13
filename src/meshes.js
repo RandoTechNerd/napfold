@@ -8,7 +8,7 @@ const matCache = new Map();
 export function materialFor(name) {
   if (matCache.has(name)) return matCache.get(name);
   const d = MATERIALS[name] || { color: "#cccccc", rough: 0.8 };
-  const m = new THREE.MeshStandardMaterial({ name, color: d.color, roughness: d.rough ?? 0.8, metalness: d.metal ?? 0, transparent: (d.opacity ?? 1) < 1, opacity: d.opacity ?? 1 });
+  const m = new THREE.MeshStandardMaterial({ name, color: d.color, roughness: d.rough ?? 0.8, metalness: d.metal ?? 0, transparent: (d.opacity ?? 1) < 1, opacity: d.opacity ?? 1, side: d.double ? THREE.DoubleSide : THREE.FrontSide });
   matCache.set(name, m);
   return m;
 }
@@ -30,7 +30,7 @@ export function fillHouse(house, parts) {
     if (g.index) g = g.toNonIndexed();
     g.deleteAttribute("uv");
     g.deleteAttribute("normal");
-    const objName = p.name.replace(/^Roof_\d+_\d+$/, "Roof").replace(/^Gable_\d+_\d+$/, "Gable_walls").replace(/^(Glass|Frame|Sill|Door)_.*/, "$1s").replace(/^Fitting_(.*)$/, "$1");
+    const objName = p.name.replace(/^Roof_\d+_\d+$/, "Roof").replace(/^Gable_\d+_\d+$/, "Gable_walls").replace(/^(Glass|Frame|Sill|Door|Curtain)_.*/, "$1s").replace(/^Fitting_(.*)$/, "$1");
     const key = `${objName}|${p.mat}|${p.group}`;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(g);

@@ -1,14 +1,15 @@
 // Steer a picture in 3D (prototype): a Gemini picture painted back onto Napfold's own model of the building, from the
-// exact camera it was made from, so the view can orbit freely. Every surface that camera saw shows the picture; what it
-// never saw (the back, the far sides, under balconies) keeps the model's own look. Trees, grass and roof clutter in the
-// model are hidden, because the picture has its own.
+// exact camera it was made from, so the view can orbit freely. The picture goes on the building and the ground just
+// round it (paving, ramp, a few metres of lawn), only where that camera saw them; what it never saw keeps the model's
+// own look. Windows keep the model's tinted glass and curtains, with the model's rooms behind. Further out is the
+// model's own lawn and trees, and far away a backdrop made from the picture's sky and treeline.
 //   const s = await steerPhoto(viewer, { photo: "demo/photo-0.jpg", camera: cameraJson, align: photos[0].align });
 //   s.set(false) shows the plain model again; s.dispose() takes it all away.
 // camera.json comes from tools/demo-depth.mjs: { position, quaternion, fov, aspect, near, far, crop: [cx, cy] }, crop
 // being the part of that camera's frame the 16:9 picture covers. align (photos.json) maps picture uv -> depth uv.
 import * as THREE from "three";
 
-const CLUTTER = /^(Tree|Grass)/;
+const KEEP_MODEL = /^(Glass|Curtain)$/;   // window glass and curtains stay the model's own
 
 export async function steerPhoto(viewer, { photo, back = null, camera: cj, align = null, mapSize = 2048 }) {
   const { scene, renderer } = viewer.three;
@@ -24,9 +25,17 @@ export async function steerPhoto(viewer, { photo, back = null, camera: cj, align
   // building hid from that camera comes from the second
   const tex = await load(photo), backTex = back ? await load(back) : tex;
 
-  // the picture's own trees and rooftop things replace the model's
+  // the building's footprint in the world (its site meshes left out): the picture covers it and a few metres round it
+  const box = new THREE.Box3(); viewer.three.house.traverse((o) => { if (o.isMesh && o.userData.group !== "site") box.expandByObject(o); });
+  const C = box.getCenter(new THREE.Vector3()), R = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
+  // the picture's own trees replace the model's near the building; further out the model's trees stay, and the
+  // model's grass blades everywhere (they keep off paving and the ramp on their own)
   const hidden = [];
-  scene.traverse((o) => { if (o.visible && CLUTTER.test(o.name || "")) { o.visible = false; hidden.push(o); } });
+  scene.traverse((o) => {
+    if (!o.visible) return;
+    const near = () => { const w = o.getWorldPosition(new THREE.Vector3()); return Math.hypot(w.x - C.x, w.z - C.z) < R + 7; };
+    if (/^Tree/.test(o.name || "") && near()) { o.visible = false; hidden.push(o); }
+  });
 
   // what that camera saw: the distance to the nearest surface along each of its rays (a shadow map, in metres)
   const ft = renderer.capabilities.isWebGL2 ? THREE.FloatType : THREE.HalfFloatType;
@@ -57,13 +66,14 @@ export async function steerPhoto(viewer, { photo, back = null, camera: cj, align
     uSteerPV: { value: PV }, uSteerV: { value: P.matrixWorldInverse }, uSteerPos: { value: P.position.clone() },
     uSteerTex: { value: tex }, uSteerBack: { value: backTex }, uSteerDist: { value: rt.texture }, uSteerDist2: { value: rt2.texture }, uSteerCrop: { value: new THREE.Vector2(cj.crop[0], cj.crop[1]) },
     uSteerInv: { value: inv }, uSteerT: { value: new THREE.Vector2(m[2], m[5]) }, uSteerOn: { value: 1 },
+    uSteerC: { value: new THREE.Vector2(C.x, C.z) }, uSteerR: { value: R },
   };
   const VERT_HEAD = "varying vec3 vSteerW; varying vec3 vSteerN;\n";
   const VERT_BODY = "vSteerW = (modelMatrix * vec4(transformed, 1.0)).xyz; vSteerN = normalize(mat3(modelMatrix) * objectNormal);\n";
   const FRAG_HEAD = `varying vec3 vSteerW; varying vec3 vSteerN;
 uniform mat4 uSteerPV; uniform mat4 uSteerV; uniform vec3 uSteerPos; uniform sampler2D uSteerTex; uniform sampler2D uSteerDist;
 uniform sampler2D uSteerBack; uniform sampler2D uSteerDist2; uniform float uSteerGround;
-uniform vec2 uSteerCrop; uniform mat3 uSteerInv; uniform vec2 uSteerT; uniform float uSteerOn;
+uniform vec2 uSteerCrop; uniform mat3 uSteerInv; uniform vec2 uSteerT; uniform float uSteerOn; uniform vec2 uSteerC; uniform float uSteerR;
 `;
   // seen by the picture's camera (nothing nearer along that ray), facing it, inside the picture: the picture's colour
   const FRAG_BODY = `
@@ -82,20 +92,17 @@ uniform vec2 uSteerCrop; uniform mat3 uSteerInv; uniform vec2 uSteerT; uniform f
       // ground the building hid from the camera: the picture with the building taken out
       float near2 = texture2D(uSteerDist2, vec2(uvF.x, 1.0 - uvF.y)).r;
       float seen2 = uSteerGround * (1.0 - smoothstep(0.05, 0.25, d - near2 - 0.02 * d / 30.0));
-      float w = inside * facing * edge;
+      // the ground only close to the building: 1 to 6 m out the picture fades into the model's own lawn
+      float close = 1.0 - uSteerGround * smoothstep(uSteerR + 1.0, uSteerR + 6.0, length(vSteerW.xz - uSteerC));
+      float w = inside * facing * edge * close;
       vec3 pic = mix(texture2D(uSteerBack, tuv).rgb, texture2D(uSteerTex, tuv).rgb, seen);
       gl_FragColor.rgb = mix(gl_FragColor.rgb, pic, w * max(seen, seen2));
-      // past the picture's edges the ground takes a soft wash of the picture's colours at that edge (a blurred lawn,
-      // not the model's striped one); fades out with distance past the edge
-      vec2 cl = clamp(tuv, 0.002, 0.998); float out_ = length(tuv - cl);
-      vec3 wash = texture2D(uSteerBack, cl, 6.0).rgb;
-      gl_FragColor.rgb = mix(gl_FragColor.rgb, wash, uSteerGround * (1.0 - inside * edge) * (1.0 - smoothstep(0.15, 0.9, out_)));
     }
   }
 `;
   const patched = [];
   const patch = (mat) => {
-    if (!mat || mat.userData.steer || !("onBeforeCompile" in mat) || mat.isShaderMaterial) return;
+    if (!mat || mat.userData.steer || !("onBeforeCompile" in mat) || mat.isShaderMaterial || KEEP_MODEL.test(mat.name || "")) return;
     const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey;
     mat.onBeforeCompile = (sh, r) => {
       if (prev) prev(sh, r);
@@ -109,12 +116,26 @@ uniform vec2 uSteerCrop; uniform mat3 uSteerInv; uniform vec2 uSteerT; uniform f
   };
   scene.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach(patch); });
 
+  // far away: the picture's sky and treeline (from the picture without the building) round the whole scene, a band
+  // tiled four times round, mirrored so the joins match, fading into the sky at its top
+  const img = backTex.image, bw = 1024, bh = Math.round(bw * (img.height * 0.42) / img.width), cv = document.createElement("canvas");
+  cv.width = bw * 4; cv.height = bh; const g = cv.getContext("2d");
+  for (let i = 0; i < 4; i++) { g.save(); if (i % 2) { g.translate(bw * (i + 1), 0); g.scale(-1, 1); g.drawImage(img, 0, 0, img.width, img.height * 0.42, 0, 0, bw, bh); } else g.drawImage(img, 0, 0, img.width, img.height * 0.42, bw * i, 0, bw, bh); g.restore(); }
+  const fade = g.createLinearGradient(0, 0, 0, bh * 0.45); fade.addColorStop(0, "rgba(0,0,0,1)"); fade.addColorStop(1, "rgba(0,0,0,0)");
+  g.globalCompositeOperation = "destination-out"; g.fillStyle = fade; g.fillRect(0, 0, cv.width, bh * 0.45);
+  const btex = new THREE.CanvasTexture(cv); btex.colorSpace = THREE.SRGBColorSpace; btex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  // standing on the lawn's far edge (the ground is a 60 m disc), so no gap opens between lawn and treeline
+  const RB = 57, HB = RB * 0.45;
+  const backdrop = new THREE.Mesh(new THREE.CylinderGeometry(RB, RB, HB, 96, 1, true), new THREE.MeshBasicMaterial({ map: btex, side: THREE.BackSide, transparent: true, depthWrite: false, fog: false }));
+  backdrop.name = "Steer_backdrop"; backdrop.position.set(C.x, box.min.y - 1 + HB / 2, C.z); backdrop.renderOrder = -1;
+  scene.add(backdrop);
+
   return {
     camera: P,
-    set(on) { U.uSteerOn.value = on ? 1 : 0; hidden.forEach((o) => (o.visible = !on)); },
+    set(on) { U.uSteerOn.value = on ? 1 : 0; hidden.forEach((o) => (o.visible = !on)); backdrop.visible = on; },
     dispose() {
       for (const mat of patched) { const s = mat.userData.steer; mat.onBeforeCompile = s.prev || (() => {}); mat.customProgramCacheKey = s.prevKey || THREE.Material.prototype.customProgramCacheKey; delete mat.userData.steer; mat.needsUpdate = true; }
-      hidden.forEach((o) => (o.visible = true)); rt.dispose(); rt2.dispose(); tex.dispose(); if (backTex !== tex) backTex.dispose();
+      hidden.forEach((o) => (o.visible = true)); scene.remove(backdrop); backdrop.geometry.dispose(); backdrop.material.dispose(); btex.dispose(); rt.dispose(); rt2.dispose(); tex.dispose(); if (backTex !== tex) backTex.dispose();
     },
   };
 }

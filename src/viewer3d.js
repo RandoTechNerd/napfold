@@ -234,7 +234,7 @@ export function createViewer(el) {
       const mat = Array.isArray(m.material) ? m.material[0] : m.material, name = mat?.name || "";
       if (/Glass/.test(name) || (!furniture && m.userData.group === "furniture")) return;
       // the building to be demolished never prints; the houses round it only when asked for
-      if (name === "Demolish" || /^Demolish_/.test(m.name) || (!neighbours && /^Neighbour_/.test(m.name))) return;
+      if (name === "Demolish" || name === "Curtain" || /^Demolish_/.test(m.name) || (!neighbours && /^Neighbour_/.test(m.name))) return;
       const g = m.geometry, pos = g.attributes.position; if (!pos) return;
       const col = "#" + (mat?.color ? mat.color.getHexString() : "cccccc");
       if (!out.has(col)) out.set(col, []);
