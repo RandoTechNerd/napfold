@@ -28,6 +28,9 @@ STRICT RULES FOR THE BUILDING (it is an architect's design; treat it as a fixed 
 5. Change only what the request asks for: the surroundings, sky, light, weather, season, people, plants and the style of the picture.
 6. No text, labels, watermarks or logos, except signs already on the building.
 7. Keep what is built into the ground where the model has it: paving, paths, steps, retaining walls, and a ramp down to a garage (keep it a ramp sloping down to a dark open garage entrance at its low end, never a closed pit or a flat patch). Make them look real, but do not move, remove or reshape them: the picture is turned in 3D using the model's own shapes, so anything moved will tear.`;
+const STYLE_NOTE = (nth) => `
+
+The ${nth} image is a photograph of this same building and site, taken at the same moment from another side. Match it exactly: the same light, sun direction, time of day, weather and sky, the same wall, glass, railing and deck materials and colours, the same paving, lawn and planting, the same photographic style. This picture is the same place from a different angle.`;
 const DEPTH_NOTE = "\n\nThe second image is a depth map of the exact same view (white is near, black is far). The building in the result must line up with it: same silhouette, same storey lines, same edges.";
 
 /** A plain-words checklist of the model for the prompt: storeys, roof, finish, and each facade's openings per floor. */
@@ -61,11 +64,13 @@ export function buildingFacts(M) {
 }
 
 /** Ask Gemini for one picture from one picture and a prompt. Returns a data URL. */
-export async function geminiImage({ image, mime = "image/png", prompt, aspect = "16:9", key = "", proxy = "", pass = "", keepBuilding = true, depth = "", facts = "" }) {
+export async function geminiImage({ image, mime = "image/png", prompt, aspect = "16:9", key = "", proxy = "", pass = "", keepBuilding = true, depth = "", facts = "", style = "" }) {
   const strip = (u) => (u.startsWith("data:") ? u.split(",")[1] : u);
   const mimeOf = (u, d) => (u.startsWith("data:") ? u.slice(5, u.indexOf(";")) : d);
   const refs = keepBuilding && depth ? [{ mime: mimeOf(depth, "image/png"), data: strip(depth) }] : [];
-  const text = prompt.trim() + (keepBuilding ? KEEP + (facts || "") + (refs.length ? DEPTH_NOTE : "") : "");
+  // style: another picture of the same building and site (from another side), so a set of pictures matches
+  if (style) refs.push({ mime: mimeOf(style, "image/jpeg"), data: strip(style) });
+  const text = prompt.trim() + (keepBuilding ? KEEP + (facts || "") + (depth ? DEPTH_NOTE : "") : "") + (style ? STYLE_NOTE(depth ? "third" : "second") : "");
   const data = strip(image);
   let res;
   if (key) {

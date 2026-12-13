@@ -201,7 +201,9 @@ const roofSurf = () => { const s = new Surface(B, B, { look: "roof" }).rect(0.12
 // ---------------------------------------------------------------- scene
 export function mountHero(el, { onPhase } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+  // at most 1.5 pixels per CSS pixel: on a high-density screen that is under half the work of 2, and with antialiasing
+  // and a soft model the difference does not show
+  renderer.setPixelRatio(Math.min(1.5, devicePixelRatio));
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25;
   el.append(renderer.domElement);
@@ -512,6 +514,11 @@ export function mountHero(el, { onPhase } = {}) {
     for (let f = 1; f < FLOORS; f++) { const y = G + (f - 1) * H; dimLine(V(-B / 2 - 0.45, y, B / 2 + 0.45), V(-B / 2 - 0.1, y, B / 2 + 0.1), V(0, 0.001, 0)); levelLabels.push(label(`+${(y * M).toFixed(1)} m`, V(-B / 2 - 0.95, y, B / 2 + 0.95), true)); }
     dimLabels = [lw, ld, lh, ...levelLabels];
     occluders.length = 0; root.traverse((o) => { if (o.isMesh && o.parent !== extra) occluders.push(o); });
+    // compile the new pieces' shaders in the background now (in parallel where the browser can), so the first frame
+    // that shows them does not freeze the page while it compiles them all at once
+    const ev = extra.visible, dv = dims.visible; extra.visible = true; dims.visible = true;
+    renderer.compileAsync(root, camera, scene).catch(() => {});
+    extra.visible = ev; dims.visible = dv;
   }
 
   // ---------------------------------------------------------------- timelines
@@ -651,7 +658,7 @@ export function mountHero(el, { onPhase } = {}) {
     if (phase === "fold") {
       const t = reduce ? T.end : frozen ?? (now - t0) / 1000;
       foldPose(Math.min(t, T.end));
-      if (t >= T.end && frozen === null) { phase = "idle"; userMode(); onPhase?.("folded"); setTimeout(buildExtra, 400); }
+      if (t >= T.end && frozen === null) { phase = "idle"; userMode(); onPhase?.("folded"); (window.requestIdleCallback || ((f) => setTimeout(f, 400)))(buildExtra, { timeout: 2500 }); }
     } else if (phase === "further") {
       const t = reduce ? F.end : frozen2 ?? (now - t1) / 1000;
       furtherPose(Math.min(t, F.end));
@@ -667,7 +674,10 @@ export function mountHero(el, { onPhase } = {}) {
     renderer.render(scene, camera); tags.render(scene, camera);
     if (!shown) { shown = true; onPhase?.("ready"); }
   }
-  raf = requestAnimationFrame(frame);
+  // the shaders compile in the background before the first frame (a page-long freeze otherwise, about 1.4 s on a
+  // laptop): the fold starts once everything is ready to draw
+  let halted = false;
+  renderer.compileAsync(scene, camera).catch(() => {}).finally(() => { if (!halted) raf = requestAnimationFrame(frame); });
 
   return {
     replay() { controls.enabled = false; controls.autoRotate = false; resetFurther(); phase = "fold"; frozen = null; t0 = performance.now(); onPhase?.("folding"); },
@@ -683,6 +693,6 @@ export function mountHero(el, { onPhase } = {}) {
     get mode() { return texTo; }, get dims() { return dimsOn; },
     seek(t) { phase = "fold"; frozen = t; foldPose(t); },
     seekFurther(t) { if (phase !== "further") { this.further(); } frozen2 = t; },
-    stop() { cancelAnimationFrame(raf); },
+    stop() { halted = true; cancelAnimationFrame(raf); },
   };
 }

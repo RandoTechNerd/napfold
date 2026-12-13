@@ -22,4 +22,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 
 print(f"Floorplan page: http://127.0.0.1:{PORT}")
-http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+class Server(http.server.ThreadingHTTPServer):
+    # the page asks for 40-odd modules at once: the default queue of 5 refused some (a headless tool then never loaded)
+    request_queue_size = 128
+    daemon_threads = True
+
+
+Server(("127.0.0.1", PORT), Handler).serve_forever()

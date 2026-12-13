@@ -10,7 +10,7 @@ const LINE = 0x1f4fd8, PAPER = 0xfbfaf6;
 
 function mini(el, build, { dist = 9, height = 4.5, target = [0, 1, 0], ortho = 0, az = 0.85, rotate = 1.2, groundY = 0 } = {}) {
   const r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  r.setPixelRatio(Math.min(2, devicePixelRatio)); r.outputColorSpace = THREE.SRGBColorSpace;
+  r.setPixelRatio(Math.min(1.5, devicePixelRatio)); r.outputColorSpace = THREE.SRGBColorSpace;
   r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.2; r.shadowMap.enabled = true;
   el.append(r.domElement);
   const labels = new CSS2DRenderer(); Object.assign(labels.domElement.style, { position: "absolute", inset: "0", pointerEvents: "none" }); el.append(labels.domElement);
@@ -32,7 +32,9 @@ function mini(el, build, { dist = 9, height = 4.5, target = [0, 1, 0], ortho = 0
     cam.updateProjectionMatrix(); };
   new ResizeObserver(size).observe(el); size();
   let on = false; new IntersectionObserver(([e]) => (on = e.isIntersecting)).observe(el);
-  r.setAnimationLoop((now) => { if (!on) return; ctl.update(); update(now / 1000); r.render(scene, cam); labels.render(scene, cam); });
+  // shaders compiled in the background first, so a model scrolling into view never freezes the page
+  const loop = (now) => { if (!on) return; ctl.update(); update(now / 1000); r.render(scene, cam); labels.render(scene, cam); };
+  r.compileAsync(scene, cam).catch(() => {}).finally(() => r.setAnimationLoop(loop));
 }
 
 const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, ...o });

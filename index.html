@@ -1631,13 +1631,18 @@ async function startSteer(n) {
   const [cam, photos, S] = await Promise.all([fetch("demo/camera.json").then((r) => r.json()), fetch("demo/photos.json", { cache: "no-cache" }).then((r) => r.json()), import("./src/steer.js")]);
   const p = photos.find((q) => q.n === n) || photos[0];
   let st = null;
-  const apply = async () => { if (st) st.dispose(); st = await S.steerPhoto(viewer, { photo: p.file, back: p.layers?.back, camera: cam, align: p.align }); };
+  // pictures made for steering from other sides (tools/steer-views.mjs), when there are any; else the one picture
+  const set = await fetch(`demo/steer/${p.n}/views.json`, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const views = set?.views?.length ? set.views.map((v, i) => ({ photo: v.file, camera: i ? v.camera : cam, align: i ? v.align : p.align })) : [{ photo: p.file, camera: cam, align: p.align }];
+  // the first picture's trees and people in front (the parallax fore layer) are not painted onto the walls behind them
+  if (p.layers?.fore) views[0].mask = p.layers.fore;
+  const apply = async () => { if (st) st.dispose(); st = await S.steerViews(viewer, { views, back: p.layers?.back }); };
   await new Promise((r) => setTimeout(r, 800)); await apply();
   // any rebuild (an answer, an edit) makes new materials: paint them too
   const show0 = viewer.show; viewer.show = (...a) => { show0(...a); apply(); };
   // start from the picture's own camera, then drag to orbit
   const T = viewer.three; T.camera.position.fromArray(cam.position); T.camera.lookAt(T.controls.target); T.controls.update?.();
-  toast(`Steering "${p.label}" in 3D (prototype): drag to turn round it. Sides the picture never saw show the plain model.`);
+  toast(`Steering "${p.label}" in 3D (prototype, ${views.length} picture${views.length > 1 ? "s" : ""}): drag to turn round it. Sides no picture saw show the plain model.`);
 }
 window.addEventListener("hashchange", openSharedFromHash);
 </script>

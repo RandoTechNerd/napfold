@@ -472,7 +472,8 @@ const miniIO = new IntersectionObserver((es) => es.forEach(async (e) => {
 document.querySelectorAll("[data-mini]").forEach((el) => miniIO.observe(el));
 const $ = (id) => document.getElementById(id);
 const nav = $("nav");
-addEventListener("scroll", () => nav.classList.toggle("scrolled", scrollY > 8), { passive: true });
+let navScrolled = null;
+addEventListener("scroll", () => { const v = scrollY > 8; if (v !== navScrolled) { navScrolled = v; nav.classList.toggle("scrolled", v); } }, { passive: true });
 
 // ---- hero
 const cap = $("caption"), bar1 = $("bar1"), bar2 = $("bar2"), hint = $("hint");
@@ -713,7 +714,15 @@ const fromScroll = () => {
   const p = matchMedia("(max-width: 960px)").matches ? (innerHeight * 0.85 - cmp.getBoundingClientRect().top) / (innerHeight * 0.6) : (-r.top / Math.max(1, span)) * 1.25 + 0.05;
   place(p);
 };
-addEventListener("scroll", () => { const r = $("architects").getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) manual = false; fromScroll(); }, { passive: true });
+// once per frame at most, and only while the section is on screen (each update reads the layout and restyles the
+// slider: done on every scroll event it made the whole page stutter)
+let scrollQueued = false;
+addEventListener("scroll", () => {
+  if (scrollQueued) return; scrollQueued = true;
+  requestAnimationFrame(() => { scrollQueued = false; const r = $("architects").getBoundingClientRect();
+    if (r.bottom < -innerHeight * 0.5 || r.top > innerHeight * 1.5) { manual = false; return; }
+    if (r.bottom < 0 || r.top > innerHeight) manual = false; fromScroll(); });
+}, { passive: true });
 addEventListener("resize", fromScroll); fromScroll();
 const drag = (e) => { const r = cmp.getBoundingClientRect(); place(1 - (e.clientX - r.left) / r.width); };
 divider.addEventListener("pointerdown", (e) => { manual = true; divider.setPointerCapture(e.pointerId); drag(e); });

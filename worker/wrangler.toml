@@ -16,7 +16,7 @@ routes = [{ pattern = "api.napfold.com", custom_domain = true }]
 ALLOWED_ORIGINS = "https://napfold.com,https://www.napfold.com,http://127.0.0.1:5561"
 READS_PER_IP_DAY = "25"
 READS_PER_DAY = "200"
-RENDERS_PER_IP_DAY = "25"
+RENDERS_PER_IP_DAY = "60"
 RENDERS_PER_DAY = "100"
 UNLOCK_TRIES_PER_HOUR = "5"
 DEMO_RENDERS_PER_IP_DAY = "0"
