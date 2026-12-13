@@ -24,7 +24,7 @@ STRICT RULES FOR THE BUILDING (it is an architect's design; treat it as a fixed 
 1. Keep the building's outline, proportions, position and size in the frame exactly as in the first image. Same camera angle, same lens, same framing of the building.
 2. Keep every window, door, sliding door, balcony, awning and roof element exactly where it is, with the same count, size, shape and spacing. Do not add, remove, merge, split, move or resize any opening. No extra mullions, shutters, arches or decorative trim.
 3. Keep the number of storeys, the floor lines and the roof shape. Do not add storeys, parapets, chimneys, dormers or rooftop structures that are not there.
-4. Keep the wall finish and colours as the model shows them; only make them look real (texture, weathering, reflections in glass).
+4. Keep the wall finish and colours as the model shows them; only make them look real (texture, weathering). Glass shows the room behind it with only soft, natural reflections of the sky and surroundings: no large white shapes, wedges or flares across a window or door.
 5. Change only what the request asks for: the surroundings, sky, light, weather, season, people, plants and the style of the picture.
 6. No text, labels, watermarks or logos, except signs already on the building.
 7. Keep what is built into the ground where the model has it: paving, paths, steps, retaining walls, and a ramp down to a garage (keep it a ramp sloping down to a dark open garage entrance at its low end, never a closed pit or a flat patch). Make them look real, but do not move, remove or reshape them: the picture is turned in 3D using the model's own shapes, so anything moved will tear.`;
