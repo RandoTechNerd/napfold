@@ -87,3 +87,7 @@ CSV) and it prints a quote. Prices are never guessed. Share links carry the whol
 
 Nothing secret lives in this repo. The site's own keys are Cloudflare Worker secrets (see `worker/wrangler.toml`),
 and keys you type into the app stay in your browser. Never commit a `.env`.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
