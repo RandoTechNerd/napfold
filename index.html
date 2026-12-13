@@ -1633,10 +1633,13 @@ async function startSteer(n) {
   let st = null;
   // pictures made for steering from other sides (tools/steer-views.mjs), when there are any; else the one picture
   const set = await fetch(`demo/steer/${p.n}/views.json`, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  const views = set?.views?.length ? set.views.map((v, i) => ({ photo: v.file, camera: i ? v.camera : cam, align: i ? v.align : p.align })) : [{ photo: p.file, camera: cam, align: p.align }];
-  // the first picture's trees and people in front (the parallax fore layer) are not painted onto the walls behind them
-  if (p.layers?.fore) views[0].mask = p.layers.fore;
-  const apply = async () => { if (st) st.dispose(); st = await S.steerViews(viewer, { views, back: p.layers?.back }); };
+  // each view has its own camera; the parallax photo, when it is one of them, brings its align and fore mask
+  const views = set?.views?.length ? set.views.map((v) => ({ photo: v.file, camera: v.camera || cam, align: v.file === p.file ? p.align : v.align }))
+    : [{ photo: p.file, camera: cam, align: p.align }];
+  const usesPhoto = views.some((v) => v.photo === p.file);
+  // the photo's trees and people in front (the parallax fore layer) are not painted onto the walls behind them
+  if (usesPhoto && p.layers?.fore) views.find((v) => v.photo === p.file).mask = p.layers.fore;
+  const apply = async () => { if (st) st.dispose(); st = await S.steerViews(viewer, { views, back: usesPhoto ? p.layers?.back : null, backdrop: p.layers?.back, lit: !usesPhoto }); };
   await new Promise((r) => setTimeout(r, 800)); await apply();
   // any rebuild (an answer, an edit) makes new materials: paint them too
   const show0 = viewer.show; viewer.show = (...a) => { show0(...a); apply(); };

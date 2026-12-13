@@ -13,13 +13,17 @@
 import * as THREE from "three";
 
 const KEEP_MODEL = /^(Glass|Curtain)$/;   // window glass and curtains stay the model's own
+const MODEL_ONLY = /^(Ramp|Ramp_walls|Ramp_rails|Garage_door|Sign_\w+_P)$/;   // meshes the pictures stay off
 
 /** One picture: kept for the ?steer page's first version. */
 export function steerPhoto(viewer, { photo, back = null, camera, align = null, mapSize }) {
   return steerViews(viewer, { views: [{ photo, camera, align }], back, mapSize });
 }
 
-export async function steerViews(viewer, { views, back = null, mapSize = 2048 }) {
+// lit: the pictures are shadow-free (tools/steer-views.mjs), so they are the surfaces' colour and the model's own live
+// light and shadows go on top; without it the pictures' own light is shown as painted
+// backdrop: a picture without the building for the far sky and treeline (defaults to back)
+export async function steerViews(viewer, { views, back = null, backdrop: backdropURL = null, mapSize = 2048, lit = false }) {
   const { scene, renderer } = viewer.three;
   const load = async (u) => { const t = await new THREE.TextureLoader().loadAsync(u);
     t.colorSpace = THREE.NoColorSpace;   // straight into the finished (already sRGB) pixel
@@ -33,7 +37,7 @@ export async function steerViews(viewer, { views, back = null, mapSize = 2048 })
     return { P, PV: new THREE.Matrix4().multiplyMatrices(P.projectionMatrix, P.matrixWorldInverse), tex: await load(v.photo), mask: v.mask ? await load(v.mask) : null, crop: cj.crop, aspect: cj.aspect,
       inv: new THREE.Matrix3().set(m[4] / det, -m[1] / det, 0, -m[3] / det, m[0] / det, 0, 0, 0, 1), t: new THREE.Vector2(m[2], m[5]) };
   }));
-  const backTex = back ? await load(back) : V[0].tex;
+  const backTex = back ? await load(back) : V[0].tex, farTex = backdropURL ? await load(backdropURL) : backTex;
 
   // the building's footprint in the world (its site meshes left out): the pictures cover it and a few metres round it
   const box = new THREE.Box3(); viewer.three.house.traverse((o) => { if (o.isMesh && o.userData.group !== "site") box.expandByObject(o); });
@@ -108,6 +112,14 @@ ${V.map((v, i) => `uniform mat4 uPV${i}; uniform mat4 uV${i}; uniform vec3 uPos$
     float close = 1.0 - uSteerGround * smoothstep(uSteerR + 1.0, uSteerR + 6.0, length(vSteerW.xz - uSteerC));
     vec3 pic = ws > 1e-4 ? acc / ws : accB;
     float a = clamp(max(ws * 12.0, wB), 0.0, 1.0) * close;
+    ${lit ? `// how lit the model is here (its own sun, sky and shadows): its finished colour against its colour under plain light
+    vec3 plain = diffuseColor.rgb * 1.6;
+    #ifdef TONE_MAPPING
+      plain = toneMapping(plain);
+    #endif
+    plain = sRGBTransferOETF(vec4(plain, 1.0)).rgb;
+    float shade = clamp(dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114)) / max(dot(plain, vec3(0.299, 0.587, 0.114)), 0.02), 0.3, 1.25);
+    pic *= shade;` : ""}
     gl_FragColor.rgb = mix(gl_FragColor.rgb, pic, a);
   }
 `;
@@ -121,14 +133,18 @@ ${V.map((v, i) => `uniform mat4 uPV${i}; uniform mat4 uV${i}; uniform vec3 uPos$
       sh.vertexShader = VERT_HEAD + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n" + VERT_BODY);
       sh.fragmentShader = FRAG_HEAD + sh.fragmentShader.replace("#include <dithering_fragment>", FRAG_BODY + "#include <dithering_fragment>");
     };
-    mat.customProgramCacheKey = () => "steer" + V.length + (prevKey ? prevKey.call(mat) : "");
+    mat.customProgramCacheKey = () => "steer" + V.length + (lit ? "L" : "") + (prevKey ? prevKey.call(mat) : "");
     mat.userData.steer = { prev, prevKey }; mat.needsUpdate = true; patched.push(mat);
   };
-  scene.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach(patch); });
+  // the garage ramp keeps the model's own look: its railings are real 3D rails, and a picture's railings painted onto
+  // the walls and floor behind them would show twice. Those meshes get their own copy of the material, left unpainted.
+  const own = [];
+  scene.traverse((o) => { if (o.isMesh && MODEL_ONLY.test(o.name || "")) { own.push([o, o.material]); o.material = o.material.clone(); o.material.userData.steerSkip = true; } });
+  scene.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (!m?.userData?.steerSkip) patch(m); }); });
 
   // far away: the first picture's sky and treeline (from the picture without the building) round the whole scene, a
   // band tiled four times round, mirrored so the joins match, fading into the sky at its top
-  const img = backTex.image, bw = 1024, bh = Math.round(bw * (img.height * 0.42) / img.width), cv = document.createElement("canvas");
+  const img = farTex.image, bw = 1024, bh = Math.round(bw * (img.height * 0.42) / img.width), cv = document.createElement("canvas");
   cv.width = bw * 4; cv.height = bh; const g = cv.getContext("2d");
   for (let i = 0; i < 4; i++) { g.save(); if (i % 2) { g.translate(bw * (i + 1), 0); g.scale(-1, 1); g.drawImage(img, 0, 0, img.width, img.height * 0.42, 0, 0, bw, bh); } else g.drawImage(img, 0, 0, img.width, img.height * 0.42, bw * i, 0, bw, bh); g.restore(); }
   const fade = g.createLinearGradient(0, 0, 0, bh * 0.45); fade.addColorStop(0, "rgba(0,0,0,1)"); fade.addColorStop(1, "rgba(0,0,0,0)");
@@ -145,8 +161,9 @@ ${V.map((v, i) => `uniform mat4 uPV${i}; uniform mat4 uV${i}; uniform vec3 uPos$
     set(on) { U.uSteerOn.value = on ? 1 : 0; hidden.forEach((o) => (o.visible = !on)); backdrop.visible = on; },
     dispose() {
       for (const mat of patched) { const s = mat.userData.steer; mat.onBeforeCompile = s.prev || (() => {}); mat.customProgramCacheKey = s.prevKey || THREE.Material.prototype.customProgramCacheKey; delete mat.userData.steer; mat.needsUpdate = true; }
+      for (const [o, m] of own) { o.material.dispose(); o.material = m; }
       hidden.forEach((o) => (o.visible = true)); scene.remove(backdrop); backdrop.geometry.dispose(); backdrop.material.dispose(); btex.dispose();
-      for (const v of V) { v.rt.dispose(); v.tex.dispose(); v.mask?.dispose(); } rtBack.dispose(); if (backTex !== V[0].tex) backTex.dispose();
+      for (const v of V) { v.rt.dispose(); v.tex.dispose(); v.mask?.dispose(); } rtBack.dispose(); if (backTex !== V[0].tex) backTex.dispose(); if (farTex !== backTex) farTex.dispose();
     },
   };
 }

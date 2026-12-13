@@ -192,7 +192,11 @@ function sceneForLevel(M, { view = "open", cutH = 1.2, furnish = true, curtains 
 
   // ---- door leaves, open against the wall ----
   for (const o of ops.filter((x) => x.isDoor && x.type !== "slider")) {
-    for (const r of doorLeaves(o)) {
+    // a front door is shown shut in its opening (an open one showed a hole into the room and threw an odd shadow on
+    // the step); doors inside the house stay open against the wall, so the rooms read through them
+    const shut = o.type === "entry" ? [(() => { const f = o.foot, mid = o.axis === "v" ? (f[0] + f[2]) / 2 : (f[1] + f[3]) / 2;
+      return o.axis === "v" ? [mid - 0.025, f[1], mid + 0.025, f[3]] : [f[0], mid - 0.025, f[2], mid + 0.025]; })()] : null;
+    for (const r of shut || doorLeaves(o)) {
       if (o.type === "patio") {
         // glazed leaf: a white frame round a glass pane
         const fr = 0.07, z1 = o.h - 0.01, long = r[2] - r[0] > r[3] - r[1];

@@ -36,16 +36,19 @@ for (let i = 0; i < 80; i++) { await sleep(500); if (await run("!!(window.floorp
 await sleep(2000);
 await run(`(async () => { window.floorplan.view("full"); await new Promise((r) => setTimeout(r, 1500)); })()`);
 
-const photos = JSON.parse(readFileSync("demo/photos.json", "utf8")), cam0 = JSON.parse(readFileSync("demo/camera.json", "utf8"));
+const photos = JSON.parse(readFileSync("demo/photos.json", "utf8"));
+// the rule for every steering picture: colour only, no light of its own. The 3D view lights the model with its own sun
+// and throws its own shadows, so a shadow painted into a picture would show twice, in the wrong place as the view turns.
+const NO_SHADOWS = "LIGHTING RULE (this overrides the reference picture's light): bright, soft, even daylight from an overcast sky. No cast shadows anywhere: none from the building on the ground, none from balconies, awnings, railings or the roof edge on the walls, none from trees, people or furniture. Only the gentle darkening in deep corners. Keep the reference picture's colours, materials, planting and sky colour, just without its shadows.";
 const b64 = (u) => Buffer.from(u.split(",")[1], "base64");
 for (const n of want) {
   const p = photos.find((q) => q.n === n); if (!p) { console.error("no demo picture", n); continue; }
   const dir = `demo/steer/${n}`; mkdirSync(dir, { recursive: true });
   const style = "data:image/jpeg;base64," + readFileSync(p.file).toString("base64");
-  const views = [{ file: p.file, camera: cam0, align: p.align }];
+  const views = [];
   // sides already made are kept (add --redo to make them all again)
   const had = existsSync(`${dir}/views.json`) && !process.argv.includes("--redo") ? JSON.parse(readFileSync(`${dir}/views.json`, "utf8")).views : [];
-  for (const k of [1, 2, 3]) {
+  for (const k of [0, 1, 2, 3]) {
     const old = had.find((v) => v.file === `${dir}/view-${k}.jpg`);
     if (old && existsSync(old.file)) { views.push(old); console.log(`picture ${n}, side ${k}: kept`); continue; }
     console.log(`picture ${n} (${p.label}), side ${k}: rendering the model, then Gemini (20 to 60 s)...`);
@@ -59,7 +62,7 @@ for (const n of want) {
       const w = cv.clientWidth, h = cv.clientHeight; let cw = w, ch = h; if (w / h > 16 / 9) cw = h * 16 / 9; else ch = w * 9 / 16;
       const camera = { position: C.position.toArray(), quaternion: C.quaternion.toArray(), fov: C.fov, aspect: C.aspect, near: C.near, far: C.far, crop: [cw / w, ch / h] };
       const facts = R.buildingFacts((await import("/src/floorplan.js")).resolve(window.floorplan.plan));
-      const img = await R.geminiImage({ image: view, mime: "image/jpeg", prompt: ${JSON.stringify(p.prompt + " Keep a clear band about 6 m wide all round the building: only lawn and paving there, with no trees, shrubs, people, cars or furniture standing against its walls or between the camera and the building, so every wall and window is seen whole. Trees and planting further out are fine.")}, aspect: "16:9", proxy: ${JSON.stringify(API)}, pass: ${JSON.stringify(unlock.token)}, keepBuilding: true, depth, facts, style: ${JSON.stringify(style)} });
+      const img = await R.geminiImage({ image: view, mime: "image/jpeg", prompt: ${JSON.stringify(p.prompt + " Keep a clear band about 6 m wide all round the building: only lawn and paving there, with no trees, shrubs, people, cars or furniture standing against its walls or between the camera and the building, so every wall and window is seen whole. Trees and planting further out are fine.")}, aspect: "16:9", proxy: ${JSON.stringify(API)}, pass: ${JSON.stringify(unlock.token)}, keepBuilding: true, depth, facts, style: ${JSON.stringify(style)}, last: ${JSON.stringify(NO_SHADOWS)} });
       return { img: await R.asJpeg(img, 0.88, 1600), view, camera };
     })()`).catch((e) => { console.error("  failed:", e.message); return null; });
     if (!out) continue;

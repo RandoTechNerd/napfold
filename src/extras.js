@@ -181,6 +181,19 @@ export function extrasParts(M, { levelZ, show, roofZ = null }) {
       }
       // the basement wall and garage door at the building face
       parts.push(box("Ramp_walls", "site", "Concrete", against(o, ramp.side, ramp.at - ramp.width / 2 - 0.2, ramp.at + ramp.width / 2 + 0.2, -0.3, 0), zLow - 0.2, GROUND));
+      // railings along the top of both side walls and across the back wall, 1 m high: posts, a top rail, a mid rail
+      // and bars every 12 cm (a drop this deep needs a guard; they are real, so they stand up in any view)
+      const rail = (a0, a1, d0, d1, zTop, alongWall) => {
+        const len = alongWall ? d1 - d0 : a1 - a0, H = 1.0;
+        const piece = (t0, t1, z0, z1, w) => { const [b0, b1, e0, e1] = alongWall ? [a0 + (a1 - a0) / 2 - w, a0 + (a1 - a0) / 2 + w, d0 + t0, d0 + t1] : [a0 + t0, a0 + t1, d0 + (d1 - d0) / 2 - w, d0 + (d1 - d0) / 2 + w];
+          parts.push(box("Ramp_rails", "site", "Metal_Dark", against(o, ramp.side, b0, b1, e0, e1), z0, z1)); };
+        piece(0, len, zTop + H - 0.05, zTop + H, 0.025);              // top rail
+        piece(0, len, zTop + 0.1, zTop + 0.14, 0.015);                // bottom rail
+        for (let t = 0; t <= len + 1e-6; t += len / Math.max(1, Math.round(len / 1.5))) piece(Math.max(0, t - 0.025), Math.min(len, t + 0.025), zTop, zTop + H, 0.025);   // posts
+        for (let t = 0.12; t < len - 0.06; t += 0.12) piece(t - 0.008, t + 0.008, zTop + 0.14, zTop + H - 0.05, 0.008);                                        // bars
+      };
+      for (const s of [-1, 1]) { const a = ramp.at + s * (ramp.width / 2 + 0.1); rail(a - 0.1, a + 0.1, 0, ramp.length, GROUND + 0.35, true); }
+      rail(ramp.at - ramp.width / 2 - 0.2, ramp.at + ramp.width / 2 + 0.2, -0.3, 0, GROUND, false);
       parts.push(box("Garage_door", "site", "Metal_Corrugated", against(o, ramp.side, ramp.at - ramp.width / 2 + 0.25, ramp.at + ramp.width / 2 - 0.25, 0, 0.03), zLow, zLow + Math.min(2.3, dep - 0.2)));
       parts.push(box(`Sign_${ramp.side}_P`, "site", "Sign_Board", against(o, ramp.side, ramp.at - 0.3, ramp.at + 0.3, 0, 0.04), zLow + Math.min(2.3, dep - 0.2) + 0.05, zLow + Math.min(2.3, dep - 0.2) + 0.45));
       void f;

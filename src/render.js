@@ -64,13 +64,13 @@ export function buildingFacts(M) {
 }
 
 /** Ask Gemini for one picture from one picture and a prompt. Returns a data URL. */
-export async function geminiImage({ image, mime = "image/png", prompt, aspect = "16:9", key = "", proxy = "", pass = "", keepBuilding = true, depth = "", facts = "", style = "" }) {
+export async function geminiImage({ image, mime = "image/png", prompt, aspect = "16:9", key = "", proxy = "", pass = "", keepBuilding = true, depth = "", facts = "", style = "", last = "" }) {
   const strip = (u) => (u.startsWith("data:") ? u.split(",")[1] : u);
   const mimeOf = (u, d) => (u.startsWith("data:") ? u.slice(5, u.indexOf(";")) : d);
   const refs = keepBuilding && depth ? [{ mime: mimeOf(depth, "image/png"), data: strip(depth) }] : [];
   // style: another picture of the same building and site (from another side), so a set of pictures matches
   if (style) refs.push({ mime: mimeOf(style, "image/jpeg"), data: strip(style) });
-  const text = prompt.trim() + (keepBuilding ? KEEP + (facts || "") + (depth ? DEPTH_NOTE : "") : "") + (style ? STYLE_NOTE(depth ? "third" : "second") : "");
+  const text = prompt.trim() + (keepBuilding ? KEEP + (facts || "") + (depth ? DEPTH_NOTE : "") : "") + (style ? STYLE_NOTE(depth ? "third" : "second") : "") + (last ? "\n\n" + last : "");   // last: a rule that overrides the rest
   const data = strip(image);
   let res;
   if (key) {
