@@ -38,12 +38,16 @@ const out = await run(`(async () => {
   const a = await crop(v.depthSnapshot(1, { bare: true, precise: true })), L = v.depthSnapshot.last;
   const b = await crop(v.depthSnapshot(1, { bare: true, noHouse: true, precise: true }));
   const tanY = Math.tan(L.fov * Math.PI / 360) * (a.ch / a.h);
-  return { front: a.url, back: b.url, info: { near: L.near, far: L.far, tanY, precise: true } };
+  // the camera itself, for projecting the pictures back onto the model (tools/steer: the photo painted on the building)
+  const C = v.three.camera;
+  const cam = { position: C.position.toArray(), quaternion: C.quaternion.toArray(), fov: C.fov, aspect: C.aspect, near: C.near, far: C.far, crop: [a.cw / a.w, a.ch / a.h] };
+  return { front: a.url, back: b.url, info: { near: L.near, far: L.far, tanY, precise: true }, cam };
 })()`);
 const b64 = (u) => Buffer.from(u.split(",")[1], "base64");
 writeFileSync("demo/depth-turn.png", b64(out.front));
 writeFileSync("demo/depth-bg.png", b64(out.back));
 writeFileSync("demo/depth.json", JSON.stringify(out.info, null, 1) + "\n");
+writeFileSync("demo/camera.json", JSON.stringify(out.cam, null, 1) + "\n");
 console.log("depth written", out.info);
 chrome.kill();
 process.exit(0);

@@ -1622,6 +1622,23 @@ if (startMode) {
 setMode(edMode, { jump: false });
 if (!(await openSharedFromHash())) await loadPlan(current);
 booted = true;
+// ---------- steer a picture in 3D (prototype): ?steer=N paints demo picture N back onto the napkin building ----------
+const steerN = new URLSearchParams(location.search).get("steer");
+if (steerN !== null) startSteer(+steerN || 0).catch((e) => toast("Steer: " + e.message, true));
+async function startSteer(n) {
+  if (current !== BUILDING) await loadPlan(BUILDING);
+  setView("full");
+  const [cam, photos, S] = await Promise.all([fetch("demo/camera.json").then((r) => r.json()), fetch("demo/photos.json", { cache: "no-cache" }).then((r) => r.json()), import("./src/steer.js")]);
+  const p = photos.find((q) => q.n === n) || photos[0];
+  let st = null;
+  const apply = async () => { if (st) st.dispose(); st = await S.steerPhoto(viewer, { photo: p.file, back: p.layers?.back, camera: cam, align: p.align }); };
+  await new Promise((r) => setTimeout(r, 800)); await apply();
+  // any rebuild (an answer, an edit) makes new materials: paint them too
+  const show0 = viewer.show; viewer.show = (...a) => { show0(...a); apply(); };
+  // start from the picture's own camera, then drag to orbit
+  const T = viewer.three; T.camera.position.fromArray(cam.position); T.camera.lookAt(T.controls.target); T.controls.update?.();
+  toast(`Steering "${p.label}" in 3D (prototype): drag to turn round it. Sides the picture never saw show the plain model.`);
+}
 window.addEventListener("hashchange", openSharedFromHash);
 </script>
 </body>

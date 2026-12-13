@@ -24,7 +24,7 @@ for (const d of ["src", "plans", "prompts", "sketches"]) cpSync(d, `${D}/app/${d
 cpSync("out/sketch-01/blueprint.svg", `${D}/app/out/sketch-01/blueprint.svg`);
 // the Photo studio's demo: the fixed view, its depth map, the six example pictures and the demo video
 mkdirSync(`${D}/app/demo`, { recursive: true });
-for (const f of ["view.jpg", "depth.png", "depth-turn.png", "depth-bg.png", "depth.json", "photos.json", ...[0, 1, 2, 3, 4, 5].flatMap((n) => [`photo-${n}.jpg`, `video-${n}.mp4`])]) cpSync(`demo/${f}`, `${D}/app/demo/${f}`);
+for (const f of ["view.jpg", "depth.png", "depth-turn.png", "depth-bg.png", "depth.json", "camera.json", "photos.json", ...[0, 1, 2, 3, 4, 5].flatMap((n) => [`photo-${n}.jpg`, `video-${n}.mp4`])]) cpSync(`demo/${f}`, `${D}/app/demo/${f}`);
 // the turn view's layers (tools/demo-layers.py): backgrounds, cut-out buildings, what stands in front; not the raw edits
 mkdirSync(`${D}/app/demo/layers`, { recursive: true });
 if (existsSync("demo/layers")) for (const f of readdirSync("demo/layers")) if (/^(back|bld|fore)-\d+\.(jpg|webp)$/.test(f)) cpSync(`demo/layers/${f}`, `${D}/app/demo/layers/${f}`);
