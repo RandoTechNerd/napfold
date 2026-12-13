@@ -11,8 +11,11 @@ import { geminiImage } from "./render.js";
 
 const SAME = " This is an edit of the given image: keep the exact same framing, camera, size and position of everything you keep. Do not move, resize, crop, tilt or redraw anything you keep.";
 export const LAYER_PROMPTS = {
-  matte: "Keep only the building in this image: every wall, window, door, balcony, railing, awning, sign and everything standing on its roof (pavilion, umbrellas, furniture, plants, railings), exactly as it is. Where something in front of the building hides part of it (a tree, a person, a lamp post, a car), remove that thing and finish the building behind it as it would look. Replace everything that is not the building (sky, ground, pavement, street, grass, trees, people, cars, water, hills, other buildings) with flat pure green, #00FF00, with no shading or texture." + SAME,
-  plate: "Remove the building from this image completely, including everything on its roof, its balconies, awnings and the paving right at its base. Also remove the trees, shrubs, people, cars, lamp posts and anything else standing in front of where the building was. Fill those places with what would be behind them: continue the ground, garden, street, water, hills, far trees, other buildings and sky naturally, in the same light, season, weather and style as the rest of the picture. Keep everything else exactly as it is." + SAME,
+  matte: "Keep only the building in this image: every wall, window, door, balcony, railing, awning, sign and everything standing on its roof (pavilion, umbrellas, furniture, plants, railings), exactly as it is. Where something in front of the building hides part of it (a tree, a person, a lamp post, a car), remove that thing and finish the building behind it as it would look. Things at ground level beside the building are not the building: a garage ramp or sunken entrance with its walls and railings, paving, steps, kerbs. Replace everything that is not the building (sky, ground, pavement, a garage ramp and its railings, street, grass, trees, people, cars, water, hills, other buildings) with flat pure green, #00FF00, with no shading or texture." + SAME,
+  // the plate is what a turn uncovers behind the walls, pixel next to pixel with the picture: so it must take away the
+  // building alone and leave the ground exactly as painted (paving, a garage ramp or pit, kerbs, lawn edges), with
+  // only what was hidden behind the walls newly painted, carrying on the lines that run behind it
+  plate: "Remove only the building from this image: its walls, windows, balconies, awnings, signs and everything on its roof. Keep everything that is part of the ground exactly as it is, pixel for pixel: paving, paths, kerbs, steps, a garage ramp or sunken entrance with its walls and railings, lawn edges, planting beds, the street. Also remove the trees, shrubs, people, cars and lamp posts standing in front of where the building was. Where the building stood, paint what was hidden behind it: carry every line that runs behind it straight on (the paving edge, the ramp walls and railings, kerbs, fences, the horizon, rows of far trees), with the same textures, light and shadow direction, as a real photograph of the empty site would show. No new objects there, no blur, no smudges." + SAME,
   fore: "Keep only the things in this image that stand on the ground in front of the building, between the camera and the building: trees, shrubs, people, cars, bicycles, lamp posts, benches, signs. Keep them exactly as they are. Replace everything else (the building itself, the ground, pavement, road, grass, sky, water, hills, far trees and other buildings) with flat pure green, #00FF00, with no shading or texture. If nothing stands in front of the building, return the whole image as flat pure green.",
 };
 LAYER_PROMPTS.fore += SAME;
@@ -98,6 +101,9 @@ export async function composeLayers(image, raw, turn = null) {
   const hb0 = above(soft, 0.05); for (let k = 0; k < N; k++) if (hullIn[k]) hb0[k] = 1;
   const holeB = M.dilate(hb0, 3), back = new Float32Array(orig);
   edgeFill(back, holeB, W, H, Math.max(12, Math.round(48 * W / 1600)), ground, M);
+  // then Gemini's own empty background behind the building, its colours carried to meet the picture exactly at the
+  // edge (the browser's stand-in for tools/demo-layers.py's seamless clone): real ground and sky behind the walls
+  plateBlend(back, plate, M.dilate(holeB, 6), W, H, orig, M);
   const d4 = M.dilate(fa, 4), holeF = new Uint8Array(N); for (let k = 0; k < N; k++) holeF[k] = d4[k] && !holeB[k] ? 1 : 0;
   mirrorFill(back, holeF, W, H);
 
@@ -150,6 +156,49 @@ function mirrorFill(img, hole, W, H) {
       }
     }
   }
+}
+
+// paste the plate into the hole, plus a smooth correction (a membrane) that is exactly the picture-minus-plate
+// difference all round the hole's edge, so the plate's texture comes in with no seam. Solved at a quarter size.
+function plateBlend(img, plate, hole, W, H, orig = null, M = null) {
+  const s = 4, w = Math.ceil(W / s), h = Math.ceil(H / s), D = new Float32Array(w * h * 3), cnt = new Float32Array(w * h), fixed = new Uint8Array(w * h), inH = new Uint8Array(w * h);
+  // the difference along the ring just outside the hole, averaged into the small grid
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = y * W + x; if (hole[k]) { inH[((y / s) | 0) * w + ((x / s) | 0)] = 1; continue; }
+    const edge = (x > 0 && hole[k - 1]) || (x < W - 1 && hole[k + 1]) || (y > 0 && hole[k - W]) || (y < H - 1 && hole[k + W]); if (!edge) continue;
+    const c = ((y / s) | 0) * w + ((x / s) | 0); for (let ch = 0; ch < 3; ch++) D[c * 3 + ch] += img[k * 3 + ch] - plate[k * 3 + ch]; cnt[c]++; }
+  for (let c = 0; c < w * h; c++) if (cnt[c]) { fixed[c] = 1; for (let ch = 0; ch < 3; ch++) D[c * 3 + ch] /= cnt[c]; }
+  if (!fixed.some(Boolean)) return;
+  // relax the rest (cells in or round the hole) to the average of their neighbours, the edge cells held
+  const T = new Float32Array(D);
+  for (let it = 0; it < 400; it++) {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = y * w + x; if (fixed[c] || !inH[c]) continue;
+      let n = 0, a0 = 0, a1 = 0, a2 = 0; const nb = [x > 0 ? c - 1 : -1, x < w - 1 ? c + 1 : -1, y > 0 ? c - w : -1, y < h - 1 ? c + w : -1];
+      for (const q of nb) if (q >= 0 && (fixed[q] || inH[q])) { n++; a0 += D[q * 3]; a1 += D[q * 3 + 1]; a2 += D[q * 3 + 2]; }
+      if (n) { T[c * 3] = a0 / n; T[c * 3 + 1] = a1 / n; T[c * 3 + 2] = a2 / n; } }
+    for (let c = 0; c < w * h; c++) if (!fixed[c] && inH[c]) { D[c * 3] = T[c * 3]; D[c * 3 + 1] = T[c * 3 + 1]; D[c * 3 + 2] = T[c * 3 + 2]; }
+  }
+  // only where the plate agrees with the picture round the hole (Gemini sometimes clears the paving or a garage pit
+  // too, and its lawn tinted to meet the paving smears): elsewhere the edge fill already in img stays
+  let wpl = null;
+  if (orig && M) {
+    const grown = M.dilate(hole, 3), rC = new Float32Array(w * h), aC = new Float32Array(w * h);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = y * W + x; if (!grown[k] || hole[k]) continue; const c = ((y / s) | 0) * w + ((x / s) | 0); rC[c]++;
+      if (Math.max(Math.abs(orig[k * 3] - plate[k * 3]), Math.abs(orig[k * 3 + 1] - plate[k * 3 + 1]), Math.abs(orig[k * 3 + 2] - plate[k * 3 + 2])) < 30) aC[c]++; }
+    // a gaussian of about 25 px at 1600 wide, run on the quarter grid
+    const sg = (25 * W / 1600) / s, r = Math.ceil(sg * 3), g = []; for (let i = -r; i <= r; i++) g.push(Math.exp(-(i * i) / (2 * sg * sg)));
+    const blur = (A) => { const T = new Float32Array(w * h), O = new Float32Array(w * h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let v = 0; for (let i = -r; i <= r; i++) { const xx = x + i; if (xx >= 0 && xx < w) v += A[y * w + xx] * g[i + r]; } T[y * w + x] = v; }
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let v = 0; for (let i = -r; i <= r; i++) { const yy = y + i; if (yy >= 0 && yy < h) v += T[yy * w + x] * g[i + r]; } O[y * w + x] = v; }
+      return O; };
+    const bA = blur(aC), bR = blur(rC);
+    wpl = new Float32Array(w * h); for (let c = 0; c < w * h; c++) wpl[c] = bR[c] < 1e-3 ? 1 : Math.min(1, Math.max(0, (bA[c] / bR[c] - 0.45) / 0.3));
+  }
+  // back to full size (bilinear), plate + correction inside the hole
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = y * W + x; if (!hole[k]) continue;
+    const fx = Math.min(w - 1.001, Math.max(0, x / s - 0.5)), fy = Math.min(h - 1.001, Math.max(0, y / s - 0.5)), x0 = fx | 0, y0 = fy | 0, tx = fx - x0, ty = fy - y0;
+    for (let ch = 0; ch < 3; ch++) { const g = (xx, yy) => D[((yy) * w + xx) * 3 + ch];
+      const v = (g(x0, y0) * (1 - tx) + g(Math.min(w - 1, x0 + 1), y0) * tx) * (1 - ty) + (g(x0, Math.min(h - 1, y0 + 1)) * (1 - tx) + g(Math.min(w - 1, x0 + 1), Math.min(h - 1, y0 + 1)) * tx) * ty;
+      const pv = Math.min(255, Math.max(0, plate[k * 3 + ch] + v)), a = wpl ? wpl[y0 * w + x0] : 1; img[k * 3 + ch] = a * pv + (1 - a) * img[k * 3 + ch]; } }
 }
 
 // the first few dozen pixels inside a hole (all a turn uncovers) grow in from its edge, ring by ring, each the mean of

@@ -6,7 +6,7 @@
 # Every edit is lined up with the original first (Gemini can shift or scale an edit a little), and the picture's own
 # pixels are used wherever they are visible, so the still frame is the original picture.
 #   python tools/demo-layers.py [n ...]
-import json, sys
+import json, os, sys
 import numpy as np, cv2
 from PIL import Image
 from scipy import ndimage
@@ -191,6 +191,24 @@ for p in photos:
     # building. (Gemini's empty plate painted its own things there: a planter or a wall that showed as a sliver.)
     hole_b = ndimage.binary_dilation((soft > 0.05) | hull_in, iterations=3)
     back = edge_fill(orig, hole_b, ground)
+    try:
+        # behind the building: Gemini's own empty background (the plate), blended in so its edge takes the picture's
+        # colours exactly (a seamless clone): real sea, grass and ramp behind the walls, no seam and no smear
+        hm8 = ndimage.binary_dilation(hole_b, iterations=6).astype(np.uint8) * 255
+        ys_, xs_ = np.nonzero(hm8); cxy = (int((xs_.min() + xs_.max() + 1) // 2), int((ys_.min() + ys_.max() + 1) // 2))
+        hb = hm8 > 0   # before the clone: OpenCV changes the mask it is given
+        clone = cv2.seamlessClone(np.clip(plate, 0, 255).astype(np.uint8), np.clip(back, 0, 255).astype(np.uint8), hm8.copy(), cxy, cv2.NORMAL_CLONE).astype(np.float32)
+        # only where the plate agrees with the picture at the building's edge: Gemini sometimes clears more than the
+        # building (the paving, a garage pit), and its lawn tinted to meet the paving shows as a grey smear. There the
+        # picture's own ground carries on instead (the edge fill)
+        ringb = ndimage.binary_dilation(hb, iterations=3) & ~hb
+        agree = (np.abs(orig - plate).max(axis=2) < 30) & ringb
+        A = cv2.GaussianBlur(agree.astype(np.float32), (0, 0), 25) / np.maximum(cv2.GaussianBlur(ringb.astype(np.float32), (0, 0), 25), 1e-3)
+        A[cv2.GaussianBlur(ringb.astype(np.float32), (0, 0), 25) < 1e-3] = 1
+        wpl = np.clip((A - 0.45) / 0.3, 0, 1)[..., None]
+        back = np.where(hb[..., None], wpl * clone + (1 - wpl) * back, back)
+    except cv2.error as e:
+        print("   plate blend failed, edge fill kept:", str(e)[:60])
     hole_f = ndimage.binary_dilation(fa, iterations=4) & ~hole_b
     back = mirror_fill(back, hole_f)
     Image.fromarray(np.clip(back, 0, 255).astype(np.uint8)).save(f"demo/layers/back-{n}.jpg", quality=86)

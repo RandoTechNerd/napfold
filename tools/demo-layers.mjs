@@ -13,12 +13,8 @@ if (!code) { console.error("Set NAPFOLD_CODE"); process.exit(1); }
 const unlock = await fetch(API + "/unlock", { method: "POST", headers: { "content-type": "application/json", origin: ORIGIN }, body: JSON.stringify({ code }) }).then((r) => r.json());
 if (!unlock.token) { console.error("unlock failed", unlock); process.exit(1); }
 
-const SAME = " This is an edit of the given image: keep the exact same framing, camera, size and position of everything you keep. Do not move, resize, crop, tilt or redraw anything you keep.";
-const PROMPTS = {
-  matte: "Keep only the building in this image: every wall, window, door, balcony, railing, awning, sign and everything standing on its roof (pavilion, umbrellas, furniture, plants, railings), exactly as it is. Where something in front of the building hides part of it (a tree, a person, a lamp post, a car), remove that thing and finish the building behind it as it would look. Replace everything that is not the building (sky, ground, pavement, street, grass, trees, people, cars, water, hills, other buildings) with flat pure green, #00FF00, with no shading or texture." + SAME,
-  plate: "Remove the building from this image completely, including everything on its roof, its balconies, awnings and the paving right at its base. Also remove the trees, shrubs, people, cars, lamp posts and anything else standing in front of where the building was. Fill those places with what would be behind them: continue the ground, garden, street, water, hills, far trees, other buildings and sky naturally, in the same light, season, weather and style as the rest of the picture. Keep everything else exactly as it is." + SAME,
-  fore: "Keep only the things in this image that stand on the ground in front of the building, between the camera and the building: trees, shrubs, people, cars, bicycles, lamp posts, benches, signs. Keep them exactly as they are. Replace everything else (the building itself, the ground, pavement, road, grass, sky, water, hills, far trees and other buildings) with flat pure green, #00FF00, with no shading or texture. If nothing stands in front of the building, return the whole image as flat pure green." + SAME,
-};
+// the same prompts the app uses (src/layers.js), so demo layers and users' layers are asked for alike
+const { LAYER_PROMPTS: PROMPTS } = await import("../src/layers.js");
 
 function findImage(o) {
   if (!o || typeof o !== "object") return null;

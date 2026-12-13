@@ -26,7 +26,8 @@ STRICT RULES FOR THE BUILDING (it is an architect's design; treat it as a fixed 
 3. Keep the number of storeys, the floor lines and the roof shape. Do not add storeys, parapets, chimneys, dormers or rooftop structures that are not there.
 4. Keep the wall finish and colours as the model shows them; only make them look real (texture, weathering, reflections in glass).
 5. Change only what the request asks for: the surroundings, sky, light, weather, season, people, plants and the style of the picture.
-6. No text, labels, watermarks or logos, except signs already on the building.`;
+6. No text, labels, watermarks or logos, except signs already on the building.
+7. Keep what is built into the ground where the model has it: paving, paths, steps, retaining walls, and a ramp down to a garage (keep it a ramp sloping down to a dark open garage entrance at its low end, never a closed pit or a flat patch). Make them look real, but do not move, remove or reshape them: the picture is turned in 3D using the model's own shapes, so anything moved will tear.`;
 const DEPTH_NOTE = "\n\nThe second image is a depth map of the exact same view (white is near, black is far). The building in the result must line up with it: same silhouette, same storey lines, same edges.";
 
 /** A plain-words checklist of the model for the prompt: storeys, roof, finish, and each facade's openings per floor. */
@@ -37,6 +38,8 @@ export function buildingFacts(M) {
   const kind = (o) => (o.type === "window" ? "window" : o.type === "slider" ? "sliding glass door" : o.type === "patio" ? "glazed patio door" : o.type === "entry" ? "entrance door" : "door");
   const lines = [];
   lines.push(`${levels.length} storey${levels.length > 1 ? "s" : ""}, ${S.roof?.type === "flat" ? "flat roof" : `${S.roof?.type || "pitched"} roof`}${plan.extras?.roof ? " with a rooftop terrace" : ""}.`);
+  const ramp = plan.extras?.site?.ramp;
+  if (ramp) lines.push(`Beside the building on its ${{ bottom: "front", top: "back", left: "left side", right: "right side" }[ramp.side] || ramp.side}, a ${ramp.width ? ramp.width + " m wide " : ""}concrete ramp slopes down between retaining walls with railings to an open garage entrance at its low end.`);
   if (S.looks?.wall) lines.push(`Walls: ${{ red: "red brick", buff: "buff brick", grey: "grey brick", render: "smooth white render", cladding: "timber cladding", siding: "grey siding" }[S.looks.wall] || S.looks.wall}.`);
   for (const side of ["bottom", "left", "right", "top"]) {
     const per = levels.map((L, i) => {
@@ -409,6 +412,16 @@ const TURN_RUNTIME = `function napfoldTurn(cv, colSrc, depSrc, bgSrc, info, o) {
     // the background: the ground without the building, its far edge eased into the sky
     var Zb = new Float32Array(N);
     for (var j = 0; j < GY; j++) for (var i = 0; i < GX; i++) { var d = at(i, j); Zb[j * GX + i] = zOf(rb(d[0], d[1])); }
+    // a hole in the ground (a garage ramp, a light well) is narrower than the picture's own idea of it: the painted
+    // railing, walls and dark opening would sit at different depths and warp as the view turns. Cover every narrow
+    // hole at ground level (an opening of the depth: nearest over a window, then farthest), so it moves as one piece.
+    // Ground sloping away is a smooth ramp in depth and comes through unchanged.
+    var RW = Math.round(GX / 16), tmp = new Float32Array(N), op = new Float32Array(N);
+    var pass1 = function (src, dst, horiz, mn) { for (var y = 0; y < GY; y++) for (var x = 0; x < GX; x++) { var v = mn ? Infinity : -Infinity;
+      for (var t = -RW; t <= RW; t++) { var xx = horiz ? x + t : x, yy = horiz ? y : y + t; if (xx < 0 || yy < 0 || xx >= GX || yy >= GY) continue; var w = src[yy * GX + xx]; v = mn ? Math.min(v, w) : Math.max(v, w); }
+      dst[y * GX + x] = v; } };
+    pass1(Zb, tmp, true, true); pass1(tmp, op, false, true); pass1(op, tmp, true, false); pass1(tmp, op, false, false);
+    for (var ko = 0; ko < N; ko++) if (Zb[ko] < info.far * 1.2 && op[ko] < Zb[ko]) Zb[ko] = op[ko];
     for (var rc = 0; rc < GX; rc++) { var prev = null; for (var rr = GY - 1; rr >= 0; rr--) { var kr = rr * GX + rc;
       if (Zb[kr] > info.far * 1.2 && prev !== null && prev >= info.far * 0.85) Zb[kr] = Math.min(Zb[kr], prev * 1.025); prev = Zb[kr]; } }
     // the building: the model's depth where the model is, and the nearest of it wherever Gemini painted a little more

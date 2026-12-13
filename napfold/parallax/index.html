@@ -170,7 +170,7 @@
 // the demo pictures and the turn view live with the app: /app/ on napfold.com, the site root on the dev server
 const local = location.pathname.includes("/napfold/");
 const DEMO = local ? "/demo/" : "/app/demo/", SRC = local ? "/src/" : "/app/src/";
-const [photos, info, R] = await Promise.all([fetch(DEMO + "photos.json").then((r) => r.json()), fetch(DEMO + "depth.json").then((r) => r.json()), import(SRC + "render.js")]);
+const [photos, info, R] = await Promise.all([fetch(DEMO + "photos.json", { cache: "no-cache" }).then((r) => r.json()), fetch(DEMO + "depth.json").then((r) => r.json()), import(SRC + "render.js")]);
 const name = (f) => DEMO + f.split("/").pop();
 let i = 0, view = null, cv = document.getElementById("px");
 const thumbs = document.getElementById("thumbs");
