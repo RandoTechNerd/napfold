@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Napfold blog</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Notes from building Napfold: sketches, plans, and getting ideas out of your head.">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<style>
+  :root { --blue:#1f4fd8; --navy:#0b1d3f; --text:#1b2538; --dim:#5b6780; --line:#e3e9f5; --soft:#f3f6fd; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Segoe UI", system-ui, -apple-system, sans-serif; color:var(--text); background:#fff; line-height:1.7; }
+  nav { border-bottom:1px solid var(--line); }
+  nav .in { max-width:1100px; margin:0 auto; padding:14px 24px; display:flex; align-items:center; gap:18px; }
+  .logo { display:flex; align-items:center; gap:10px; font-weight:700; font-size:19px; color:var(--navy); text-decoration:none; }
+  .logo svg { width:28px; height:28px; }
+  nav .sp { flex:1; } nav a.l { color:var(--dim); text-decoration:none; font-size:15px; } nav a.l:hover { color:var(--blue); }
+  .btn { display:inline-flex; align-items:center; gap:8px; height:42px; padding:0 18px; border-radius:11px; border:1px solid var(--line); background:#fff; color:var(--navy); font:600 15px inherit; font-family:inherit; text-decoration:none; cursor:pointer; }
+  .btn.primary { background:var(--blue); border-color:var(--blue); color:#fff; }
+  article { max-width:720px; margin:0 auto; padding:56px 24px 40px; }
+  .kicker { display:inline-block; font-size:12px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:var(--blue); background:var(--soft); padding:5px 10px; border-radius:7px; margin:0 0 16px; }
+  h1 { font-size:46px; line-height:1.1; letter-spacing:-.025em; color:var(--navy); margin:0 0 14px; }
+  .lede { font-size:21px; color:var(--dim); margin:0 0 10px; line-height:1.55; }
+  .by { font-size:14px; color:var(--dim); margin:0 0 34px; }
+  h2 { font-size:26px; color:var(--navy); letter-spacing:-.01em; margin:44px 0 10px; line-height:1.25; }
+  p { font-size:18px; margin:0 0 18px; }
+  a { color:var(--blue); }
+  figure { margin:34px 0; }
+  figure img, figure svg { display:block; width:100%; height:auto; border-radius:16px; border:1px solid var(--line); background:#fbf8f1; }
+  figcaption { font-size:14px; color:var(--dim); margin-top:10px; text-align:center; }
+  ul.fits { list-style:none; padding:0; margin:8px 0 22px; display:grid; gap:12px; }
+  ul.fits li { display:flex; gap:14px; align-items:flex-start; font-size:17px; }
+  ul.fits svg { flex:none; width:26px; height:26px; margin-top:2px; fill:none; stroke:var(--navy); stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+  ul.fits b { color:var(--navy); }
+  .note { background:var(--soft); border-radius:16px; padding:22px 24px; margin:30px 0; }
+  .note p { margin:0 0 10px; font-size:17px; } .note p:last-child { margin:0; }
+  .signup { border:1px solid var(--line); border-radius:20px; padding:28px; margin:44px 0 10px; }
+  .signup h2 { margin:0 0 6px; font-size:24px; } .signup p { font-size:16px; color:var(--dim); margin:0 0 14px; }
+  .signform { display:flex; flex-wrap:wrap; gap:10px; }
+  .signform input { flex:1; min-width:200px; height:46px; border:1px solid #cdd6ea; border-radius:12px; padding:0 14px; font:inherit; font-size:16px; }
+  .signnote { width:100%; font-size:13px; margin:0; color:var(--dim); }
+  .signnote.ok { color:#1a7f37; } .signnote.err { color:#b42318; }
+  .end { display:flex; gap:12px; flex-wrap:wrap; margin:30px 0 0; }
+  footer { border-top:1px solid var(--line); margin-top:40px; }
+  footer .in { max-width:1100px; margin:0 auto; padding:28px 24px 50px; display:flex; gap:20px; flex-wrap:wrap; color:var(--dim); font-size:14px; }
+  footer a { color:var(--dim); text-decoration:none; } footer a:hover { color:var(--blue); }
+  @media (max-width: 640px) { h1 { font-size:36px; } .lede { font-size:19px; } p { font-size:17px; } nav a.l { display:none; } }
+  .posts { max-width:760px; margin:0 auto; padding:56px 24px 30px; }
+  .post { display:grid; grid-template-columns:220px 1fr; gap:24px; align-items:center; text-decoration:none; color:inherit; border:1px solid var(--line); border-radius:18px; padding:16px; }
+  .post:hover { border-color:var(--blue); }
+  .post img { width:100%; border-radius:12px; display:block; aspect-ratio:16/10; object-fit:cover; }
+  .post h2 { margin:0 0 6px; font-size:24px; } .post p { margin:0; font-size:16px; color:var(--dim); }
+  @media (max-width: 640px) { .post { grid-template-columns:1fr; } }
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="logo" viewBox="6 6 52 52"><clipPath id="lg"><rect x="8" y="8" width="48" height="48" rx="7"/></clipPath><g clip-path="url(#lg)"><rect x="8" y="8" width="48" height="48" fill="#a9c0f5"/><path d="M8 8V56H56Z" fill="#1f4fd8"/></g><path d="M17 47V17H24L40 38V17H47V47H40L24 26V47Z" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round"/><path d="M40 30A8 8 0 0 1 47 38" fill="none" stroke="#cfe0ff" stroke-width="1.8"/></symbol>
+</defs></svg>
+<nav><div class="in">
+  <a class="logo" href="../"><svg><use href="#logo"/></svg>Napfold</a>
+  <span class="sp"></span>
+  <a class="l" href="../">Home</a>
+  <a class="btn primary open-app" href="../../"><span>Open Napfold</span></a>
+</div></nav>
+<div class="posts">
+  <p class="kicker">Blog</p>
+  <h1>Notes from the napkin</h1>
+  <p class="lede" style="margin-bottom:34px">How Napfold came about, what it is for, and what is coming next.</p>
+  <a class="post" href="../parallax/"><img src="../parallax/cover.jpg" alt="" loading="lazy"><div><h2>Parallax pictures: how they are made</h2><p>Gemini paints the building, the plan gives it its real shape, and the picture turns as you move.</p></div></a>
+  <div style="height:14px"></div>
+  <a class="post" href="how-to-use-napfold/"><img src="how-to-use-napfold/4-with-addition.jpg" alt="" loading="lazy"><div><h2>How to use Napfold, step by step</h2><p>From a sketch or a few photos of your house to plans, a 3D model and an addition you can show people.</p></div></a>
+  <div style="height:14px"></div>
+  <a class="post" href="why-napfold/"><img src="why-napfold/blender.jpg" alt="" loading="lazy"><div><h2>Why Napfold?</h2><p>A napkin sketch, an architect friend, and a floor plan that refused to stand up on its own.</p></div></a>
+  <section class="signup" id="follow">
+    <h2>Follow the project</h2>
+    <p>News, early access and the first look at paid plans. Questions? <a href="mailto:RandoTechNerd@gmail.com">RandoTechNerd@gmail.com</a></p>
+    <form class="signform" id="signup" novalidate>
+      <input type="email" name="email" placeholder="you@example.com" autocomplete="email" required aria-label="Your email">
+      <button class="btn primary" type="submit">Keep me posted</button>
+      <p class="signnote" id="signup-note"></p>
+    </form>
+  </section>
+</div>
+<footer><div class="in">
+  <a href="../">Napfold</a><a href="mailto:RandoTechNerd@gmail.com">RandoTechNerd@gmail.com</a>
+  <span style="flex:1"></span><span>Drafts from sketches. Check before you build.</span>
+</div></footer>
+<script src="blog.js"></script>
+</body></html>

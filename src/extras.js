@@ -1,0 +1,259 @@
+// The things that make a building more than a box, as scene parts (same list as walls and floors, so they reach
+// the viewer, the GLB for Blender and BREPcode): balconies with glass rails, corrugated metal awnings with sign
+// boards, a rooftop terrace, and the site round it (pavement, curb, street trees, a ramp down to a garage).
+//
+// plan.extras = {
+//   balconies: [{ level, side: "bottom"|"top"|"left"|"right", at, width, depth }],
+//   awnings:   [{ side, at, width, depth, z, sign }],          z = height of the awning's wall edge above the floor
+//   roof:      { rail: true, deck: [x0,y0,x1,y1], items: [{ type: "pavilion"|"turf"|"planter", rect }, { type: "umbrella"|"grill"|"firepit", at: [x, y] }] },
+//   site:      { paving: 3, curb: true, trees: [[x, y]], ramp: { side, at, width, length, depth } }
+// }
+// Sides are the faces of the outside walls; `at` runs along that face in plan metres.
+
+import { stairLayout } from "./stairs.js";
+import { heightFn } from "./terrain.js";
+
+const GROUND = -0.25;
+/** A pavement ring only where the plan asks for one (a city building); a house with a garden has none. */
+const pavingOf = (S) => S.paving ?? (S.ramp ? 3 : 0);
+
+/** Where a side's outside face is, which way is out, and which axis runs along it. */
+function face(o, side) {
+  return {
+    bottom: { c: o[1], out: -1, along: "x" }, top: { c: o[3], out: 1, along: "x" },
+    left: { c: o[0], out: -1, along: "y" }, right: { c: o[2], out: 1, along: "y" },
+  }[side] || { c: o[1], out: -1, along: "x" };
+}
+/** A plan rectangle against a side: along [a0, a1], from d0 to d1 metres out from the face. */
+function against(o, side, a0, a1, d0, d1) {
+  const f = face(o, side), p0 = f.c + f.out * d0, p1 = f.c + f.out * d1;
+  return f.along === "x" ? [a0, Math.min(p0, p1), a1, Math.max(p0, p1)] : [Math.min(p0, p1), a0, Math.max(p0, p1), a1];
+}
+const box = (name, group, mat, r, z0, z1) => ({ kind: "box", name, group, mat, min: [r[0], r[1], z0], max: [r[2], r[3], z1] });
+const cyl = (name, group, mat, x, y, z, r, h) => ({ kind: "cyl", name, group, mat, c: [x, y, z], r, h });
+
+/** A sloped sheet: rect along a side, its wall edge at zIn and its outer edge at zOut. */
+function slopedSheet(o, side, a0, a1, d0, d1, zIn, zOut, thick) {
+  const f = face(o, side), P = (a, d, z) => (f.along === "x" ? [a, f.c + f.out * d, z] : [f.c + f.out * d, a, z]);
+  const zAt = (d) => zIn + ((zOut - zIn) * (d - d0)) / (d1 - d0);
+  const top = [P(a0, d0, zAt(d0)), P(a1, d0, zAt(d0)), P(a1, d1, zAt(d1)), P(a0, d1, zAt(d1))];
+  const verts = [...top, ...top.map(([x, y, z]) => [x, y, z - thick])];
+  return { verts, faces: [[0, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]] };
+}
+
+/** Glass rail panels with a metal top rail along a list of plan segments [[x0,y0],[x1,y1]]. */
+function rail(parts, name, segs, z0, h = 1.05) {
+  for (const [[x0, y0], [x1, y1]] of segs) {
+    const hz = Math.abs(y1 - y0) < 1e-6, t = 0.012;
+    const r = hz ? [Math.min(x0, x1), y0 - t, Math.max(x0, x1), y0 + t] : [x0 - t, Math.min(y0, y1), x0 + t, Math.max(y0, y1)];
+    parts.push(box(name, "extras", "Rail_Glass", r, z0 + 0.06, z0 + h - 0.04));
+    const tr = hz ? [r[0], y0 - 0.025, r[2], y0 + 0.025] : [x0 - 0.025, r[1], x0 + 0.025, r[3]];
+    parts.push(box(name, "extras", "Metal_Dark", tr, z0 + h - 0.04, z0 + h));
+    parts.push(box(name, "extras", "Metal_Dark", tr, z0, z0 + 0.06));
+  }
+}
+
+/**
+ * Parts for the extras on the floors being shown. levelZ(i) = floor height of level i; show(i) = is it shown;
+ * roofZ = top of the roof (null when the roof is off); groundOnly = the site and pavement only.
+ */
+export function extrasParts(M, { levelZ, show, roofZ = null }) {
+  const X = M.plan.extras || {}, o = M.outer, parts = [];
+
+  for (const [k, b] of (X.balconies || []).entries()) {
+    if (!show(b.level)) continue;
+    const z = levelZ(b.level), d = b.depth ?? 1.3, a0 = b.at - b.width / 2, a1 = b.at + b.width / 2, nm = `Balcony_${k}`;
+    parts.push(box(nm, "extras", "Concrete", against(o, b.side, a0, a1, 0, d), z - 0.2, z - 0.02));
+    // decking boards across the slab
+    const n = Math.max(3, Math.floor(d / 0.14));
+    for (let i = 0; i < n; i++) parts.push(box(nm, "extras", "Deck_Timber", against(o, b.side, a0 + 0.04, a1 - 0.04, 0.02 + (i * (d - 0.06)) / n, 0.02 + ((i + 1) * (d - 0.06)) / n - 0.01), z - 0.02, z + 0.01));
+    const c = against(o, b.side, a0 + 0.02, a1 - 0.02, 0, d - 0.02), f = face(o, b.side);
+    const outer = f.along === "x" ? (f.out < 0 ? c[1] : c[3]) : (f.out < 0 ? c[0] : c[2]);
+    const segs = f.along === "x"
+      ? [[[c[0], outer], [c[2], outer]], [[c[0], c[1]], [c[0], c[3]]], [[c[2], c[1]], [c[2], c[3]]]]
+      : [[[outer, c[1]], [outer, c[3]]], [[c[0], c[1]], [c[2], c[1]]], [[c[0], c[3]], [c[2], c[3]]]];
+    rail(parts, nm, segs, z + 0.01);
+  }
+
+  if (show(0)) for (const [k, a] of (X.awnings || []).entries()) {
+    const z = levelZ(0) + (a.z ?? 2.9), d = a.depth ?? 1.1, a0 = a.at - a.width / 2, a1 = a.at + a.width / 2, drop = 0.28, nm = `Awning_${k}`;
+    // corrugated sheet: ribs alternating up and down, sloping away from the wall
+    const ribs = Math.max(6, Math.round(a.width / 0.09));
+    for (let i = 0; i < ribs; i++) {
+      const b0 = a0 + (i * a.width) / ribs, b1 = a0 + ((i + 1) * a.width) / ribs, lift = i % 2 ? 0.025 : 0;
+      parts.push({ kind: "poly", name: nm, group: "extras", mat: "Metal_Corrugated", ...slopedSheet(o, a.side, b0, b1, 0, d, z + lift, z - drop + lift, 0.012) });
+    }
+    // sign board along the front edge, and two tie rods back to the wall
+    const sideName = a.sign ? `Sign_${a.side}_${String(a.sign).replace(/[^A-Za-z0-9 +&]/g, "").slice(0, 24).replace(/ /g, "~")}` : nm;
+    parts.push(box(sideName, "extras", "Sign_Board", against(o, a.side, a0, a1, d - 0.03, d), z - drop - 0.3, z - drop + 0.02));
+    for (const t of [a0 + 0.15, a1 - 0.15]) parts.push(box(nm, "extras", "Metal_Dark", against(o, a.side, t - 0.015, t + 0.015, 0, d - 0.03), z + 0.45, z + 0.48));
+  }
+
+  if (roofZ !== null && X.roof) {
+    const R = X.roof, z = roofZ, inset = 0.12;
+    // stairs on the top floor come up through the roof: holes in the deck, and the way out of the last step
+    const topL = (M.levels || [M]).at(-1), roofStairs = (topL.plan.fixtures || []).filter((f) => f.type === "stair" && !f.hide);
+    const holes = roofStairs.map((f) => [...f.rect]);
+    if (R.deck) { const r = R.deck, n = Math.max(4, Math.round((r[3] - r[1]) / 0.16)); for (let i = 0; i < n; i++) for (const q of cut([r[0], r[1] + (i * (r[3] - r[1])) / n, r[2], r[1] + ((i + 1) * (r[3] - r[1])) / n - 0.012], holes)) parts.push(box("Roof_deck", "extras", "Deck_Timber", q, z, z + 0.04)); }
+    if (R.rail !== false) {
+      const x0 = o[0] + inset, y0 = o[1] + inset, x1 = o[2] - inset, y1 = o[3] - inset;
+      rail(parts, "Roof_rail", [[[x0, y0], [x1, y0]], [[x1, y0], [x1, y1]], [[x1, y1], [x0, y1]], [[x0, y1], [x0, y0]]], z, 1.1);
+    }
+    for (const [k, it] of (R.items || []).entries()) {
+      const nm = `Roof_${it.type}_${k}`, top = z + (R.deck ? 0.04 : 0);
+      if (it.type === "pavilion") {
+        const r = it.rect, h = it.h ?? 2.7, t = 0.05;
+        // a stair arriving inside the pavilion: a door in the wall it walks out towards, lined up with the top step
+        const st = roofStairs.find((f) => f.rect[0] < r[2] && f.rect[2] > r[0] && f.rect[1] < r[3] && f.rect[3] > r[1]);
+        let door = null;
+        if (st) {
+          const last = stairLayout(st, M.S, M.S.use).steps.at(-1), q = last.rect, vert = st.dir === "n" || st.dir === "s" || !st.dir;
+          const goes = vert ? (last.dir > 0 ? "n" : "s") : (last.dir > 0 ? "e" : "w");
+          door = { side: { n: "top", s: "bottom", e: "right", w: "left" }[goes], c: vert ? (q[0] + q[2]) / 2 : (q[1] + q[3]) / 2, w: 0.95 };
+        }
+        for (const [x, y] of [[r[0], r[1]], [r[2] - t, r[1]], [r[2] - t, r[3] - t], [r[0], r[3] - t]]) parts.push(box(nm, "extras", "Metal_Dark", [x, y, x + t, y + t], top, top + h));
+        const walls = { bottom: [r[0] + t, r[1], r[2] - t, r[1] + 0.02], top: [r[0] + t, r[3] - 0.02, r[2] - t, r[3]], left: [r[0], r[1] + t, r[0] + 0.02, r[3] - t], right: [r[2] - 0.02, r[1] + t, r[2], r[3] - t] };
+        for (const [side, g] of Object.entries(walls)) {
+          if (!door || door.side !== side) { parts.push(box(nm, "extras", "Glass", g, top, top + h)); continue; }
+          // the doorway: glass either side and over the head, a dark frame, the glass leaf standing open
+          const along = side === "bottom" || side === "top", a0 = door.c - door.w / 2, a1 = door.c + door.w / 2, hd = Math.min(2.1, h - 0.2);
+          const span = (u0, u1) => (along ? [u0, g[1], u1, g[3]] : [g[0], u0, g[2], u1]);
+          const lo = along ? g[0] : g[1], hi = along ? g[2] : g[3];
+          if (a0 - 0.05 > lo) parts.push(box(nm, "extras", "Glass", span(lo, a0 - 0.05), top, top + h));
+          if (a1 + 0.05 < hi) parts.push(box(nm, "extras", "Glass", span(a1 + 0.05, hi), top, top + h));
+          parts.push(box(nm, "extras", "Glass", span(a0 - 0.05, a1 + 0.05), top + hd + 0.06, top + h));
+          for (const u of [a0 - 0.05, a1]) parts.push(box(nm, "extras", "Metal_Dark", span(u, u + 0.05), top, top + hd + 0.06));
+          parts.push(box(nm, "extras", "Metal_Dark", span(a0 - 0.05, a1 + 0.05), top + hd, top + hd + 0.06));
+          // the leaf, swung open 90 degrees outwards on its left hinge
+          const out = { bottom: [0, -1], top: [0, 1], left: [-1, 0], right: [1, 0] }[side];
+          const hx = along ? a0 : (out[0] > 0 ? g[2] : g[0]), hy = along ? (out[1] > 0 ? g[3] : g[1]) : a0;
+          const leaf = along ? [hx, Math.min(hy, hy + out[1] * door.w), hx + 0.04, Math.max(hy, hy + out[1] * door.w)] : [Math.min(hx, hx + out[0] * door.w), hy, Math.max(hx, hx + out[0] * door.w), hy + 0.04];
+          parts.push(box(nm, "extras", "Glass", leaf, top + 0.02, top + hd - 0.02));
+          parts.push(box(nm, "extras", "Metal_Dark", leaf, top + hd - 0.06, top + hd - 0.02));
+        }
+        parts.push(box(nm, "extras", "Wall_Render", [r[0] - 0.15, r[1] - 0.15, r[2] + 0.15, r[3] + 0.15], top + h, top + h + 0.18));
+        // the lift shaft, unless the stair needs the room
+        const shaft = [r[0] + 0.1, r[3] - 1.1, r[0] + 1.3, r[3] - 0.1];
+        if (!holes.some((q) => q[0] < shaft[2] && q[2] > shaft[0] && q[1] < shaft[3] && q[3] > shaft[1])) parts.push(box(nm, "extras", "Wall_Render", shaft, top, top + h));
+      } else if (it.type === "turf") {
+        const r = it.rect; parts.push(box(nm, "extras", "Turf", r, top, top + 0.05));
+        for (const e of [[r[0] - 0.08, r[1] - 0.08, r[2] + 0.08, r[1]], [r[0] - 0.08, r[3], r[2] + 0.08, r[3] + 0.08], [r[0] - 0.08, r[1], r[0], r[3]], [r[2], r[1], r[2] + 0.08, r[3]]]) parts.push(box(nm, "extras", "Wood_Teak", e, top, top + 0.3));
+      } else if (it.type === "planter") {
+        const r = it.rect; parts.push(box(nm, "extras", "Wood_Teak", r, top, top + 0.45)); parts.push(box(nm, "extras", "Plant_Leaves", [r[0] + 0.05, r[1] + 0.05, r[2] - 0.05, r[3] - 0.05], top + 0.45, top + 0.6));
+      } else if (it.type === "umbrella") {
+        const [x, y] = it.at, rad = it.r ?? 1.1, ch = top + 2.3;
+        parts.push(cyl(nm, "extras", "Metal_Dark", x, y, top, 0.03, 2.35));
+        parts.push({ kind: "poly", name: nm, group: "extras", mat: "Canvas_Blue", verts: [[x - rad, y - rad, ch - 0.3], [x + rad, y - rad, ch - 0.3], [x + rad, y + rad, ch - 0.3], [x - rad, y + rad, ch - 0.3], [x, y, ch + 0.05]], faces: [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4], [3, 2, 1, 0]] });
+        parts.push(cyl(nm, "extras", "Wood_Teak", x, y, top + 0.7, 0.45, 0.04)); parts.push(cyl(nm, "extras", "Metal_Dark", x, y, top, 0.04, 0.7));
+        for (const [dx, dy] of [[0.75, 0], [-0.75, 0], [0, 0.75], [0, -0.75]]) { parts.push(box(nm, "extras", "Wood_Teak", [x + dx - 0.2, y + dy - 0.2, x + dx + 0.2, y + dy + 0.2], top + 0.42, top + 0.46)); parts.push(box(nm, "extras", "Metal_Dark", [x + dx - 0.02, y + dy - 0.02, x + dx + 0.02, y + dy + 0.02], top, top + 0.42)); }
+      } else if (it.type === "grill") {
+        const [x, y] = it.at; parts.push(box(nm, "extras", "Metal_Dark", [x - 0.45, y - 0.28, x + 0.45, y + 0.28], top, top + 0.9)); parts.push(box(nm, "extras", "Metal_White", [x - 0.4, y - 0.24, x + 0.4, y + 0.24], top + 0.9, top + 1.05));
+      } else if (it.type === "firepit") {
+        const [x, y] = it.at; parts.push(cyl(nm, "extras", "Concrete", x, y, top, 0.5, 0.4)); parts.push(cyl(nm, "extras", "Copper", x, y, top + 0.4, 0.32, 0.06));
+        for (const [dx, dy, w, d] of [[0, 1.05, 1.4, 0.4], [0, -1.05, 1.4, 0.4]]) parts.push(box(nm, "extras", "Wood_Teak", [x + dx - w / 2, y + dy - d / 2, x + dx + w / 2, y + dy + d / 2], top, top + 0.45));
+      }
+    }
+  }
+
+  const S = X.site;
+  if (S) {
+    const P = pavingOf(S), ramp = S.ramp, holes = [];
+    let rampRect = null;
+    if (ramp) { rampRect = against(o, ramp.side, ramp.at - ramp.width / 2, ramp.at + ramp.width / 2, 0, ramp.length); holes.push(rampRect); }
+    // pavement all round, with the ramp cut out of it
+    const ring = P > 0 ? [[o[0] - P, o[1] - P, o[2] + P, o[1]], [o[0] - P, o[3], o[2] + P, o[3] + P], [o[0] - P, o[1], o[0], o[3]], [o[2], o[1], o[2] + P, o[3]]] : [];
+    for (const r of ring) for (const q of cut(r, holes)) parts.push(box("Pavement", "site", "Paving", q, GROUND - 0.05, GROUND + 0.02));
+    // paving joints, a slab every 1.2 m along the front
+    if (P > 0) for (let x = o[0] - P + 1.2; x < o[2] + P; x += 1.2) parts.push(box("Pavement_joints", "site", "Curb", [x - 0.01, o[1] - P, x + 0.01, o[1] - 0.2], GROUND + 0.02, GROUND + 0.021));
+    if (P > 0 && S.curb !== false) {
+      const c = 0.16, e = [o[0] - P - c, o[1] - P - c, o[2] + P + c, o[3] + P + c];
+      for (const r of [[e[0], e[1], e[2], e[1] + c], [e[0], e[3] - c, e[2], e[3]], [e[0], e[1] + c, e[0] + c, e[3] - c], [e[2] - c, e[1] + c, e[2], e[3] - c]]) for (const q of cut(r, holes)) parts.push(box("Curb", "site", "Curb", q, GROUND - 0.05, GROUND + 0.13));
+    }
+    if (ramp) {
+      const dep = ramp.depth ?? 3, f = face(o, ramp.side), zLow = GROUND - dep;
+      // the ramp floor: down from the pavement edge to the garage door at the building face
+      parts.push({ kind: "poly", name: "Ramp", group: "site", mat: "Tarmac", ...slopedSheet(o, ramp.side, ramp.at - ramp.width / 2, ramp.at + ramp.width / 2, 0, ramp.length, zLow, GROUND, 0.2) });
+      // retaining walls each side, a little proud of the pavement
+      for (const s of [-1, 1]) {
+        const a = ramp.at + s * (ramp.width / 2 + 0.1);
+        parts.push(box("Ramp_walls", "site", "Concrete", against(o, ramp.side, a - 0.1, a + 0.1, 0, ramp.length), zLow - 0.2, GROUND + 0.35));
+      }
+      // the basement wall and garage door at the building face
+      parts.push(box("Ramp_walls", "site", "Concrete", against(o, ramp.side, ramp.at - ramp.width / 2 - 0.2, ramp.at + ramp.width / 2 + 0.2, -0.3, 0), zLow - 0.2, GROUND));
+      parts.push(box("Garage_door", "site", "Metal_Corrugated", against(o, ramp.side, ramp.at - ramp.width / 2 + 0.25, ramp.at + ramp.width / 2 - 0.25, 0, 0.03), zLow, zLow + Math.min(2.3, dep - 0.2)));
+      parts.push(box(`Sign_${ramp.side}_P`, "site", "Sign_Board", against(o, ramp.side, ramp.at - 0.3, ramp.at + 0.3, 0, 0.04), zLow + Math.min(2.3, dep - 0.2) + 0.05, zLow + Math.min(2.3, dep - 0.2) + 0.45));
+      void f;
+    }
+    if (P > 0) for (const [x, y] of S.trees || []) {
+      parts.push(box("Tree_pits", "site", "Curb", [x - 0.6, y - 0.6, x + 0.6, y + 0.6], GROUND + 0.02, GROUND + 0.05));
+    }
+    siteContext(parts, S, o, P, heightFn(M) || (() => 0));
+  }
+  return parts;
+}
+
+/** The neighbourhood the owner describes: neighbours' houses, a slope in the garden, the lot line. */
+function siteContext(parts, S, o, P, H) {
+  // neighbours: plain houses, so the addition can be judged against them (walls, a band of windows per storey, a roof)
+  for (const [k, n] of (S.neighbours || []).entries()) {
+    const r = n.rect, st = Math.max(1, Math.min(4, n.storeys || 2)), h = st * 2.7 + (st - 1) * 0.3, nm = `Neighbour_${k}`;
+    if (!r || r[2] - r[0] < 1 || r[3] - r[1] < 1) continue;
+    // on sloping ground it stands at the height of its middle, its walls carried down past the lowest corner
+    const G0 = GROUND + H((r[0] + r[2]) / 2, (r[1] + r[3]) / 2), low = Math.min(...[[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]].map(([x, y]) => GROUND + H(x, y)));
+    const GROUND_ = G0;
+    parts.push(box(nm, "site", "Wall_Render", r, Math.min(low, G0) - 0.1, G0 + h));
+    for (let i = 0; i < st; i++) {
+      const z = GROUND_ + i * 3 + 0.9;
+      parts.push(box(nm, "site", "Glass", [r[0] + 0.6, r[1] - 0.03, r[2] - 0.6, r[1]], z, z + 1.2));
+      parts.push(box(nm, "site", "Glass", [r[0] + 0.6, r[3], r[2] - 0.6, r[3] + 0.03], z, z + 1.2));
+    }
+    if (n.roof === "flat") { parts.push(box(nm, "site", "Roof_Membrane", [r[0] - 0.2, r[1] - 0.2, r[2] + 0.2, r[3] + 0.2], GROUND_ + h, GROUND_ + h + 0.25)); continue; }
+    // a gable along the longer side, 35 degrees
+    const along = r[2] - r[0] >= r[3] - r[1], span = along ? r[3] - r[1] : r[2] - r[0], rise = (span / 2) * Math.tan((35 * Math.PI) / 180), z0 = GROUND_ + h, e = 0.3;
+    const v = along
+      ? [[r[0] - e, r[1] - e, z0], [r[2] + e, r[1] - e, z0], [r[2] + e, r[3] + e, z0], [r[0] - e, r[3] + e, z0], [r[0] - e, (r[1] + r[3]) / 2, z0 + rise], [r[2] + e, (r[1] + r[3]) / 2, z0 + rise]]
+      : [[r[0] - e, r[1] - e, z0], [r[2] + e, r[1] - e, z0], [r[2] + e, r[3] + e, z0], [r[0] - e, r[3] + e, z0], [(r[0] + r[2]) / 2, r[1] - e, z0 + rise], [(r[0] + r[2]) / 2, r[3] + e, z0 + rise]];
+    const f = along ? [[0, 1, 5, 4], [2, 3, 4, 5], [0, 4, 3], [1, 2, 5], [3, 2, 1, 0]] : [[0, 4, 5, 3], [1, 2, 5, 4], [0, 1, 4], [3, 5, 2], [3, 2, 1, 0]];
+    parts.push({ kind: "poly", name: nm, group: "site", mat: "Roof_Tile", verts: v, faces: f });
+  }
+  // the lot line: a timber fence, posts every 2.4 m
+  const L = S.lot;
+  if (L && L[2] - L[0] > 2 && L[3] - L[1] > 2) {
+    const segs = [[[L[0], L[1]], [L[2], L[1]]], [[L[2], L[1]], [L[2], L[3]]], [[L[2], L[3]], [L[0], L[3]]], [[L[0], L[3]], [L[0], L[1]]]];
+    for (const [[x0, y0], [x1, y1]] of segs) {
+      const hz = Math.abs(y1 - y0) < 1e-6, len = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.round(len / 2.4));
+      // posts every 2.4 m standing on the ground, a board between each pair following the slope in steps
+      const pts = Array.from({ length: n + 1 }, (_, i) => [x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n]);
+      pts.forEach(([x, y]) => parts.push(box("Lot_fence", "site", "Wood_Teak", [x - 0.05, y - 0.05, x + 0.05, y + 0.05], GROUND + H(x, y) - 0.1, GROUND + H(x, y) + 1.3)));
+      for (let i = 0; i < n; i++) {
+        const [ax, ay] = pts[i], [bx, by] = pts[i + 1], g = GROUND + Math.min(H(ax, ay), H(bx, by));
+        parts.push(box("Lot_fence", "site", "Wood_Teak", hz ? [Math.min(ax, bx), ay - 0.02, Math.max(ax, bx), ay + 0.02] : [ax - 0.02, Math.min(ay, by), ax + 0.02, Math.max(ay, by)], g + 0.1, g + 1.2));
+      }
+    }
+  }
+}
+
+/** Where the grass must not grow (and the ground needs a hole): the pavement and the ramp. */
+export function siteFootprint(M) {
+  const S = M.plan.extras?.site, o = M.outer;
+  if (!S) return { keepOut: [], holes: [], trees: [] };
+  if (!pavingOf(S)) return { keepOut: (S.neighbours || []).map((n) => n.rect).filter(Boolean), holes: [], trees: S.trees || [] };
+  const P = pavingOf(S) + 0.2, holes = [];
+  if (S.ramp) holes.push(against(o, S.ramp.side, S.ramp.at - S.ramp.width / 2 - 0.25, S.ramp.at + S.ramp.width / 2 + 0.25, 0, S.ramp.length));
+  return { keepOut: [[o[0] - P, o[1] - P, o[2] + P, o[3] + P]], holes, trees: S.trees || [] };
+}
+
+function cut(r, holes) {
+  let pieces = [r];
+  for (const h of holes) pieces = pieces.flatMap((q) => {
+    if (h[0] >= q[2] || h[2] <= q[0] || h[1] >= q[3] || h[3] <= q[1]) return [q];
+    const out = [];
+    if (h[0] > q[0]) out.push([q[0], q[1], h[0], q[3]]);
+    if (h[2] < q[2]) out.push([h[2], q[1], q[2], q[3]]);
+    const x0 = Math.max(q[0], h[0]), x1 = Math.min(q[2], h[2]);
+    if (h[1] > q[1]) out.push([x0, q[1], x1, h[1]]);
+    if (h[3] < q[3]) out.push([x0, h[3], x1, q[3]]);
+    return out;
+  });
+  return pieces.filter((q) => q[2] - q[0] > 1e-3 && q[3] - q[1] > 1e-3);
+}

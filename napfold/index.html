@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Napfold">
+<meta property="og:title" content="Napfold: draw it on a napkin, fold it into a building">
+<meta property="og:description" content="Photograph a hand sketch. Napfold reads it and hands back proper drawings, a 3D model and a material list you can price.">
+<meta property="og:url" content="https://napfold.com/">
+<meta property="og:image" content="https://napfold.com/og.png?v=2">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A paper model of a four-storey building with balconies, rooftop terrace and dimensions, beside the headline Draw it on a napkin. Fold it into a building.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://napfold.com/og.png?v=2">
+<title>Napfold: from napkin sketch to building</title>
+<meta name="description" content="Draw it on a napkin. Napfold reads your sketch and folds it into drawings, a 3D model and a priced material list.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<script type="importmap">{ "imports": { "three": "/node_modules/three/build/three.module.js", "three/addons/": "/node_modules/three/examples/jsm/" } }</script>
+<link rel="modulepreload" href="./hero.js">
+<link rel="modulepreload" href="/node_modules/three/build/three.module.js" crossorigin>
+<link rel="modulepreload" href="/node_modules/three/build/three.core.js" crossorigin>
+<link rel="modulepreload" href="/node_modules/three/examples/jsm/controls/OrbitControls.js" crossorigin>
+<link rel="modulepreload" href="/node_modules/three/examples/jsm/renderers/CSS2DRenderer.js" crossorigin>
+<style>
+  :root { --blue:#1f4fd8; --blue2:#163ca8; --navy:#0b1d3f; --ink:#2346a8; --text:#1b2538; --dim:#5b6780; --line:#e3e9f5; --soft:#f3f6fd; --bg:#ffffff; }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+  img, svg { -webkit-user-drag:none; }
+  body { margin:0; font:16px/1.6 "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif; color:var(--text); background:var(--bg); -webkit-font-smoothing:antialiased; }
+  a { color:inherit; text-decoration:none; }
+  .wrap { max-width:1180px; margin:0 auto; padding:0 28px; }
+  svg.i { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+
+  /* nav */
+  nav { position:sticky; top:0; z-index:10; background:rgba(255,255,255,.86); backdrop-filter:saturate(1.4) blur(10px); border-bottom:1px solid transparent; transition:border-color .2s; }
+  nav.scrolled { border-bottom-color:var(--line); }
+  nav .wrap { display:flex; align-items:center; gap:28px; height:68px; }
+  .logo { display:flex; align-items:center; gap:10px; font-weight:700; font-size:20px; letter-spacing:-.01em; color:var(--navy); }
+  .logo svg { width:28px; height:28px; }
+  nav .links { display:flex; gap:26px; margin-left:auto; font-size:15px; color:var(--dim); }
+  nav .links a:hover { color:var(--navy); }
+  .btn { display:inline-flex; align-items:center; gap:9px; height:44px; padding:0 20px; border-radius:10px; font-weight:600; font-size:15px; border:1px solid var(--line); background:#fff; color:var(--navy); cursor:pointer; transition:background .15s, border-color .15s, transform .15s; white-space:nowrap; }
+  .btn:hover { border-color:#c9d5ee; background:var(--soft); }
+  .btn.primary { background:var(--blue); border-color:var(--blue); color:#fff; }
+  .btn.primary:hover { background:var(--blue2); border-color:var(--blue2); }
+  nav .btn { height:40px; padding:0 16px; }
+
+  /* hero */
+  .hero { position:relative; overflow:hidden; }
+  .hero::before { content:""; position:absolute; inset:0; background-image:linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size:32px 32px; mask-image:radial-gradient(ellipse 70% 70% at 70% 45%, #000 20%, transparent 75%); opacity:.7; }
+  .hero .wrap { position:relative; display:grid; grid-template-columns:minmax(0, 5fr) minmax(0, 6fr); gap:24px; align-items:center; min-height:calc(100vh - 68px); max-height:880px; padding-top:20px; padding-bottom:40px; }
+  .eyebrow { display:inline-flex; align-items:center; gap:8px; font-size:13px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--blue); background:var(--soft); border:1px solid var(--line); padding:6px 12px; border-radius:999px; }
+  h1 { font-size:clamp(40px, 5.4vw, 68px); line-height:1.04; letter-spacing:-.035em; margin:22px 0 20px; color:var(--navy); font-weight:750; }
+  h1 em { font-style:normal; color:var(--blue); }
+  .lede { font-size:19px; color:var(--dim); max-width:500px; margin:0 0 32px; }
+  .ctas { display:flex; gap:12px; flex-wrap:wrap; }
+  .fine { margin-top:18px; font-size:13px; color:var(--dim); }
+  #stage { position:relative; height:min(640px, 72vh); min-height:420px; }
+  #stage canvas { width:100%; height:100%; display:block; opacity:0; transition:opacity .35s; }
+  #stage.ready canvas { opacity:1; }
+  #stage canvas { cursor:grab; } #stage canvas:active { cursor:grabbing; }
+  .stagebar { position:absolute; left:0; right:0; bottom:10px; display:flex; justify-content:center; gap:8px; flex-wrap:wrap; opacity:0; pointer-events:none; transition:opacity .4s; }
+  .stagebar.show { opacity:1; pointer-events:auto; }
+  .stagebar .btn { height:38px; padding:0 14px; font-size:14px; box-shadow:0 6px 18px -10px rgba(11,29,63,.35); }
+  .seg { display:inline-flex; background:#fff; border:1px solid var(--line); border-radius:10px; padding:3px; gap:2px; box-shadow:0 6px 18px -10px rgba(11,29,63,.35); }
+  .seg button { height:30px; padding:0 12px; border:0; background:none; border-radius:7px; font:600 13px/1 inherit; font-family:inherit; color:var(--dim); cursor:pointer; }
+  .seg button.on { background:var(--blue); color:#fff; }
+  .tgl.on { background:var(--soft); border-color:var(--blue); color:var(--blue); }
+  /* dimension tags in the 3D view: frosted glass */
+  .dimtag { font:600 11px/1 "Segoe UI", system-ui, sans-serif; color:#0b1d3f; padding:4px 9px; border-radius:999px; white-space:nowrap;
+    background:linear-gradient(180deg, rgba(255,255,255,.38), rgba(255,255,255,.10)); border:1px solid rgba(255,255,255,.6);
+    backdrop-filter:blur(8px) saturate(1.8); -webkit-backdrop-filter:blur(8px) saturate(1.8);
+    box-shadow:0 4px 14px -8px rgba(11,29,63,.35), inset 0 1px 0 rgba(255,255,255,.85), inset 0 -1px 0 rgba(31,79,216,.10); transition:opacity .25s, filter .25s; }
+  .dimtag.small { font-size:9.5px; padding:3px 7px; color:#1f4fd8; }
+  .dimtag.hid { opacity:0 !important; }
+  .hint { position:absolute; top:10px; right:10px; font-size:12px; color:var(--dim); background:rgba(255,255,255,.9); border:1px solid var(--line); border-radius:999px; padding:4px 12px; opacity:0; transition:opacity .4s; }
+  .hint.show { opacity:1; }
+  .caption.done { left:12px; transform:none; display:flex; align-items:center; gap:7px; padding:6px 14px 6px 8px; color:var(--navy); box-shadow:0 8px 20px -12px rgba(11,29,63,.4); }
+  .caption.done svg { width:20px; height:20px; } .caption.done b { font-weight:700; } .caption.done span { color:var(--dim); }
+  .caption { transition:left .7s cubic-bezier(.2,.8,.2,1), transform .7s cubic-bezier(.2,.8,.2,1), opacity .3s; position:absolute; left:50%; top:10px; transform:translateX(-50%); font-size:13px; color:var(--dim); background:rgba(255,255,255,.9); border:1px solid var(--line); border-radius:999px; padding:5px 14px; white-space:nowrap; transition:opacity .3s; }
+
+  /* sections */
+  section { padding:110px 0; }
+  .kicker { display:inline-block; font-size:11px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--navy); background:var(--soft); border:1px solid #d6dff0; border-radius:6px; padding:5px 10px; margin:0 0 16px; }
+  h2 { font-size:clamp(30px, 3.6vw, 44px); line-height:1.1; letter-spacing:-.025em; margin:0 0 16px; color:var(--navy); font-weight:720; }
+  .sub { font-size:18px; color:var(--dim); max-width:640px; margin:0; }
+  .steps { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:22px; margin-top:56px; counter-reset:s; }
+  .step { position:relative; padding:30px 28px 30px; border:1px solid var(--line); border-radius:18px; background:#fff; }
+  .step h3 { margin:0 0 8px; font-size:20px; color:var(--navy); letter-spacing:-.01em; }
+  .step .tr { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
+  .step .tr h3 { margin:0; flex:1; min-width:0; }
+  .step .num { font-size:30px; font-weight:800; color:var(--blue); line-height:1; flex:none; }
+  .step .si { width:28px; height:28px; color:var(--navy); }
+  .step p { margin:0; color:var(--dim); }
+  .alt { background:var(--soft); border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+  .grid { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:16px; margin-top:44px; }
+  .card.wide { grid-column:1 / -1; display:grid; grid-template-columns:minmax(0, 5fr) minmax(0, 6fr); gap:8px 28px; align-items:center; padding:12px; }
+  .card.wide .thumb { grid-row:1 / span 4; height:200px; margin:0; }
+  .card.wide h3 { margin-top:0; font-size:20px; } .card.wide p { font-size:16px; }
+  .card .pro { list-style:none; padding:0; margin:14px 12px 4px; display:grid; gap:12px; }
+  .card .pro li { display:flex; gap:12px; align-items:flex-start; }
+  .card .pro li svg { width:26px; height:26px; color:var(--navy); flex:none; margin-top:-2px; }
+  .card .pro b { display:block; color:var(--navy); font-size:15px; margin-bottom:2px; }
+  .card .pro span { color:var(--dim); font-size:14px; line-height:1.5; }
+  .card.wide .thumb { height:300px; }
+  .vthumb video, .vthumb .mini3d, .vthumb canvas#proj-px { position:absolute; inset:0; width:100%; height:100%; }
+  .vthumb [hidden] { display:none !important; }
+  .vthumb video { object-fit:cover; background:#e9eef6; }
+  .card.wide .projcol { grid-row:1 / span 4; min-width:0; } .projcol .thumb { margin:0; }
+  .vseg { display:inline-flex; margin:0 0 8px; max-width:100%; gap:2px; background:rgba(255,255,255,.92); border:1px solid #dfe3ea; border-radius:9px; padding:2px; box-shadow:0 2px 6px rgba(11,29,63,.08); }
+  .vseg button { font:600 12px/1 "Segoe UI", system-ui, sans-serif; border:0; background:none; padding:6px 9px; border-radius:7px; color:#3a4458; cursor:pointer; white-space:nowrap; }
+  .vseg button.on { background:#1f4fd8; color:#fff; }
+  @media (max-width: 480px) { .vseg { display:flex; } .vseg button { flex:1; padding:6px 4px; font-size:11px; } }
+  .vcap { display:flex; align-items:center; gap:4px; position:absolute; left:8px; bottom:8px; z-index:3; background:rgba(255,255,255,.9); padding:4px 8px; border-radius:6px; font:500 12px/1.2 "Segoe UI", system-ui, sans-serif; color:#3a4458; max-width:calc(100% - 16px); }
+  .pxnav { flex:none; width:24px; height:22px; border:1px solid #dfe3ea; border-radius:6px; background:#fff; color:#1f4fd8; font:700 16px/1 "Segoe UI", system-ui, sans-serif; cursor:pointer; padding:0 0 2px; }
+  .pxnav:hover { background:#eef2fd; } .pxnav[hidden] { display:none; }
+  .card .tags span.go { color:#fff; background:var(--blue); border-color:var(--blue); }
+  .reveal { opacity:0; transform:translateY(18px); transition:opacity .6s ease, transform .6s ease; }
+  .reveal.in { opacity:1; transform:none; }
+  @media (prefers-reduced-motion: reduce) { .reveal { opacity:1; transform:none; transition:none; } }
+  .card { background:#fff; border:1px solid var(--line); border-radius:16px; padding:24px; }
+  .card { padding:12px 12px 20px; }
+  .card h3, .card p, .card .tags { margin-left:12px; margin-right:12px; }
+  .thumb { height:150px; border-radius:12px; background:#fff; border:1px solid #e6eaf0; margin-bottom:16px; position:relative; overflow:hidden; display:grid; place-items:center; }
+  .minitag { background:rgba(255,255,255,.85); padding:2px 6px; border-radius:4px; font:500 11px/1 "Segoe UI", system-ui, sans-serif; color:#3a4458; white-space:nowrap; }
+  .thumb .corner { position:absolute; right:8px; bottom:8px; width:30px; height:30px; display:grid; place-items:center; background:#fff; border:1px solid #dfe3ea; border-radius:8px; color:#3a4458; box-shadow:0 2px 6px rgba(11,29,63,.08); pointer-events:none; z-index:2; }
+  .thumb .corner svg { width:16px; height:16px; }
+  .card .tags span { color:#3a4458 !important; background:#fff !important; border:1px solid #dfe3ea !important; border-radius:6px; }
+  .card .tags span.go { display:inline-flex; align-items:center; gap:5px; } .card .tags span.go svg { width:13px; height:13px; }
+  .phone3d { width:100%; height:100%; display:grid; place-items:center; perspective:600px; }
+  .phone { width:84px; height:166px; border-radius:20px; background:linear-gradient(145deg, #2b3040, #0d1018); padding:5px; transform:translate(-14px, 8px) rotateX(52deg) rotateZ(-34deg);
+    box-shadow:2px 2px 0 #4a5060, 4px 4px 0 #3a3f4c, 6px 6px 0 #2a2e38, 16px 26px 26px rgba(11,29,63,.28); transform-style:preserve-3d; }
+  .phone .screen { width:100%; height:100%; border-radius:16px; background:linear-gradient(180deg, #f3f6fc, #e4ecf8); overflow:hidden; display:flex; flex-direction:column; align-items:center; }
+  .phone .bar { width:100%; display:flex; align-items:center; gap:4px; padding:9px 7px 4px; } .phone .bar i { width:6px; height:6px; border-radius:50%; background:#1f4fd8; }
+  .phone .bar span { font-size:6px; color:#5b6780; background:#fff; border-radius:6px; padding:2px 5px; flex:1; overflow:hidden; white-space:nowrap; }
+  .phone .pic { width:100%; flex:1; display:grid; place-items:center; } .phone .pic svg { width:88%; height:auto; }
+  .phone .cta { font-size:7px; font-weight:700; color:#fff; background:#1f4fd8; border-radius:999px; padding:4px 10px; margin-bottom:14px; }
+  .thumb svg { width:100%; height:100%; font-family:"Segoe UI", system-ui, sans-serif; }
+  .thumb.live canvas { width:100%; height:100%; display:block; cursor:grab; }
+  .thumb.live canvas:active { cursor:grabbing; }
+  .thumb .drag { position:absolute; right:8px; bottom:8px; font-size:11px; font-weight:600; color:#1f4fd8; background:rgba(255,255,255,.85); border:1px solid #dfe6f3; border-radius:999px; padding:2px 9px; pointer-events:none; z-index:1; }
+  .card .ic { width:44px; height:44px; border-radius:12px; display:grid; place-items:center; background:var(--soft); color:var(--blue); margin-bottom:18px; }
+  .card .ic svg { width:22px; height:22px; }
+  .card h3 { margin:0 0 6px; font-size:16px; color:var(--navy); }
+  .card p { margin:0; font-size:14px; line-height:1.5; color:var(--dim); }
+  .card .tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:14px; }
+  .card .tags span { font-size:12px; font-weight:600; color:var(--blue2); background:var(--soft); border:1px solid var(--line); border-radius:6px; padding:2px 8px; }
+
+  .split { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:64px; align-items:center; }
+  .sheet { border-radius:16px; overflow:hidden; border:1px solid #c9d5ee; box-shadow:0 30px 60px -30px rgba(11,29,63,.35); background:#0f3461; aspect-ratio:420/297; }
+  .sheet img { width:100%; height:100%; object-fit:cover; display:block; }
+  .drawscroll { min-height:230vh; }
+  .drawscroll .split { position:sticky; top:90px; grid-template-columns:minmax(0, 4fr) minmax(0, 6fr); gap:48px; }
+  .compare { position:relative; aspect-ratio:420/297; border-radius:16px; overflow:hidden; border:1px solid #c9d5ee; box-shadow:0 30px 60px -30px rgba(11,29,63,.35); user-select:none; touch-action:pan-y; }
+  .compare .paper { position:absolute; inset:0; background:#f7f4ec; display:grid; place-items:center; }
+  .compare .paper::before { content:""; position:absolute; inset:0; background-image:linear-gradient(rgba(60,90,140,.08) 1px, transparent 1px), linear-gradient(90deg, rgba(60,90,140,.08) 1px, transparent 1px); background-size:14px 14px; }
+  .cmpwrap { position:relative; padding:26px 0 0 30px; }
+  .cmpwrap .dimx, .cmpwrap .dimy { position:absolute; font-size:11px; color:var(--dim); font-weight:600; }
+  .cmpwrap .dimx { top:0; left:30px; right:0; text-align:center; border-bottom:1px solid #b9c6e0; padding-bottom:4px; }
+  .cmpwrap .dimy { left:0; top:26px; bottom:0; width:20px; border-right:1px solid #b9c6e0; writing-mode:vertical-rl; transform:rotate(180deg); text-align:center; }
+  .compare .paper svg { width:100%; height:100%; display:block; position:relative; }
+  .compare .pencil { transition:opacity .2s; }
+  .compare .stylus { opacity:0; }
+  .compare .pencil { position:absolute; left:6%; bottom:7%; width:34%; transform:rotate(-24deg); filter:drop-shadow(0 6px 6px rgba(0,0,0,.25)); pointer-events:none; }
+  .compare .paper img { position:relative; height:94%; transform:rotate(-1.5deg); box-shadow:0 10px 24px -12px rgba(0,0,0,.35); mix-blend-mode:multiply; }
+  .compare .blue { position:absolute; inset:0; background:#0f3461; clip-path:inset(0 0 0 100%); }
+  .compare .blue svg { width:100%; height:100%; display:block; }
+  .compare .side { transition:opacity .25s; position:absolute; top:12px; font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; padding:4px 10px; border-radius:999px; }
+  .compare .side.l { left:12px; color:#0b1d3f; background:rgba(255,255,255,.85); }
+  .compare .blue .print { position:absolute; top:3%; left:2.3%; color:#fff; font:500 clamp(14px, 2.1vw, 24px)/1 "Segoe UI", system-ui, sans-serif; letter-spacing:.01em; opacity:.95; pointer-events:none; }
+  .divider { transition:opacity .25s; }
+  .compare .side.r { right:12px; color:#fff; background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.3); }
+  .divider { position:absolute; top:0; bottom:0; left:0; width:44px; margin-left:-22px; cursor:ew-resize; display:flex; justify-content:center; outline:none; }
+  .divider::before { content:""; width:2px; height:100%; background:#fff; box-shadow:0 0 0 1px rgba(31,79,216,.5), 0 0 18px rgba(31,79,216,.6); }
+  .divider .pill { position:absolute; top:44px; font-size:10px; font-weight:800; letter-spacing:.12em; color:#fff; background:#1f4fd8; border-radius:999px; padding:4px 10px; white-space:nowrap; }
+  .divider .knob { position:absolute; top:50%; transform:translateY(-50%); width:38px; height:38px; border-radius:50%; background:#fff; border:2px solid #1f4fd8; display:grid; place-items:center; box-shadow:0 6px 16px -6px rgba(11,29,63,.5); }
+  .divider .knob svg { width:18px; height:18px; fill:none; stroke:#1f4fd8; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
+  .divider:focus-visible .knob { outline:3px solid #a9c0f5; }
+  .cmpnote { text-align:center; color:var(--dim); font-size:13px; margin:12px 0 0; }
+  .stages-unused { display:flex; gap:6px; justify-content:center; margin-top:16px; flex-wrap:wrap; }
+  .stages span { font-size:12px; font-weight:600; color:var(--dim); border:1px solid var(--line); border-radius:999px; padding:4px 12px; transition:all .3s; background:#fff; }
+  .stages span.on { color:#fff; background:var(--blue); border-color:var(--blue); }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:7px; }
+  .chips em { font-style:normal; font-size:11.5px; font-weight:600; color:var(--blue2); background:#fff; border:1px solid #d6dff0; border-radius:6px; padding:2px 8px; }
+  .chips em.flag { color:#8a5300; background:#fff6e5; border-color:#f3d9a6; }
+  .chips em.stamp { color:var(--navy); letter-spacing:.06em; font-size:10.5px; border-color:var(--navy); }
+  .checks { list-style:none; padding:0; margin:26px 0 0; display:grid; gap:14px; }
+  .checks li { display:flex; gap:12px; align-items:flex-start; color:var(--text); }
+  .checks li svg { color:var(--blue); margin-top:3px; }
+  .checks li span { color:var(--dim); }
+
+  .cta { text-align:center; }
+  .cta .box { border-radius:24px; padding:72px 28px; background:var(--navy); color:#fff; position:relative; overflow:hidden; }
+  .cta .box::before { content:""; position:absolute; inset:0; background-image:linear-gradient(rgba(255,255,255,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.06) 1px, transparent 1px); background-size:32px 32px; }
+  .cta h2 { color:#fff; position:relative; }
+  .cta p { color:#b9c6e4; position:relative; margin:0 auto 32px; max-width:560px; font-size:18px; }
+  .cta .btn { position:relative; }
+  footer { padding:40px 0 60px; color:var(--dim); font-size:14px; }
+  footer .wrap { display:flex; gap:20px; align-items:center; flex-wrap:wrap; }
+  footer .sp { flex:1; }
+
+  @media (max-width: 960px) {
+    nav .links { display:none; }
+    nav .btn { margin-left:auto; }
+    .hero .wrap { grid-template-columns:1fr; min-height:0; max-height:none; padding-top:36px; }
+    #stage { height:62vh; min-height:360px; order:-1; margin:0 -28px; }
+    .steps, .grid { grid-template-columns:1fr 1fr; }
+    .split { grid-template-columns:1fr; gap:40px; }
+    .card.wide { grid-template-columns:1fr; } .card.wide .thumb, .card.wide .projcol { grid-row:auto; }
+    .drawscroll { min-height:0; } .drawscroll .split { position:static; grid-template-columns:1fr; gap:32px; }
+    section { padding:80px 0; }
+  }
+  @media (max-width: 620px) {
+    .wrap { padding:0 20px; }
+    #stage { margin:0 -20px; }
+    .steps, .grid { grid-template-columns:1fr; }
+    .lede { font-size:17px; }
+    .ctas .btn { flex:1; justify-content:center; }
+    /* sketch to draft on a phone: the short version, then the drawing as its own block underneath */
+    #architects .sub.long, #architects .checks li > div > span, #architects .checks .chips, #architects .checks br { display:none; }
+    #architects p.sub.short { display:block; }
+    #architects .checks { gap:10px; }
+    #architects .sheetcol { border-top:1px solid var(--line); padding-top:28px; }
+    #architects .sheetcol::before { content:"Your sketch, turned into a blueprint. Drag to compare."; display:block; font-size:14px; font-weight:600; color:var(--navy); margin-bottom:14px; }
+  }
+  #architects .sub.short { display:none; }
+  /* the auto tap on "Take it further": a fingertip presses, a ring spreads */
+  #further { position:relative; overflow:visible; }
+  #further.pressing { transform:scale(.95); transition:transform .15s; }
+  .tap { position:absolute; left:50%; top:50%; width:46px; height:46px; margin:-23px 0 0 -23px; border-radius:50%; pointer-events:none;
+         background:rgba(255,255,255,.55); box-shadow:0 2px 10px rgba(11,29,63,.35); animation:tapdown .65s ease-out forwards; }
+  .tap::after { content:""; position:absolute; inset:-2px; border-radius:50%; border:2px solid rgba(255,255,255,.9); animation:tapring .6s .5s ease-out forwards; opacity:0; }
+  @keyframes tapdown { 0% { transform:scale(1.6) translateY(-14px); opacity:0; } 55% { transform:scale(1.05); opacity:1; } 80% { transform:scale(.82); opacity:1; } 100% { transform:scale(.82); opacity:.9; } }
+  @keyframes tapring { 0% { transform:scale(.8); opacity:1; } 100% { transform:scale(2.4); opacity:0; } }
+  @media (prefers-reduced-motion: reduce) { .tap, .tap::after { animation-duration:.01s; } }
+  /* blueprint zoom */
+  .zoombtn { display:inline-flex; align-items:center; gap:6px; margin-left:8px; padding:6px 12px; border-radius:999px; border:1px solid var(--line); background:#fff; color:var(--blue); font:600 13px inherit; font-family:inherit; cursor:pointer; vertical-align:middle; }
+  .zoombtn svg { width:16px; height:16px; }
+  .zoombtn:hover { border-color:var(--blue); }
+  #bp-dlg { width:100vw; height:100vh; max-width:none; max-height:none; margin:0; padding:0; border:0; background:#0b1d3f; color:#fff; }
+  #bp-dlg::backdrop { background:rgba(11,29,63,.6); }
+  .bp-view { position:absolute; inset:0; overflow:hidden; cursor:grab; touch-action:none; }
+  .bp-view.drag { cursor:grabbing; }
+  .bp-inner { position:absolute; left:0; top:0; transform-origin:0 0; }
+  .bp-inner svg { display:block; width:100%; height:100%; }
+  .bp-tools { position:absolute; right:16px; top:16px; display:flex; gap:6px; }
+  .bp-tools button { min-width:40px; height:40px; padding:0 12px; border-radius:10px; border:1px solid rgba(255,255,255,.25); background:rgba(255,255,255,.12); color:#fff; font:600 16px inherit; font-family:inherit; cursor:pointer; display:grid; place-items:center; }
+  .bp-tools button:hover { background:rgba(255,255,255,.22); }
+  .bp-hint { position:absolute; left:50%; bottom:14px; transform:translateX(-50%); margin:0; font-size:13px; color:rgba(255,255,255,.75); background:rgba(0,0,0,.25); padding:6px 12px; border-radius:999px; white-space:nowrap; }
+  /* invite banner, email signup */
+  .invite { position:fixed; left:50%; bottom:18px; transform:translateX(-50%); z-index:60; display:flex; gap:12px; align-items:center; max-width:calc(100% - 24px);
+            background:var(--navy); color:#fff; padding:12px 14px 12px 18px; border-radius:14px; box-shadow:0 12px 30px -10px rgba(11,29,63,.5); font-size:14px; }
+  .invite b { color:#fff; } .invite .btn { flex:none; } .invite button.x { background:none; border:0; color:#b9c6e4; font-size:20px; cursor:pointer; padding:0 4px; }
+  #follow { padding:24px 0 8px; }
+  .signup { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:32px; align-items:center; border:1px solid var(--line); border-radius:20px; padding:34px; background:#fff; }
+  .signup h2 { margin:0 0 8px; font-size:28px; } .signup p { margin:0; color:var(--dim); }
+  .signup a { color:var(--blue); }
+  .signform { display:flex; flex-wrap:wrap; gap:10px; }
+  .signform input { flex:1; min-width:200px; height:46px; border:1px solid #cdd6ea; border-radius:12px; padding:0 14px; font:inherit; font-size:16px; }
+  .signform input:focus { outline:2px solid var(--blue); outline-offset:1px; }
+  .signnote { width:100%; font-size:13px; }
+  .signnote.ok { color:#1a7f37; } .signnote.err { color:#b42318; }
+  footer a { color:var(--dim); text-decoration:none; } footer a:hover { color:var(--blue); }
+  @media (max-width: 760px) { .signup { grid-template-columns:1fr; padding:24px; } .links a[href="blog/"] { display:none; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="logo" viewBox="6 6 52 52"><clipPath id="lg"><rect x="8" y="8" width="48" height="48" rx="7"/></clipPath><g clip-path="url(#lg)"><rect x="8" y="8" width="48" height="48" fill="#a9c0f5"/><path d="M8 8V56H56Z" fill="#1f4fd8"/></g><path d="M17 47V17H24L40 38V17H47V47H40L24 26V47Z" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round"/><path d="M40 30A8 8 0 0 1 47 38" fill="none" stroke="#cfe0ff" stroke-width="1.8"/></symbol>
+  <symbol id="i-s-pen" viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M14.5 4.5l4 4L9 18H5v-4z"/><path d="M12.5 6.5l4 4"/></symbol>
+  <symbol id="i-s-ask" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="3"/><path d="M8 20l3-4"/><path d="M7.5 10l2 2 4-4"/></symbol>
+  <symbol id="i-s-fold" viewBox="0 0 24 24"><path d="M12 3 3 7.5 12 12l9-4.5z"/><path d="M3 7.5v9L12 21l9-4.5v-9"/><path d="M12 12v9"/></symbol>
+  <symbol id="i-s-sun" viewBox="0 0 24 24"><path d="M3 18h18"/><path d="M7 18a5 5 0 0 1 10 0"/><path d="M12 6v3M5.6 9.6l2 2M18.4 9.6l-2 2M3 14h2M19 14h2"/></symbol>
+  <symbol id="i-s-files" viewBox="0 0 24 24"><path d="M8 3h8l4 4v11H8z"/><path d="M16 3v4h4"/><path d="M5 7v14h11"/><path d="M11 11h6M11 14h6"/></symbol>
+  <symbol id="i-s-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+  <symbol id="i-s-zoom" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M10.5 7.5v6M7.5 10.5h6"/></symbol>
+  <symbol id="i-s-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></symbol>
+  <symbol id="i-plan" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="1.5"/><path d="M3 12h8v9M11 3v5M15 12h6"/></symbol>
+  <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a1.5 1.5 0 0 0-1.5 1.5v15A1.5 1.5 0 0 0 6 21h12a1.5 1.5 0 0 0 1.5-1.5V8.5z"/><path d="M14 3v5.5h5.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 7h10M4 12h16M4 17h7"/><circle cx="17" cy="7" r="2"/><circle cx="14" cy="17" r="2"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.3 13.2l7.4 4.4M15.7 6.4L8.3 10.8"/></symbol>
+  <symbol id="i-ruler" viewBox="0 0 24 24"><path d="M3 16.5L16.5 3 21 7.5 7.5 21z"/><path d="M7 12.5l2 2M10 9.5l2 2M13 6.5l2 2"/></symbol>
+  <symbol id="i-blender" viewBox="0 0 24 24"><circle cx="14" cy="13" r="6"/><circle cx="14" cy="13" r="2.2"/><path d="M3 9h7M6 5.5l5.5 4"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></symbol>
+</svg>
+
+<nav id="nav"><div class="wrap">
+  <a class="logo" href="#"><svg><use href="#logo"/></svg>Napfold</a>
+  <div class="links"><a href="#how">How it works</a><a href="#get">What you get</a><a href="#architects">For architects</a><a href="blog/">Blog</a></div>
+  <a class="btn primary open-app" href="../"><span>Open Napfold</span><svg class="i"><use href="#i-arrow"/></svg></a>
+</div></nav>
+
+<header class="hero"><div class="wrap">
+  <div>
+    <span class="eyebrow">From sketch to building</span>
+    <h1>Draw it on a napkin.<br><em>Fold it into a building.</em></h1>
+    <p class="lede">Photograph a hand sketch. Napfold reads it, asks you what the drawing leaves out, and hands back proper drawings, a 3D model and a material list you can price.</p>
+    <div class="ctas">
+      <a class="btn primary" href="../"><span>Try it with a sample sketch</span><svg class="i"><use href="#i-arrow"/></svg></a>
+      <a class="btn" href="#how">How it works</a>
+    </div>
+    <p class="fine">Free to try in your browser. Nothing to install.</p>
+  </div>
+  <div id="stage" aria-label="A napkin sketch folding itself into a four-storey building">
+    <div class="caption" id="caption">Sketching the plan</div>
+    <div class="hint" id="hint">Drag to turn it</div>
+    <div class="stagebar" id="bar1">
+      <button class="btn primary" id="further"><svg class="i" style="width:16px;height:16px"><use href="#i-layers"/></svg>Take it further</button>
+      <button class="btn" id="replay"><svg class="i" style="width:16px;height:16px"><use href="#i-play"/></svg>Fold it again</button>
+      <a class="btn" href="../?plan=plans/napkin-building.plan.json"><svg class="i" style="width:16px;height:16px"><use href="#i-arrow"/></svg>Open it in Napfold</a>
+    </div>
+    <div class="stagebar" id="bar2">
+      <div class="seg" role="radiogroup" aria-label="Look"><button id="m-paper" role="radio">Paper</button><button id="m-tex" role="radio" class="on">Textured</button></div>
+      <button class="btn tgl on" id="dims" aria-pressed="true"><svg class="i" style="width:16px;height:16px"><use href="#i-ruler"/></svg>Dimensions</button>
+      <button class="btn" id="replay2"><svg class="i" style="width:16px;height:16px"><use href="#i-play"/></svg>Fold it again</button>
+      <a class="btn" href="../?plan=plans/napkin-building.plan.json"><svg class="i" style="width:16px;height:16px"><use href="#i-arrow"/></svg>Open it in Napfold</a>
+    </div>
+  </div>
+</div></header>
+
+<section id="how"><div class="wrap">
+  <p class="kicker">How it works</p>
+  <h2>Three steps, and no CAD training.</h2>
+  <p class="sub">The napkin stays the brief. Napfold does the drafting.</p>
+  <div class="steps">
+    <div class="step reveal"><div class="tr"><span class="num">1</span><h3>Sketch and snap</h3><svg class="i si"><use href="#i-s-pen"/></svg></div><p>Draw rooms the way you always have, with sizes where you know them. Take a photo, or drop in a scan or a PDF.</p></div>
+    <div class="step reveal"><div class="tr"><span class="num">2</span><h3>Answer a few questions</h3><svg class="i si"><use href="#i-s-ask"/></svg></div><p>Where the sketch is unsure, Napfold asks. Ceiling height, wall build-up, roof. Not sure? Take the industry standard with one click.</p></div>
+    <div class="step reveal"><div class="tr"><span class="num">3</span><h3>Fold it up</h3><svg class="i si"><use href="#i-s-fold"/></svg></div><p>Plans, elevations and a section, a 3D model you can walk round, and a material list. Move a wall and everything follows.</p></div>
+  </div>
+</div></section>
+
+<section class="alt" id="get"><div class="wrap">
+  <p class="kicker">The all-in-one output</p>
+  <h2>One sketch. Every drawing you need to start.</h2>
+  <p class="sub">All from the same model, so the plan, the 3D view and the take-off always agree.</p>
+  <div class="grid">
+    <div class="card reveal"><div class="thumb"><svg viewBox="38 6 226 164"><defs><filter id="ds" x="-10%" y="-10%" width="120%" height="125%"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#0b1d3f" flood-opacity=".10"/></filter></defs>
+<g transform="translate(48 34) rotate(-6)" filter="url(#ds)"><rect width="190" height="132" rx="2" fill="#fff" stroke="#dde2ea"/><path d="M14 18h96v70H14z" fill="none" stroke="#e3e7ee"/></g><g transform="translate(52 26) rotate(-3)" filter="url(#ds)"><rect width="190" height="132" rx="2" fill="#fff" stroke="#dde2ea"/><path d="M14 18h96v70H14z" fill="none" stroke="#e3e7ee"/></g><g transform="translate(60 16) rotate(1.2)" filter="url(#ds)"><rect width="190" height="132" rx="2" fill="#fff" stroke="#d6dce6"/><rect x="5" y="5" width="180" height="122" fill="none" stroke="#2f3a4d" stroke-width=".5"/><g transform="translate(14 18)" fill="none" stroke="#2f3a4d">
+<path d="M0 0H96V70H0Z" stroke-width="1.6"/><path d="M2.4 2.4H93.6V67.6H2.4Z" stroke-width=".5"/>
+<path d="M2.4 34H40M48 34H93.6M44 2.4V28M44 40V67.6M66 34V67.6" stroke-width="1"/>
+<path d="M40 34A8 8 0 0 1 48 26M66 50A7 7 0 0 0 59 57" stroke-width=".4"/><path d="M48 34V26M59 57H66" stroke-width=".4"/>
+<path d="M12 0V2.4M30 0V2.4M12 1.2H30M60 0V2.4M84 0V2.4M60 1.2H84M0 46H2.4M0 60H2.4M1.2 46V60M96 12H93.6M96 26H93.6M94.8 12V26" stroke="#ffffff" stroke-width="1.2"/>
+<path d="M12 .3H30M12 2.1H30M60 .3H84M60 2.1H84M.3 46V60M2.1 46V60M95.7 12V26M93.9 12V26" stroke-width=".35"/>
+<g stroke-width=".45"><rect x="8" y="8" width="22" height="16" rx="1"/><rect x="9.5" y="9.5" width="6" height="4" rx=".8"/><rect x="22.5" y="9.5" width="6" height="4" rx=".8"/><path d="M8 13H30"/>
+<rect x="52" y="6" width="36" height="6"/><circle cx="60" cy="9" r="1.6"/><circle cx="70" cy="9" r="1.6"/><rect x="80" y="7" width="6" height="4"/>
+<rect x="58" y="16" width="16" height="10" rx="1"/><circle cx="56" cy="21" r="1.4"/><circle cx="76" cy="21" r="1.4"/><circle cx="66" cy="14" r="1.4"/><circle cx="66" cy="28" r="1.4"/>
+<path d="M6 42H30V48H12V62H6Z"/><rect x="16" y="52" width="12" height="8" rx="1"/><rect x="34" y="42" width="6" height="16"/>
+<rect x="70" y="40" width="20" height="9" rx="2"/><circle cx="74" cy="60" r="3"/><rect x="83" y="56" width="7" height="8" rx="1.5"/><path d="M48 40V66M48 44H56M48 48H56M48 52H56M48 56H56M48 60H56"/></g>
+<g stroke-width=".35"><path d="M0 -6H96M0 -8V-4M44 -8V-4M96 -8V-4M-6 0V70M-8 0H-4M-8 34H-4M-8 70H-4"/></g></g>
+<text x="36" y="10.3" font-size="2.6" font-weight="400" fill="#2f3a4d" text-anchor="middle">4 200</text><text x="88" y="10.3" font-size="2.6" font-weight="400" fill="#2f3a4d" text-anchor="middle">5 400</text><text x="5" y="37" font-size="2.6" fill="#2f3a4d" transform="rotate(-90 5 37)" text-anchor="middle">3 400</text><text x="5" y="71" font-size="2.6" fill="#2f3a4d" transform="rotate(-90 5 71)" text-anchor="middle">3 600</text>
+<text x="34" y="33" font-size="2.6" font-weight="600" fill="#2f3a4d" text-anchor="middle">LIVING</text><text x="84" y="35" font-size="2.6" font-weight="600" fill="#2f3a4d" text-anchor="middle">KITCHEN</text><text x="28" y="72" font-size="2.6" font-weight="600" fill="#2f3a4d" text-anchor="middle">BEDROOM</text><text x="94" y="72" font-size="2.6" font-weight="600" fill="#2f3a4d" text-anchor="middle">BATH</text><g transform="translate(122 16)" fill="none" stroke="#2f3a4d" stroke-width=".7"><path d="M0 40H58"/><path d="M5 40V15H53V40" stroke-width=".9"/><path d="M2 15L29 2L56 15Z" stroke-width=".9"/><path d="M5 27.5H53" stroke-width=".35"/>
+<g stroke-width=".25" stroke="#7c8799"><path d="M23 5H35"/><path d="M17 8H41"/><path d="M11 11H47"/><path d="M5 14H53"/></g><rect x="36" y="7.4" width="6" height="3.2" stroke-width=".45" fill="#dfe8f5"/>
+<g stroke-width=".45"><rect x="10" y="18" width="8" height="6.5"/><path d="M14 18V24.5"/><rect x="25" y="18.5" width="8" height="5"/><rect x="40" y="18" width="8" height="6.5"/><path d="M44 18V24.5"/><rect x="25" y="30" width="8" height="10"/><circle cx="31.5" cy="35" r=".5"/><rect x="9" y="30.5" width="10" height="6.5"/><path d="M14 30.5V37"/><rect x="39" y="30.5" width="10" height="6.5"/><path d="M44 30.5V37"/></g><g stroke-width=".2" stroke="#b9a28d"><path d="M5 31H25M5 33.5H25M5 36H25M5 38.5H25M33 31H53M33 33.5H53M33 36H53M33 38.5H53"/></g>
+<path d="M60 40H64M60 27.5H64M60 15H64M60 2H64M62 2V40" stroke-width=".3"/></g><text x="151" y="62" font-size="2.6" font-weight="600" fill="#2f3a4d" text-anchor="middle">FRONT ELEVATION</text><g transform="translate(122 70)" fill="none" stroke="#2f3a4d" stroke-width=".7"><path d="M0 34H58"/><path d="M5 34V14H53V34M2 14L29 1L56 14" stroke-width=".9"/><path d="M5 24H53" stroke-width=".9"/>
+<path d="M5 14V34M53 14V34" stroke-width="2.2" stroke="#7c8799"/><path d="M14 34V31H17V28H20V25H23" stroke-width=".5"/><path d="M30 24V14M40 24V14M30 34V24" stroke-width=".35" stroke-dasharray="1.2 .8"/>
+<path d="M8 33.5H50" stroke-width=".3" stroke-dasharray=".6 .6"/></g><text x="151" y="111" font-size="2.6" font-weight="600" fill="#2f3a4d" text-anchor="middle">SECTION A-A</text><g stroke="#2f3a4d" fill="none" stroke-width=".45"><rect x="122" y="116" width="58" height="12"/><path d="M146 116V128M164 116V128M122 122H146"/></g>
+<text x="124" y="120.6" font-size="2.4" font-weight="700" fill="#2f3a4d" text-anchor="start">SKETCH 01</text><text x="124" y="126" font-size="2" font-weight="400" fill="#2f3a4d" text-anchor="start">Ground floor, 1:50</text><text x="155" y="123.5" font-size="2.4" font-weight="700" fill="#b26a00" text-anchor="middle">DRAFT</text><text x="172" y="124" font-size="3.2" font-weight="700" fill="#0b1d3f" text-anchor="middle">A-101</text>
+<g transform="translate(108 108)"><circle r="4" fill="none" stroke="#2f3a4d" stroke-width=".4"/><path d="M0 -4L1.6 2L0 1L-1.6 2Z" fill="#2f3a4d"/><text x="0" y="-5.2" font-size="2.4" font-weight="700" fill="#2f3a4d" text-anchor="middle">N</text></g>
+<g transform="translate(14 104)"><path d="M0 0H32" stroke="#2f3a4d" stroke-width=".4"/><rect x="0" y="-1" width="8" height="2" fill="#2f3a4d" stroke="#2f3a4d" stroke-width=".3"/><rect x="8" y="-1" width="8" height="2" fill="#fff" stroke="#2f3a4d" stroke-width=".3"/><rect x="16" y="-1" width="8" height="2" fill="#2f3a4d" stroke="#2f3a4d" stroke-width=".3"/><rect x="24" y="-1" width="8" height="2" fill="#fff" stroke="#2f3a4d" stroke-width=".3"/><text x="0" y="5" font-size="2.2" font-weight="400" fill="#2f3a4d" text-anchor="middle">0</text><text x="32" y="5" font-size="2.2" font-weight="400" fill="#2f3a4d" text-anchor="middle">4 m</text></g></g></svg></div><h3>Drawing set</h3><p>A floor plan per storey, four elevations and a section on A3 sheets.</p><div class="tags"><span>PDF</span><span>SVG</span></div></div>
+    <div class="card reveal"><div class="thumb live" data-mini="houseMini"><span class="corner" title="Drag to turn it"><svg class="i"><use href="#i-cube"/></svg></span></div><h3>3D model</h3><p>Roof on, roof off, or cut like a plan. Furnished, lit, and ready for Blender.</p><div class="tags"><span>GLB</span><span>PNG</span></div></div>
+    <div class="card reveal"><div class="thumb"><svg viewBox="0 0 300 170"><rect x="40" y="14" width="220" height="142" rx="10" fill="#fff" stroke="#dfe3ea"/><rect x="40.5" y="14.5" width="219" height="22" rx="9.5" fill="#f6f8fb"/>
+<text x="56" y="29.5" font-size="10.5" font-weight="600" fill="#3a4458">Item</text><text x="186" y="29.5" font-size="10.5" font-weight="600" fill="#3a4458" text-anchor="end">Quantity</text><text x="246" y="29.5" font-size="10.5" font-weight="600" fill="#3a4458" text-anchor="end">Price</text>
+<line x1="50" y1="37" x2="250" y2="37" stroke="#edf0f4"/><text x="56" y="51" font-size="10.5" fill="#3a4458">Foundations</text><text x="186" y="51" font-size="10.5" fill="#3a4458" text-anchor="end">3</text><text x="246" y="51" font-size="10.5" fill="#3a4458" text-anchor="end">$ 700.00</text><line x1="50" y1="58" x2="250" y2="58" stroke="#edf0f4"/><text x="56" y="72" font-size="10.5" fill="#3a4458">Framing</text><text x="186" y="72" font-size="10.5" fill="#3a4458" text-anchor="end">22</text><text x="246" y="72" font-size="10.5" fill="#3a4458" text-anchor="end">$ 1,200.00</text><line x1="50" y1="79" x2="250" y2="79" stroke="#edf0f4"/><text x="56" y="93" font-size="10.5" fill="#3a4458">Finishes</text><text x="186" y="93" font-size="10.5" fill="#3a4458" text-anchor="end">1</text><text x="246" y="93" font-size="10.5" fill="#3a4458" text-anchor="end">$ 350.00</text><line x1="50" y1="100" x2="250" y2="100" stroke="#edf0f4"/><text x="56" y="114" font-size="10.5" fill="#3a4458">Contingency</text><text x="186" y="114" font-size="10.5" fill="#3a4458" text-anchor="end">1</text><text x="246" y="114" font-size="10.5" fill="#3a4458" text-anchor="end">$ 300.00</text>
+<line x1="50" y1="121" x2="250" y2="121" stroke="#0b1d3f" stroke-width="1"/><text x="56" y="137" font-size="10.5" font-weight="700" fill="#0b1d3f">Total estimate</text><text x="246" y="137" font-size="10.5" font-weight="700" fill="#0b1d3f" text-anchor="end">$ 2,550.00</text>
+<text x="246" y="150" font-size="6.5" fill="#8b93a3" text-anchor="end">EXAMPLE: YOUR OWN PRICES</text></svg></div><h3>Material list and quote</h3><p>Foundations to finishes, waste included. Add your prices and day rates and print a quote.</p><div class="tags"><span>CSV</span><span>Print</span></div></div>
+    <div class="card reveal"><div class="thumb"><svg viewBox="0 0 300 170" preserveAspectRatio="xMidYMid slice"><rect width="300" height="170" fill="#0f2c57"/><line x1="0" y1="0" x2="0" y2="170" stroke="#1b4378" stroke-width=".6"/><line x1="15" y1="0" x2="15" y2="170" stroke="#1b4378" stroke-width=".6"/><line x1="30" y1="0" x2="30" y2="170" stroke="#1b4378" stroke-width=".6"/><line x1="45" y1="0" x2="45" y2="170" stroke="#1b4378" stroke-width=".6"/><line x1="60" y1="0" x2="60" y2="170" stroke="#1b4378" stroke-width=".6"/><line x1="75" y1="0" x2="75" y2="170" stroke="#1b4378" stroke-width=".6"/><line x1="90" y1="0" x2="90" y2="170" stroke="#1b4378" stroke-width=".6"/><line x1="105" y1="0" x2="105" y2="170" stroke="#1b4378" stroke-width=".6"/><line x1="120" y1="0" x2="120" y2="170" stroke="#1b4378" stroke-width=".6"/><line x1="135" y1="0" x2="135" y2="170" stroke="#1b4378" stroke-width=".6"/><line x1="150" y1="0" x2="150" y2="170" stroke="#1b4378" stroke-width=".6"/><line x1="165" y1="0" x2="165" y2="170" stroke="#1b4378" stroke-width=".6"/><line x1="180" y1="0" x2="180" y2="170" stroke="#1b4378" stroke-width=".6"/><line x1="195" y1="0" x2="195" y2="170" stroke="#1b4378" stroke-width=".6"/><line x1="210" y1="0" x2="210" y2="170" stroke="#1b4378" stroke-width=".6"/><line x1="225" y1="0" x2="225" y2="170" stroke="#1b4378" stroke-width=".6"/><line x1="240" y1="0" x2="240" y2="170" stroke="#1b4378" stroke-width=".6"/><line x1="255" y1="0" x2="255" y2="170" stroke="#1b4378" stroke-width=".6"/><line x1="270" y1="0" x2="270" y2="170" stroke="#1b4378" stroke-width=".6"/><line x1="285" y1="0" x2="285" y2="170" stroke="#1b4378" stroke-width=".6"/><line x1="300" y1="0" x2="300" y2="170" stroke="#1b4378" stroke-width=".6"/><line x1="0" y1="0" x2="300" y2="0" stroke="#1b4378" stroke-width=".6"/><line x1="0" y1="15" x2="300" y2="15" stroke="#1b4378" stroke-width=".6"/><line x1="0" y1="30" x2="300" y2="30" stroke="#1b4378" stroke-width=".6"/><line x1="0" y1="45" x2="300" y2="45" stroke="#1b4378" stroke-width=".6"/><line x1="0" y1="60" x2="300" y2="60" stroke="#1b4378" stroke-width=".6"/><line x1="0" y1="75" x2="300" y2="75" stroke="#1b4378" stroke-width=".6"/><line x1="0" y1="90" x2="300" y2="90" stroke="#1b4378" stroke-width=".6"/><line x1="0" y1="105" x2="300" y2="105" stroke="#1b4378" stroke-width=".6"/><line x1="0" y1="120" x2="300" y2="120" stroke="#1b4378" stroke-width=".6"/><line x1="0" y1="135" x2="300" y2="135" stroke="#1b4378" stroke-width=".6"/><line x1="0" y1="150" x2="300" y2="150" stroke="#1b4378" stroke-width=".6"/><line x1="0" y1="165" x2="300" y2="165" stroke="#1b4378" stroke-width=".6"/>
+<g fill="none" stroke="#cfe0ff" stroke-width="1.4"><path d="M60 0V120H300M72 0V108H300"/><path d="M150 108V120M196 108V120" stroke-width="1"/><path d="M150 113H196M150 115H196" stroke-width=".7"/><path d="M60 64H72M60 70H72" stroke-width=".7"/></g>
+<path d="M10 40H54M78 40H140" stroke="#cfe0ff" stroke-width=".8" stroke-dasharray="7 5"/><path d="M240 60V170" stroke="#cfe0ff" stroke-width=".8" stroke-dasharray="7 5"/>
+<circle cx="210" cy="40" r="9" fill="none" stroke="#ffffff" stroke-width="1.2"/><path d="M210 22V58M192 40H228" stroke="#ffffff" stroke-width="1"/></svg></div><h3>CAD and BIM</h3><p>Open the plans in your CAD package, or the whole building in Revit or ArchiCAD.</p><div class="tags"><span>DXF</span><span>IFC</span><span>Revit</span></div></div>
+    <div class="card reveal"><div class="thumb"><svg viewBox="0 0 300 170"><g opacity=".55" fill="none" stroke="#9aa3b2" stroke-width="1.4"><path d="M10 10H290V160H10Z M14 14H286V156H14Z"/><path d="M110 14V90M110 110V156M14 96H90M130 96H286M200 14V60"/><path d="M110 90A20 20 0 0 1 130 110" stroke-width=".8"/><rect x="226" y="24" width="44" height="22" rx="3" stroke-width=".8"/><circle cx="60" cy="130" r="10" stroke-width=".8"/><rect x="150" y="118" width="30" height="20" stroke-width=".8"/></g>
+<g filter="url(#sh)"><rect x="52" y="52" width="196" height="64" rx="10" fill="#fff" stroke="#dfe3ea"/></g><defs><filter id="sh" x="-10%" y="-20%" width="120%" height="150%"><feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="#0b1d3f" flood-opacity=".14"/></filter></defs>
+<text x="68" y="76" font-size="11.5" fill="#0b1d3f">Is this a 100 mm cavity brick?</text>
+<rect x="68" y="86" width="72" height="22" rx="6" fill="#1f4fd8"/><text x="104" y="101" font-size="10" font-weight="600" fill="#fff" text-anchor="middle">Yes, cavity</text>
+<rect x="148" y="86" width="72" height="22" rx="6" fill="#fff" stroke="#cdd3dd"/><text x="184" y="101" font-size="10" fill="#3a4458" text-anchor="middle">No, timber</text></svg></div><h3>Walkthrough questions</h3><p>Every guess is a question you can answer or change later, with the usual standard marked.</p><div class="tags"><span>Standards</span></div></div>
+    <div class="card reveal"><div class="thumb"><svg viewBox="0 0 300 170"><g fill="none" stroke="#b4bcc8" stroke-width="7" stroke-linejoin="miter"><path d="M70 170V66H96M150 66H230V150M160 66V110M160 130V170M230 110H300"/></g>
+<g stroke="#1f4fd8" stroke-width="1" fill="none"><path d="M96 30H230M96 24V40M230 24V40"/><path d="M104 26L96 30L104 34M222 26L230 30L222 34"/><path d="M56 66V150M50 66H62M50 150H62"/><path d="M52 74L56 66L60 74M52 142L56 150L60 142"/></g>
+<rect x="141" y="20" width="44" height="18" rx="4" fill="#fff"/><text x="163" y="33" font-size="11" fill="#1f4fd8" text-anchor="middle">4.20 m</text>
+<text x="44" y="112" font-size="11" fill="#1f4fd8" text-anchor="middle" transform="rotate(-90 44 112)">1.20 m</text>
+<path d="M96 66H150" stroke="#1f4fd8" stroke-width="1.4" stroke-dasharray="5 4"/><circle cx="96" cy="66" r="6.5" fill="#fff" stroke="#1f4fd8" stroke-width="2"/>
+<path d="M103 74v14l3.5-3 2.6 6 2.6-1.2-2.6-6 4.6-.6z" fill="#fff" stroke="#0b1d3f" stroke-width="1.3" stroke-linejoin="round"/></svg></div><h3>Edit by hand</h3><p>Drag walls, add rooms, doors, windows and stairs. Sizes snap and the model rebuilds.</p><div class="tags"><span>Undo</span><span>Snap</span></div></div>
+    <div class="card reveal"><div class="thumb live" data-mini="storeysMini"><span class="corner" title="Drag to turn it"><svg class="i"><use href="#i-cube"/></svg></span></div><h3>More than one storey</h3><p>Stack floors, and stairs cut their own opening in the floor above.</p><div class="tags"><span>Stairs</span><span>Voids</span></div></div>
+    <div class="card reveal"><div class="thumb live" data-mini="phoneMini"><span class="corner"><svg class="i"><use href="#i-link"/></svg></span></div><h3>Share a link</h3><p>The whole plan travels in the link. Open it on a phone on site.</p><div class="tags"><span class="go"><svg class="i"><use href="#i-link"/></svg>View on site</span></div></div>
+    <div class="card reveal wide"><div class="projcol"><div class="vseg" role="group" aria-label="What to show"><button class="on" data-m="gemini">Gemini videos</button><button data-m="px">Parallax</button><button data-m="blender">Blender render</button><button data-m="3d">Live 3D</button></div><div class="thumb live vthumb" id="proj"><video id="proj-vid" muted playsinline loop preload="none"></video><div class="mini3d" id="proj-3d" hidden></div><canvas id="proj-px" hidden></canvas><span class="vcap"><button class="pxnav" id="px-prev" aria-label="Previous picture" hidden>&lsaquo;</button><span id="proj-cap">Rendered in Blender, straight from the plan</span><button class="pxnav" id="px-next" aria-label="Next picture" hidden>&rsaquo;</button></span></div></div><h3>Your napkin, turned into a real project</h3><p>Take it out of the browser and into the tools the job runs on. <a href="parallax/">How the parallax pictures are made</a>.</p>
+      <ul class="pro">
+        <li><svg class="i"><use href="#i-s-sun"/></svg><div><b>Real-light studio</b><span>Sun, sky and true shadows. Every part arrives in Blender named and grouped, ready to light, keyframe and render a walk-round.</span></div></li>
+        <li><svg class="i"><use href="#i-s-files"/></svg><div><b>Professional exports</b><span>IFC for Revit and ArchiCAD, DXF for CAD, a PDF drawing set and GLB models, all from the same plan.</span></div></li>
+        <li><svg class="i"><use href="#i-s-link"/></svg><div><b>Sharing made easy</b><span>One link carries the whole plan to a client, a builder or your phone on site.</span></div></li>
+      </ul>
+      <div class="tags"><span>Blender</span><span>GLB</span><span>IFC</span><span>DXF</span><span>PDF</span></div></div>
+  </div>
+</div></section>
+
+<section id="architects" class="drawscroll"><div class="wrap split">
+  <div>
+    <p class="kicker">Sketch to draft</p>
+    <h2>You already think on paper. Keep doing that.</h2>
+    <p class="sub short">Sketch it on paper. Napfold turns it into a clean draft you can check and share.</p>
+    <p class="sub long">The best first ideas still start as a quick sketch across a table. Napfold turns that sketch into a clean draft you can check, mark up and take into the tools you already use.</p>
+    <ul class="checks">
+      <li><svg class="i"><use href="#i-check"/></svg><div>Sheets laid out the way you would<br><span>Scales, levels, north point, title block, room areas.</span></div></li>
+      <li><svg class="i"><use href="#i-check"/></svg><div>It tells you what it was unsure of<br><span>Written sizes that disagree with the drawing are flagged, never quietly changed.</span><div class="chips"><em class="flag">Flagged: reception 9.28 m written, 10.35 m drawn</em></div></div></li>
+      <li><svg class="i"><use href="#i-check"/></svg><div>Metric or imperial, UK or US parts<br><span>Cavity brick or timber frame, tiles or shingles.</span><div class="chips"><em>UK / US</em><em>Cavity brick</em><em>Timber frame</em></div></div></li>
+      <li><svg class="i"><use href="#i-check"/></svg><div>A draft, honestly labelled<br><span>Every sheet says it came from a sketch. Not for construction until you say so.</span><div class="chips"><em class="stamp">PRELIMINARY · NOT FOR CONSTRUCTION</em></div></div></li>
+    </ul>
+  </div>
+  <div class="sheetcol">
+    <div class="cmpwrap"><span class="dimx">420 mm</span><span class="dimy">297 mm</span>
+    <div class="compare" id="compare" aria-label="A hand sketch turning into a blueprint. Drag the divider to compare.">
+      <div class="paper" id="paper"></div>
+      <svg class="pencil" viewBox="0 0 220 40" aria-hidden="true"><path d="M8 20l26-9h150l28 9-28 9H34z" fill="#f2c14e"/><path d="M8 20l26-9v18z" fill="#e9d3a8"/><path d="M8 20l9-3v6z" fill="#3a3a3a"/><path d="M184 11h18l10 9-10 9h-18z" fill="#c9ccd2"/><path d="M202 11h10a6 9 0 0 1 0 18h-10z" fill="#e48b8b"/><path d="M34 20h150" stroke="#d9a73a" stroke-width="2"/></svg>
+      <svg class="pencil stylus" viewBox="0 0 220 40" aria-hidden="true"><defs><linearGradient id="sty" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#f1f3f6"/><stop offset="1" stop-color="#d9dde3"/></linearGradient></defs><path d="M10 20l22-7h176a5 7 0 0 1 0 14H32z" fill="url(#sty)" stroke="#cfd4dc" stroke-width=".8"/><path d="M10 20l22-7v14z" fill="#eef0f3" stroke="#cfd4dc" stroke-width=".6"/><path d="M10 20l6-2v4z" fill="#8a9099"/><path d="M32 18.5h176" stroke="#ffffff" stroke-width="1.2" opacity=".9"/><path d="M190 13v14" stroke="#e1e4e9" stroke-width=".8"/></svg>
+      <div class="blue" id="blue"></div>
+      <span class="side l">Your sketch</span>
+      <div class="divider" id="divider" role="slider" tabindex="0" aria-label="Sketch to blueprint" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <span class="knob"><svg viewBox="0 0 24 24"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6"/></svg></span>
+      </div>
+    </div>
+    </div>
+    <p class="cmpnote">Scroll, or drag the divider. Same plan, pencil and finished. <button class="zoombtn" id="bp-zoom" type="button"><svg class="i"><use href="#i-s-zoom"/></svg>Zoom into the blueprint</button></p>
+  </div>
+</div></section>
+
+<section class="cta"><div class="wrap"><div class="box">
+  <h2>Got a sketch in a drawer?</h2>
+  <p>Open the sample, or bring your own. It takes about as long as a coffee.</p>
+  <a class="btn primary open-app" href="../"><span>Open Napfold</span><svg class="i"><use href="#i-arrow"/></svg></a>
+</div></div></section>
+
+<section id="follow"><div class="wrap">
+  <div class="signup">
+    <div>
+      <h2>Follow the project</h2>
+      <p>Napfold is new and growing fast. Leave your email for news, early access and the first look at paid plans. Questions, or want access now? Email <a href="mailto:RandoTechNerd@gmail.com">RandoTechNerd@gmail.com</a>.</p>
+    </div>
+    <form class="signform" id="signup" novalidate>
+      <input type="email" name="email" placeholder="you@example.com" autocomplete="email" required aria-label="Your email">
+      <button class="btn primary" type="submit">Keep me posted</button>
+      <p class="signnote" id="signup-note">Only news about Napfold. Reply to any email to be taken off the list.</p>
+    </form>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  <a class="logo" href="#" style="font-size:16px"><svg style="width:22px;height:22px"><use href="#logo"/></svg>Napfold</a>
+  <span class="sp"></span>
+  <a href="blog/">Blog</a>
+  <a href="mailto:RandoTechNerd@gmail.com">RandoTechNerd@gmail.com</a>
+  <span>Built on BREPcode</span>
+  <span>Drafts from sketches. Check before you build.</span>
+</div></footer>
+
+<script type="module">
+import { mountHero } from "./hero.js";
+// the card models are built only as they come near the screen, so the hero gets the first second to itself
+const miniIO = new IntersectionObserver((es) => es.forEach(async (e) => {
+  if (!e.isIntersecting) return; miniIO.unobserve(e.target);
+  const minis = await import("./minis.js"); minis[e.target.dataset.mini](e.target);
+}), { rootMargin: "300px 0px" });
+document.querySelectorAll("[data-mini]").forEach((el) => miniIO.observe(el));
+const $ = (id) => document.getElementById(id);
+const nav = $("nav");
+addEventListener("scroll", () => nav.classList.toggle("scrolled", scrollY > 8), { passive: true });
+
+// ---- hero
+const cap = $("caption"), bar1 = $("bar1"), bar2 = $("bar2"), hint = $("hint");
+const FOLD = [[0, "Sketching the plan"], [3.5, "Folding the corners"], [4.6, "Raising the walls"], [5.0, "Fitting out the cafe"], [5.9, "Adding storeys"], [8.2, "Four storeys from one napkin"]];
+const FURTHER = [[0, "Unfolding the site"], [1.3, "Cutting the parking ramp"], [1.6, "Awnings and balconies"], [2.4, "Pop-up trees"], [3.0, "Rooftop: dog patch, grill, fire table"], [4.4, "Round the back to the parking"], [5.6, "Adding texture"], [6.6, "Dimensions"]];
+let words = FOLD, start = performance.now(), ticking = false, finished = false;
+const tick = () => { if (finished) { ticking = false; return; } const t = (performance.now() - start) / 1000; cap.textContent = words.filter(([s]) => t >= s).at(-1)[1]; cap.style.opacity = 1; if (t < words.at(-1)[0] + 1.5) requestAnimationFrame(tick); else ticking = false; };
+const finish = (text) => { finished = true; cap.classList.add("done"); cap.innerHTML = `<svg viewBox="6 6 52 52"><use href="#logo"/></svg><b>Napfold</b><span>${text}</span>`; };
+const run = (w) => { finished = false; cap.classList.remove("done"); words = w; start = performance.now(); if (!ticking) { ticking = true; tick(); } };
+const show = (bar) => { for (const b of [bar1, bar2]) b.classList.toggle("show", b === bar); };
+const hero = mountHero($("stage"), { onPhase: (p) => {
+  if (p === "ready") { $("stage").classList.add("ready"); start = performance.now(); }   // captions keep time with the fold
+  if (p === "folded") { show(bar1); hint.classList.add("show"); finish("Four storeys from one napkin"); autoFurther(); }
+  if (p === "further-done") { show(bar2); hint.classList.add("show"); finish("Site, rooftop and parking, folded out"); syncBar(); }
+  if (p === "folding" || p === "further") { show(null); hint.classList.remove("show"); }
+} });
+window.napfoldHero = hero;
+// the first time it folds, a finger taps "Take it further" by itself after 1.5 s, unless the visitor has touched the model
+let autoDone = false, touched = false;
+$("stage").addEventListener("pointerdown", () => { touched = true; });
+function autoFurther() {
+  if (autoDone) return; autoDone = true;
+  setTimeout(() => {
+    const b = $("further");
+    if (touched || !bar1.classList.contains("show")) return;
+    const f = document.createElement("span"); f.className = "tap"; b.appendChild(f);
+    b.classList.add("pressing");
+    setTimeout(() => { b.classList.remove("pressing"); b.click(); }, 650);
+    setTimeout(() => f.remove(), 1300);
+  }, 1500);
+}
+run(FOLD);
+const syncBar = () => { $("m-paper").classList.toggle("on", hero.mode !== "textured"); $("m-tex").classList.toggle("on", hero.mode === "textured"); $("dims").classList.toggle("on", hero.dims); $("dims").setAttribute("aria-pressed", hero.dims); };
+$("further").onclick = () => { hero.further(); run(FURTHER); };
+for (const id of ["replay", "replay2"]) $(id).onclick = () => { hero.replay(); run(FOLD); };
+$("m-paper").onclick = () => { hero.setMode("paper"); syncBar(); };
+$("m-tex").onclick = () => { hero.setMode("textured"); syncBar(); };
+$("dims").onclick = () => { hero.setDims(!hero.dims); syncBar(); };
+
+// ---- invite links: napfold.com/#invite=<pass> unlocks the reader in this browser (the pass is the same signed
+// 30-day pass the access code gives, never the code itself), then "Open Napfold" starts a new project straight away
+const API = "https://api.napfold.com";
+{
+  const m = location.hash.match(/^#invite=([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/);
+  if (m) {
+    try {
+      const { exp } = JSON.parse(atob(m[1].split(".")[0].replace(/-/g, "+").replace(/_/g, "/")));
+      if (exp > Date.now()) localStorage.setItem("fpl-pass", JSON.stringify({ token: m[1], exp }));
+    } catch {}
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+  let pass = null;
+  try { pass = JSON.parse(localStorage.getItem("fpl-pass") || "null"); } catch {}
+  if (pass && pass.exp > Date.now()) {
+    document.querySelectorAll("a.open-app").forEach((a) => { a.href = a.getAttribute("href") + "?start=new"; });
+    if (m) {
+      const until = new Date(pass.exp).toLocaleDateString(undefined, { day: "numeric", month: "long" });
+      const bar = document.createElement("div"); bar.className = "invite"; bar.setAttribute("role", "status");
+      bar.innerHTML = `<span><b>You're in.</b> The sketch reader is unlocked in this browser until ${until}. Have a look round, then open Napfold to start your project.</span><a class="btn primary" href="../?start=new">Open Napfold</a><button class="x" aria-label="Close">&times;</button>`;
+      bar.querySelector("a").href = document.querySelector("a.open-app").href;
+      bar.querySelector(".x").onclick = () => bar.remove();
+      document.body.appendChild(bar);
+    }
+  }
+}
+// ---- email signup: stored by the reader Worker (api.napfold.com/subscribe)
+$("signup").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target, note = $("signup-note"), email = f.email.value.trim(), btn = f.querySelector("button");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { note.className = "signnote err"; note.textContent = "That email does not look right."; return; }
+  btn.disabled = true; note.className = "signnote"; note.textContent = "Adding you...";
+  try {
+    const r = await fetch(API + "/subscribe", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, from: "home" }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error?.message || "Something went wrong.");
+    note.className = "signnote ok"; note.textContent = "You're on the list. Thanks for following along."; f.email.value = "";
+  } catch (err) { note.className = "signnote err"; note.textContent = `${err.message} You can also email RandoTechNerd@gmail.com.`; }
+  btn.disabled = false;
+});
+
+// ---- the "real project" card: the Blender render, the Gemini example videos, or the live 3D model
+const DEMO = "../demo/", SRC = "../src/";
+{
+  const box = document.getElementById("proj"), seg = document.querySelector(".projcol .vseg"), pxPrev = document.getElementById("px-prev"), pxNext = document.getElementById("px-next"), vid = document.getElementById("proj-vid"), cap = document.getElementById("proj-cap"), m3 = document.getElementById("proj-3d");
+  let mode = "gemini", gem = null, gi = 0, seen = false, mini = false, px = null, pxi = 1, pxTimer = 0;
+  // on its own the card tours every mode: two Gemini videos, two parallax pictures, the Blender video once, the live
+  // model, round again. Picking a button stops the tour and leaves that mode on.
+  let auto = true, gemPlayed = 0, pxShown = 0, tTimer = 0;
+  const ORDER = ["gemini", "px", "blender", "3d"];
+  const next = () => { if (!auto) return; clearTimeout(tTimer); gemPlayed = 0; pxShown = 0; show(ORDER[(ORDER.indexOf(mode) + 1) % ORDER.length]); };
+  let pxc = document.getElementById("proj-px");
+  let turnInfo = null;
+  vid.poster = DEMO + "photo-0.jpg"; cap.textContent = "Gemini videos, made from the napkin building";
+  const photos = async () => (gem ??= (await fetch(DEMO + "photos.json").then((r) => r.json()).catch(() => [])).filter((p) => p.video));
+  // the layers Gemini made from each picture (building cut out, the background behind it, what stands in front)
+  const lay = (g) => g.layers && { back: DEMO + "layers/" + g.layers.back.split("/").pop(), bld: DEMO + "layers/" + g.layers.bld.split("/").pop(), fore: g.layers.fore ? DEMO + "layers/" + g.layers.fore.split("/").pop() : null };
+  async function parallax() {
+    const all = await photos(); if (!all.length || mode !== "px") return;
+    pxi = ((pxi % all.length) + all.length) % all.length; const g = all[pxi]; px?.stop();
+    // a fresh canvas for every picture (as the studio does), and the whole page drives it, like the exported parallax page
+    const fresh = pxc.cloneNode(); pxc.replaceWith(fresh); pxc = fresh;
+    // the turn view: the picture laid on the building's real depth (from the model, lined up with each picture),
+    // turning a few degrees with the mouse; the flat parallax only if WebGL is missing
+    const R = await import(SRC + "render.js");
+    turnInfo ??= await fetch(DEMO + "depth.json").then((r) => r.json()).catch(() => null);
+    px = (turnInfo && R.turnView(pxc, { color: DEMO + g.file.split("/").pop(), depth: DEMO + "depth-turn.png", depthBg: DEMO + "depth-bg.png", info: turnInfo }, { align: g.align || false, listen: document, layers: lay(g) }))
+      || R.parallaxView(pxc, DEMO + g.file.split("/").pop(), DEMO + "depth.png", { amount: 0.03, listen: document });
+    cap.textContent = `Parallax ${pxi + 1} of ${all.length}: ${g.label}. Move over it, or tilt your phone`;
+    clearTimeout(pxTimer); pxTimer = setTimeout(() => { if (mode !== "px") return; pxi++; if (auto && ++pxShown >= 2) next(); else parallax(); }, auto ? 7000 : 10000);
+  }
+  const play = () => { if (seen && mode !== "3d" && mode !== "px") vid.play().catch(() => {}); };
+  async function show(m) {
+    mode = m; pxPrev.hidden = pxNext.hidden = m !== "px"; seg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.m === m));
+    vid.hidden = m === "3d" || m === "px"; m3.hidden = m !== "3d"; pxc.hidden = m !== "px";
+    if (m !== "px") { px?.stop(); px = null; clearTimeout(pxTimer); }
+    if (m === "px") { vid.pause(); parallax(); return; }
+    clearTimeout(tTimer);
+    if (m === "3d") { vid.pause(); cap.textContent = "Live 3D: drag to turn it"; if (auto) tTimer = setTimeout(next, 9000);
+      if (!mini) { mini = true; (await import("./minis.js")).blenderMini(m3); } return; }
+    if (m === "blender") { vid.loop = !auto; vid.poster = "blender.jpg"; vid.src = "blender.mp4"; cap.textContent = "Rendered in Blender from the plan: sunrise to after dark"; }
+    else { await photos();
+      if (!gem.length) return; const g = gem[gi % gem.length]; vid.loop = false; vid.poster = DEMO + g.file.split("/").pop(); vid.src = DEMO + g.video.split("/").pop();
+      cap.textContent = `Gemini video ${gi % gem.length + 1} of ${gem.length}: ${g.label}`; }
+    play();
+  }
+  vid.addEventListener("ended", () => {
+    if (mode === "gemini") { gi++; if (auto && ++gemPlayed >= 2) next(); else show("gemini"); }
+    else if (mode === "blender" && auto) next();
+  });
+  seg.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; auto = false; clearTimeout(tTimer); if (b.dataset.m === "blender") vid.loop = true; if (b.dataset.m !== mode) show(b.dataset.m); };
+  // ‹ › in the caption: step through the parallax pictures by hand (that stops the tour too)
+  const step = (d) => { auto = false; clearTimeout(tTimer); pxi += d; parallax(); };
+  pxPrev.onclick = () => step(-1); pxNext.onclick = () => step(1);
+  // the live model takes a drag: that also counts as picking it
+  m3.addEventListener("pointerdown", () => { auto = false; clearTimeout(tTimer); });
+  new IntersectionObserver(([e]) => { if (e.isIntersecting) { if (!seen) { seen = true; show(mode); } else play(); } else vid.pause(); }, { rootMargin: "200px" }).observe(box);
+}
+// ---- cards slide in as they arrive
+const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: 0.15 });
+document.querySelectorAll(".reveal").forEach((el, i) => { el.style.transitionDelay = `${(i % 3) * 80}ms`; io.observe(el); });
+
+// ---- blueprint zoom: the finished sheet full screen, wheel / pinch to zoom, drag to pan
+{
+  const dlg = $("bp-dlg"), view = $("bp-view"), inner = $("bp-inner");
+  let k = 1, x = 0, y = 0, W = 420, H = 297, fitK = 1;
+  const apply = () => { inner.style.transform = `translate(${x}px, ${y}px) scale(${k})`; };
+  const fit = () => { const r = view.getBoundingClientRect(); fitK = Math.min(r.width / W, r.height / H) * 0.94; k = fitK; x = (r.width - W * k) / 2; y = (r.height - H * k) / 2; apply(); };
+  const zoomAt = (f, cx, cy) => { const nk = Math.min(fitK * 12, Math.max(fitK * 0.8, k * f)); x = cx - (cx - x) * nk / k; y = cy - (cy - y) * nk / k; k = nk; apply(); };
+  $("bp-zoom").onclick = () => {
+    const sv = blue.querySelector("svg"); if (!sv) return;
+    const c = sv.cloneNode(true); c.setAttribute("preserveAspectRatio", "xMidYMid meet");
+    const vb = (c.getAttribute("viewBox") || "0 0 420 297").split(/[ ,]+/).map(Number); W = vb[2] * 4; H = vb[3] * 4;
+    inner.innerHTML = ""; inner.appendChild(c); inner.style.width = W + "px"; inner.style.height = H + "px";
+    dlg.showModal(); fit();
+  };
+  $("bp-close").onclick = () => dlg.close();
+  dlg.querySelector(".bp-tools").addEventListener("click", (e) => { const b = e.target.closest("[data-z]"); if (!b) return; const r = view.getBoundingClientRect();
+    if (b.dataset.z === "0") fit(); else zoomAt(b.dataset.z === "1" ? 1.5 : 1 / 1.5, r.width / 2, r.height / 2); });
+  view.addEventListener("wheel", (e) => { e.preventDefault(); const r = view.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+  const pts = new Map(); let last = null;
+  view.addEventListener("pointerdown", (e) => { view.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); view.classList.add("drag"); last = null; });
+  view.addEventListener("pointermove", (e) => {
+    if (!pts.has(e.pointerId)) return; const prev = pts.get(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 1) { x += e.clientX - prev[0]; y += e.clientY - prev[1]; apply(); return; }
+    const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), r = view.getBoundingClientRect();
+    if (last) zoomAt(d / last, (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top); last = d;
+  });
+  const up = (e) => { pts.delete(e.pointerId); last = null; if (!pts.size) view.classList.remove("drag"); };
+  view.addEventListener("pointerup", up); view.addEventListener("pointercancel", up);
+  addEventListener("resize", () => dlg.open && fit());
+}
+// ---- the sketch turns into the blueprint as you scroll; the divider can be dragged too
+const cmp = $("compare"), blue = $("blue"), divider = $("divider");
+fetch("../out/sketch-01/blueprint.svg", { cache: "no-store" }).then((r) => r.text()).then((t) => {
+  blue.innerHTML = t + `<div class="print">NapFold</div>`; const sv = blue.querySelector("svg"); sv.removeAttribute("width"); sv.removeAttribute("height"); sv.setAttribute("preserveAspectRatio", "xMidYMid slice");
+  // the paper side is the same sheet redrawn in pencil, so the two halves line up as the divider moves
+  const paper = $("paper"); paper.innerHTML = t; pencilise(paper.querySelector("svg"));
+});
+function pencilise(sv) {
+  sv.removeAttribute("width"); sv.removeAttribute("height"); sv.setAttribute("preserveAspectRatio", "xMidYMid slice");
+  const NS = "http://www.w3.org/2000/svg", GRAPHITE = "#47474a";
+  const defs = sv.querySelector("defs") || sv.insertBefore(document.createElementNS(NS, "defs"), sv.firstChild);
+  defs.insertAdjacentHTML("beforeend", `<filter id="wob" x="-2%" y="-2%" width="104%" height="104%"><feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="0.9"/></filter><clipPath id="drawarea"><rect x="0" y="0" width="292" height="297"/></clipPath>`);
+  const lum = (c) => { const m = /^#([0-9a-f]{6})$/i.exec(c || ""); if (!m) return null; const n = parseInt(m[1], 16); return (0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255)) / 255; };
+  sv.querySelectorAll("*").forEach((el) => {
+    if (el.closest("defs")) return;
+    const f = el.getAttribute("fill"), st = el.getAttribute("stroke");
+    if (f) { if (f.startsWith("url(")) el.setAttribute("fill", "none"); else { const L = lum(f); if (L !== null) el.setAttribute("fill", L < 0.35 ? "none" : el.tagName === "text" ? GRAPHITE : "rgba(70,70,74,.08)"); } }
+    if (st && st !== "none") { el.setAttribute("stroke", GRAPHITE); el.setAttribute("stroke-opacity", "0.85"); }
+    if (el.tagName === "text") { el.setAttribute("font-family", "'Segoe Print', 'Bradley Hand', 'Comic Sans MS', cursive"); el.setAttribute("fill", GRAPHITE); }
+  });
+  // the sheet's schedule column, written out by hand: bigger, looser, filling the right of the page
+  const COL = 262, col = [...sv.querySelectorAll("text")].filter((t) => +t.getAttribute("x") > COL);
+  const rows = new Map();
+  for (const t of col) { const y = Math.round(+t.getAttribute("y")); const txt = t.textContent.trim(); if (txt) rows.set(y, [...(rows.get(y) || []), txt]); }
+  const lines = [...rows.entries()].sort((a, b) => a[0] - b[0]).map(([, v]) => v.slice(0, 2).join("   "))
+    .filter((l) => l.length > 1 && !/\||^Room\s|^Mark\s|NOT FOR CONSTRUCTION/.test(l)).slice(0, 20);
+  col.forEach((t) => t.remove());
+  sv.querySelectorAll("line, path, rect").forEach((el) => { const x = +(el.getAttribute("x") || el.getAttribute("x1") || 0); if (x > COL) el.remove(); });
+  const notes = document.createElementNS(NS, "g");
+  let seed = 3; const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+  lines.forEach((l, i) => {
+    const heading = i === 0 || /^[A-Z][A-Z ]{3,}$/.test(l);
+    const tx = document.createElementNS(NS, "text");
+    const x = 270 + rnd() * 5, y = 24 + i * 12.9;
+    tx.setAttribute("x", x); tx.setAttribute("y", y); tx.setAttribute("font-size", heading ? 9 : 7.2);
+    tx.setAttribute("transform", `rotate(${(rnd() - 0.5) * 3.2} ${x} ${y})`);
+    tx.setAttribute("font-family", "'Segoe Print', 'Bradley Hand', 'Comic Sans MS', cursive"); tx.setAttribute("fill", GRAPHITE);
+    tx.textContent = heading ? l.charAt(0) + l.slice(1).toLowerCase() : l;
+    notes.append(tx);
+    if (heading) { const u = document.createElementNS(NS, "path"); u.setAttribute("d", `M${x} ${y + 2.4} q 30 ${(rnd() - 0.5) * 3} ${55 + rnd() * 25} ${(rnd() - 0.3) * 2}`); u.setAttribute("stroke", GRAPHITE); u.setAttribute("fill", "none"); u.setAttribute("stroke-width", ".6"); notes.append(u); }
+  });
+  sv.append(notes);
+  const g = document.createElementNS(NS, "g"); g.setAttribute("filter", "url(#wob)");
+  [...sv.childNodes].filter((n) => n !== defs).forEach((n) => g.append(n)); sv.append(g);
+  // the paper has its own squares; drop the sheet's own background panels
+  sv.querySelectorAll("rect").forEach((r) => { if (+r.getAttribute("width") >= 400) r.setAttribute("fill", "none"); });
+}
+let manual = false, pos = 0;
+const place = (p) => {
+  pos = Math.min(1, Math.max(0, p));
+  // the blueprint covers from the divider rightwards at the start, and the whole sheet at the end
+  const x = (1 - pos) * 100;
+  blue.style.clipPath = `inset(0 0 0 ${x}%)`; divider.style.left = `${Math.max(2, x)}%`;
+  // the handle bows out three quarters of the way across, leaving the finished blueprint
+  const fade = pos < 0.75 ? 1 : Math.max(0, 1 - (pos - 0.75) / 0.12);
+  divider.style.opacity = fade; divider.style.pointerEvents = fade < 0.05 ? "none" : "";
+  cmp.querySelector(".side.l").style.opacity = x > 22 ? 1 : 0;
+  // the pencil turns into a stylus as the sheet turns into the blueprint
+  const k = Math.min(1, Math.max(0, (pos - 0.3) / 0.35));
+  const [pen, sty] = cmp.querySelectorAll(".pencil");
+  pen.style.opacity = 1 - k; sty.style.opacity = k;
+  pen.style.transform = `rotate(-24deg) scaleY(${1 - 0.35 * k})`; sty.style.transform = `rotate(-24deg) scaleY(${0.65 + 0.35 * k})`;  divider.setAttribute("aria-valuenow", Math.round(pos * 100));
+};
+const fromScroll = () => {
+  if (manual) return;
+  const sec = $("architects"), r = sec.getBoundingClientRect(), span = sec.offsetHeight - innerHeight;
+  const p = matchMedia("(max-width: 960px)").matches ? (innerHeight * 0.85 - cmp.getBoundingClientRect().top) / (innerHeight * 0.6) : (-r.top / Math.max(1, span)) * 1.25 + 0.05;
+  place(p);
+};
+addEventListener("scroll", () => { const r = $("architects").getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) manual = false; fromScroll(); }, { passive: true });
+addEventListener("resize", fromScroll); fromScroll();
+const drag = (e) => { const r = cmp.getBoundingClientRect(); place(1 - (e.clientX - r.left) / r.width); };
+divider.addEventListener("pointerdown", (e) => { manual = true; divider.setPointerCapture(e.pointerId); drag(e); });
+divider.addEventListener("pointermove", (e) => { if (divider.hasPointerCapture(e.pointerId)) drag(e); });
+cmp.addEventListener("click", (e) => { if (e.target.closest(".divider")) return; manual = true; drag(e); });
+divider.addEventListener("keydown", (e) => { if (e.key === "ArrowLeft") { manual = true; place(pos + 0.05); } if (e.key === "ArrowRight") { manual = true; place(pos - 0.05); } });
+</script>
+<dialog id="bp-dlg" aria-label="The blueprint, zoomed in">
+  <div class="bp-view" id="bp-view"><div class="bp-inner" id="bp-inner"></div></div>
+  <div class="bp-tools"><button type="button" data-z="-1" aria-label="Zoom out">&minus;</button><button type="button" data-z="0" aria-label="Fit">Fit</button><button type="button" data-z="1" aria-label="Zoom in">+</button><button type="button" id="bp-close" aria-label="Close"><svg class="i"><use href="#i-s-close"/></svg></button></div>
+  <p class="bp-hint">Scroll or pinch to zoom, drag to move round the sheet</p>
+</dialog>
+</body>
+</html>

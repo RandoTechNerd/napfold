@@ -1,0 +1,128 @@
+[
+ {
+  "n": 0,
+  "label": "Photo, daylight",
+  "prompt": "A photoreal architectural photograph of this building on a clear day: real materials, soft natural shadows, a little landscaping and sky.",
+  "file": "demo/photo-0.jpg",
+  "video": "demo/video-0.mp4",
+  "videoPrompt": "A slow, smooth drone shot drifting gently closer to this building on a clear day. Leaves move softly in the breeze, a few people walk by, clouds drift. The building stays exactly as it is: same storeys, windows, balconies, awnings and rooftop, nothing changes shape. No text, no music.",
+  "align": [
+   0.9911,
+   0.00169,
+   0.0038,
+   -0.0096,
+   1.0108,
+   -0.00047
+  ],
+  "layers": {
+   "back": "demo/layers/back-0.jpg?v=202612121727",
+   "bld": "demo/layers/bld-0.webp?v=202612121727",
+   "fore": "demo/layers/fore-0.webp?v=202612121727"
+  }
+ },
+ {
+  "n": 1,
+  "label": "Golden hour",
+  "prompt": "A photoreal architectural photograph at golden hour: warm low sun, long shadows, lights just coming on inside, a glowing sky.",
+  "file": "demo/photo-1.jpg",
+  "video": "demo/video-1.mp4",
+  "videoPrompt": "A slow, smooth cinematic drone shot that gently orbits a quarter turn around this building while drifting slightly closer.",
+  "align": [
+   1.0043,
+   -0.00264,
+   -0.00077,
+   0.0016,
+   0.9991,
+   -0.0018
+  ],
+  "layers": {
+   "back": "demo/layers/back-1.jpg?v=202612121727",
+   "bld": "demo/layers/bld-1.webp?v=202612121727",
+   "fore": "demo/layers/fore-1.webp?v=202612121727"
+  }
+ },
+ {
+  "n": 2,
+  "label": "On a coastal bluff",
+  "prompt": "Put this building on a grassy coastal bluff above the sea: ocean and waves below, dramatic sky, wind-bent grass, photoreal.",
+  "file": "demo/photo-2.jpg",
+  "video": "demo/video-2.mp4",
+  "videoPrompt": "A slow cinematic push in toward this building on the coastal bluff. Waves roll in and break on the rocks below, the grass ripples in the wind, clouds move across the sky. The building stays exactly as it is: same storeys, windows, balconies, awnings and rooftop, nothing changes shape. No text, no music.",
+  "align": [
+   0.983,
+   -0.00051,
+   0.00796,
+   -0.00818,
+   1.0034,
+   0.0012
+  ],
+  "layers": {
+   "back": "demo/layers/back-2.jpg?v=202612121727",
+   "bld": "demo/layers/bld-2.webp?v=202612121727",
+   "fore": null
+  }
+ },
+ {
+  "n": 3,
+  "label": "Snowy winter",
+  "prompt": "A photoreal winter scene: fresh snow on the ground and roof edges, bare trees, warm lit windows, overcast sky.",
+  "file": "demo/photo-3.jpg",
+  "video": "demo/video-3.mp4",
+  "videoPrompt": "A slow, gentle push in toward this building in winter. Snow falls softly, a little smoke drifts, warm light glows in the windows. The building stays exactly as it is: same storeys, windows, balconies, awnings and rooftop, nothing changes shape. No text, no music.",
+  "align": [
+   0.9921,
+   0.00023,
+   0.00335,
+   -0.00071,
+   1.01,
+   -0.00358
+  ],
+  "layers": {
+   "back": "demo/layers/back-3.jpg?v=202612121727",
+   "bld": "demo/layers/bld-3.webp?v=202612121727",
+   "fore": "demo/layers/fore-3.webp?v=202612121727"
+  }
+ },
+ {
+  "n": 4,
+  "label": "City street, night",
+  "prompt": "Place this building on a busy city street at night: wet pavement reflections, street lights, people walking, shop lights glowing. Photoreal.",
+  "file": "demo/photo-4.jpg",
+  "video": "demo/video-4.mp4",
+  "videoPrompt": "A slow, steady push in toward this building on the city street at night. People walk past, cars glide by with light trails on the wet road, reflections shimmer. The building stays exactly as it is: same storeys, windows, balconies, awnings and rooftop, nothing changes shape. No text, no music.",
+  "align": [
+   0.9909,
+   -0.00118,
+   0.00434,
+   0.00693,
+   1.0045,
+   -0.00585
+  ],
+  "layers": {
+   "back": "demo/layers/back-4.jpg?v=202612121727",
+   "bld": "demo/layers/bld-4.webp?v=202612121727",
+   "fore": "demo/layers/fore-4.webp?v=202612121727"
+  }
+ },
+ {
+  "n": 5,
+  "label": "Watercolour",
+  "prompt": "An architect's watercolour illustration of this building: loose pen lines, soft washes, white paper showing through.",
+  "file": "demo/photo-5.jpg",
+  "video": "demo/video-5.mp4",
+  "videoPrompt": "The watercolour illustration gently comes alive: washes of colour slowly bloom and settle on the paper, a soft slow push in, the pen lines stay still. The building stays exactly as it is: same storeys, windows, balconies, awnings and rooftop, nothing changes shape. No text, no music.",
+  "align": [
+   0.9989,
+   -0.00011,
+   0.00058,
+   0.00427,
+   1.0033,
+   -0.00567
+  ],
+  "layers": {
+   "back": "demo/layers/back-5.jpg?v=202612121727",
+   "bld": "demo/layers/bld-5.webp?v=202612121727",
+   "fore": "demo/layers/fore-5.webp?v=202612121727"
+  }
+ }
+]

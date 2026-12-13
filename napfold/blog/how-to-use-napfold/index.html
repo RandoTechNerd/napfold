@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>How to use Napfold, step by step | Napfold blog</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="From a photo of your sketch, or of your house and garden, to plans, a 3D model, an addition and files your architect can open. Step by step.">
+<meta property="og:title" content="How to use Napfold, step by step">
+<meta property="og:description" content="From a sketch or a few photos to plans, a 3D model and an addition you can show people.">
+<meta property="og:image" content="https://napfold.com/blog/how-to-use-napfold/4-with-addition.jpg">
+<link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+<style>
+  :root { --blue:#1f4fd8; --navy:#0b1d3f; --text:#1b2538; --dim:#5b6780; --line:#e3e9f5; --soft:#f3f6fd; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Segoe UI", system-ui, -apple-system, sans-serif; color:var(--text); background:#fff; line-height:1.7; }
+  nav { border-bottom:1px solid var(--line); }
+  nav .in { max-width:1100px; margin:0 auto; padding:14px 24px; display:flex; align-items:center; gap:18px; }
+  .logo { display:flex; align-items:center; gap:10px; font-weight:700; font-size:19px; color:var(--navy); text-decoration:none; }
+  .logo svg { width:28px; height:28px; }
+  nav .sp { flex:1; } nav a.l { color:var(--dim); text-decoration:none; font-size:15px; } nav a.l:hover { color:var(--blue); }
+  .btn { display:inline-flex; align-items:center; gap:8px; height:42px; padding:0 18px; border-radius:11px; border:1px solid var(--line); background:#fff; color:var(--navy); font:600 15px inherit; font-family:inherit; text-decoration:none; cursor:pointer; }
+  .btn.primary { background:var(--blue); border-color:var(--blue); color:#fff; }
+  article { max-width:720px; margin:0 auto; padding:56px 24px 40px; }
+  .kicker { display:inline-block; font-size:12px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:var(--blue); background:var(--soft); padding:5px 10px; border-radius:7px; margin:0 0 16px; }
+  h1 { font-size:46px; line-height:1.1; letter-spacing:-.025em; color:var(--navy); margin:0 0 14px; }
+  .lede { font-size:21px; color:var(--dim); margin:0 0 10px; line-height:1.55; }
+  .by { font-size:14px; color:var(--dim); margin:0 0 34px; }
+  h2 { font-size:26px; color:var(--navy); letter-spacing:-.01em; margin:44px 0 10px; line-height:1.25; }
+  p { font-size:18px; margin:0 0 18px; }
+  a { color:var(--blue); }
+  figure { margin:34px 0; }
+  figure img, figure svg { display:block; width:100%; height:auto; border-radius:16px; border:1px solid var(--line); background:#fbf8f1; }
+  figcaption { font-size:14px; color:var(--dim); margin-top:10px; text-align:center; }
+  ul.fits { list-style:none; padding:0; margin:8px 0 22px; display:grid; gap:12px; }
+  ul.fits li { display:flex; gap:14px; align-items:flex-start; font-size:17px; }
+  ul.fits svg { flex:none; width:26px; height:26px; margin-top:2px; fill:none; stroke:var(--navy); stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+  ul.fits b { color:var(--navy); }
+  .note { background:var(--soft); border-radius:16px; padding:22px 24px; margin:30px 0; }
+  .note p { margin:0 0 10px; font-size:17px; } .note p:last-child { margin:0; }
+  .signup { border:1px solid var(--line); border-radius:20px; padding:28px; margin:44px 0 10px; }
+  .signup h2 { margin:0 0 6px; font-size:24px; } .signup p { font-size:16px; color:var(--dim); margin:0 0 14px; }
+  .signform { display:flex; flex-wrap:wrap; gap:10px; }
+  .signform input { flex:1; min-width:200px; height:46px; border:1px solid #cdd6ea; border-radius:12px; padding:0 14px; font:inherit; font-size:16px; }
+  .signnote { width:100%; font-size:13px; margin:0; color:var(--dim); }
+  .signnote.ok { color:#1a7f37; } .signnote.err { color:#b42318; }
+  .end { display:flex; gap:12px; flex-wrap:wrap; margin:30px 0 0; }
+  footer { border-top:1px solid var(--line); margin-top:40px; }
+  footer .in { max-width:1100px; margin:0 auto; padding:28px 24px 50px; display:flex; gap:20px; flex-wrap:wrap; color:var(--dim); font-size:14px; }
+  footer a { color:var(--dim); text-decoration:none; } footer a:hover { color:var(--blue); }
+  @media (max-width: 640px) { h1 { font-size:36px; } .lede { font-size:19px; } p { font-size:17px; } nav a.l { display:none; } }
+  ol.steps { list-style:none; padding:0; margin:0; counter-reset:s; }
+  .step-h { display:flex; align-items:center; gap:14px; margin:46px 0 10px; }
+  .step-h .num { font-size:34px; font-weight:800; color:var(--blue); line-height:1; flex:none; }
+  .step-h h2 { margin:0; }
+  .tip { background:var(--soft); border-radius:14px; padding:16px 20px; margin:18px 0; font-size:16px; }
+  .tip p { font-size:16px; margin:0 0 8px; } .tip p:last-child { margin:0; }
+  .pair { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:30px 0 8px; }
+  .pair img { width:100%; border-radius:12px; border:1px solid var(--line); display:block; }
+  .pair figcaption { text-align:center; }
+  @media (max-width: 640px) { .pair { grid-template-columns:1fr; } }
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="logo" viewBox="6 6 52 52"><clipPath id="lg"><rect x="8" y="8" width="48" height="48" rx="7"/></clipPath><g clip-path="url(#lg)"><rect x="8" y="8" width="48" height="48" fill="#a9c0f5"/><path d="M8 8V56H56Z" fill="#1f4fd8"/></g><path d="M17 47V17H24L40 38V17H47V47H40L24 26V47Z" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round"/><path d="M40 30A8 8 0 0 1 47 38" fill="none" stroke="#cfe0ff" stroke-width="1.8"/></symbol>
+</defs></svg>
+<nav><div class="in">
+  <a class="logo" href="../../"><svg><use href="#logo"/></svg>Napfold</a>
+  <span class="sp"></span>
+  <a class="l" href="../">Blog</a>
+  <a class="btn primary open-app" href="../../../"><span>Open Napfold</span></a>
+</div></nav>
+
+<article>
+  <p class="kicker">Blog</p>
+  <h1>How to use Napfold, step by step</h1>
+  <p class="lede">From a sketch on a napkin, or a few photos of your house and garden, to plans, a 3D model and an addition you can show people.</p>
+  <p class="by">By RandoTechNerd, who made Napfold</p>
+
+  <p>Napfold runs in your browser. There is nothing to install and nothing to learn first. Here is the whole process, start to finish, using a real example: a two-storey house that wants a sunroom off the kitchen.</p>
+
+  <div class="step-h"><span class="num">1</span><h2>Open Napfold</h2></div>
+  <p>Click <b>Open Napfold</b> at the top or bottom of the homepage. If someone sent you an invite link, the AI reader is already switched on for you and Napfold opens straight on <b>Start your project</b>. Just looking? Pick one of the examples from <b>See an example</b> at the top and have a look round first.</p>
+  <figure><img src="1-start.jpg" alt="The Start your project screen, with a big drop area and an Upload a sketch button" loading="lazy" width="1400" height="860"><figcaption>The start screen: one clear first step.</figcaption></figure>
+
+  <div class="step-h"><span class="num">2</span><h2>Add your pictures</h2></div>
+  <p>Drop in, paste, or pick up to four pictures. On a phone you can take the photos right there. Napfold works out what each one is and uses them together:</p>
+  <ul class="fits">
+    <li><svg viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M14.5 4.5l4 4L9 18H5v-4z"/></svg><span><b>A sketch of the plan.</b> Rooms, doors and windows, with sizes where you know them. A napkin, graph paper or the back of an envelope all work. A printed plan or a PDF works too.</span></li>
+    <li><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9v11h14V9"/></svg><span><b>Photos of the house.</b> They tell Napfold how many storeys, the roof shape, the walls and where the windows are.</span></li>
+    <li><svg viewBox="0 0 24 24"><path d="M12 22V12"/><path d="M12 12c-4 0-6-3-6-6 3 0 6 2 6 6zM12 12c4 0 6-3 6-6-3 0-6 2-6 6z"/></svg><span><b>Photos of the back yard.</b> Trees, the fence, and whether the ground slopes.</span></li>
+    <li><svg viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg><span><b>A map screenshot.</b> A satellite view from Google Maps or similar shows the footprint, the lot, the trees and the neighbours from above.</span></li>
+  </ul>
+  <p>No sketch at all? Photos and a map are enough for Napfold to build the house as it stands. It marks every size it had to estimate, so you can check them.</p>
+
+  <div class="step-h"><span class="num">3</span><h2>Say what you want</h2></div>
+  <p>Under the pictures there is a box for anything the pictures cannot say. Write it the way you would say it to a friend:</p>
+  <div class="tip">
+    <p>"Add a 4 x 3.5 m sunroom off the kitchen."</p>
+    <p>"The back yard rises about a metre."</p>
+    <p>"Our neighbour's house is 18 ft to the left."</p>
+    <p>"Ceilings are 2.7 m, and the room top right is the kitchen."</p>
+  </div>
+  <p>You can also add your address or just the area. It only helps Napfold pick the right style, climate and units, and it is never saved in your plan.</p>
+  <figure><img src="2-new-plan.jpg" alt="The New plan dialog with the notes box filled in" loading="lazy" width="1400" height="860"><figcaption>Up to four pictures, plus a few words about what you want.</figcaption></figure>
+
+  <div class="step-h"><span class="num">4</span><h2>Let it read, then answer a few questions</h2></div>
+  <p>Press <b>Read</b>. Claude, the AI behind the reader, takes about a minute to turn your pictures into a plan. Then Napfold asks about anything it was unsure of: two written sizes that disagree, the ceiling height, the wall build-up, the roof. Each question has the usual industry standard marked, and one click on <b>Use standards for the rest</b> answers them all if you would rather not think about it now. You can change any answer later.</p>
+
+  <div class="step-h"><span class="num">5</span><h2>Look round, as it is and with the addition</h2></div>
+  <p>Your plan is now a 3D model. Drag to turn it, scroll or pinch to zoom. Take the roof off, cut it like a floor plan, or look into one storey at a time. If you asked for an addition, a switch at the top shows the house <b>As it is</b> and <b>With addition</b>, so you can flick between today and tomorrow. Your trees, the slope of the yard, the fence and the neighbour's house are there too, so you can see how the addition sits on the lot.</p>
+  <div class="pair">
+    <figure style="margin:0"><img src="3-as-it-is.jpg" alt="The example house as it is, with a patio at the back" loading="lazy"><figcaption>As it is</figcaption></figure>
+    <figure style="margin:0"><img src="4-with-addition.jpg" alt="The same house with a sunroom added off the kitchen" loading="lazy"><figcaption>With the addition</figcaption></figure>
+  </div>
+
+  <div class="step-h"><span class="num">6</span><h2>Change anything by hand</h2></div>
+  <p>Open <b>Edit</b> to drag walls, add rooms, doors, windows and stairs. Sizes snap, and everything follows: the 3D model, the drawings and the material list rebuild as you go. Undo is always there.</p>
+
+  <div class="step-h"><span class="num">7</span><h2>Get the drawings and a material list</h2></div>
+  <p><b>Blueprint</b> has a plan for every storey, four elevations and a section on A3 sheets, ready to print or save as a PDF. <b>Material list</b> counts the bricks, blocks, timber, boards and finishes, with waste included. Add your own prices and day rates and it prints a quote.</p>
+
+  <div class="step-h"><span class="num">8</span><h2>Make it look real</h2></div>
+  <p>Press <b>Photo</b> to turn the 3D view into a photoreal picture: golden hour, winter, by the sea, a watercolour. Switch it to <b>Parallax</b> and the picture turns gently with your mouse or your phone, because Napfold lays it on the building's real shape. Save it as one small web page to drop on your website, or make a short video from it.</p>
+
+  <div class="step-h"><span class="num">9</span><h2>Share it, or hand it over</h2></div>
+  <p>The share button copies a link that carries the whole plan, or opens an email with the link in. Whoever opens it can turn the model round, see the drawings and flick between as it is and with the addition. When it is time for the professionals, the download menu has the files they use:</p>
+  <ul class="fits">
+    <li><svg viewBox="0 0 24 24"><path d="M8 3h8l4 4v11H8z"/><path d="M16 3v4h4"/><path d="M5 7v14h11"/></svg><span><b>IFC4 for Revit and ArchiCAD</b>, with wall types, U-values and fire ratings filled in, and <b>DXF</b> plans that open in AutoCAD.</span></li>
+    <li><svg viewBox="0 0 24 24"><path d="M3 18h18"/><path d="M7 18a5 5 0 0 1 10 0"/><path d="M12 6v3M5.6 9.6l2 2M18.4 9.6l-2 2"/></svg><span><b>An energy model (gbXML)</b> for heating and cooling engineers, and a <b>COBie</b> handover spreadsheet.</span></li>
+    <li><svg viewBox="0 0 24 24"><path d="M12 3 3 7.5 12 12l9-4.5z"/><path d="M3 7.5v9L12 21l9-4.5v-9"/><path d="M12 12v9"/></svg><span><b>SketchUp</b> and <b>Blender</b> models, with every part named.</span></li>
+    <li><svg viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M7 20V9l5-4 5 4v11"/><path d="M10 20v-5h4v5"/></svg><span><b>A 3D print model</b> (3MF or STL), on a base that follows the ground, with or without the trees, sized to fit your printer.</span></li>
+  </ul>
+  <p>Every file says it came from a sketch. It is a clear brief for your architect or builder, not a construction drawing.</p>
+
+  <h2>Getting access</h2>
+  <p>The examples are open to everyone. Reading your own pictures uses AI, so for now you need either an invite link or an access code, or your own Claude API key (and a Gemini key for photos and videos), which stay in your browser. Paid plans are coming soon. Want access, or stuck on something? Email me at <a href="mailto:RandoTechNerd@gmail.com">RandoTechNerd@gmail.com</a>.</p>
+
+  <div class="end">
+    <a class="btn primary open-app" href="../../../"><span>Open Napfold</span></a>
+    <a class="btn" href="../why-napfold/">Why Napfold?</a>
+  </div>
+  <section class="signup" id="follow">
+    <h2>Follow the project</h2>
+    <p>News, early access and the first look at paid plans. Only about Napfold, and you can reply to any email to be taken off the list.</p>
+    <form class="signform" id="signup" novalidate>
+      <input type="email" name="email" placeholder="you@example.com" autocomplete="email" required aria-label="Your email">
+      <button class="btn primary" type="submit">Keep me posted</button>
+      <p class="signnote" id="signup-note"></p>
+    </form>
+  </section>
+</article>
+
+<footer><div class="in">
+  <a href="../../">Napfold</a><a href="../">Blog</a><a href="mailto:RandoTechNerd@gmail.com">RandoTechNerd@gmail.com</a>
+  <span style="flex:1"></span><span>Drafts from sketches. Check before you build.</span>
+</div></footer>
+<script src="../blog.js"></script>
+</body></html>

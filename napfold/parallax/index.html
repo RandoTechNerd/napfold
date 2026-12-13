@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Parallax pictures: your plan, painted by Gemini, moving in 3D | Napfold</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Six Gemini pictures of one Napfold building, each laid on the building's real 3D shape so it turns as you move. How they are made, step by step.">
+<meta property="og:title" content="Parallax pictures from Napfold">
+<meta property="og:description" content="Gemini paints the building, Napfold gives it its real shape, and the picture turns as you move.">
+<meta property="og:image" content="https://napfold.com/parallax/cover.jpg">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<style>
+  :root { --blue:#1f4fd8; --navy:#0b1d3f; --text:#1b2538; --dim:#5b6780; --line:#e3e9f5; --soft:#f3f6fd; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Segoe UI", system-ui, -apple-system, sans-serif; color:var(--text); background:#fff; line-height:1.7; }
+  nav { border-bottom:1px solid var(--line); }
+  nav .in { max-width:1100px; margin:0 auto; padding:14px 24px; display:flex; align-items:center; gap:18px; }
+  .logo { display:flex; align-items:center; gap:10px; font-weight:700; font-size:19px; color:var(--navy); text-decoration:none; }
+  .logo svg { width:28px; height:28px; }
+  nav .sp { flex:1; } nav a.l { color:var(--dim); text-decoration:none; font-size:15px; } nav a.l:hover { color:var(--blue); }
+  .btn { display:inline-flex; align-items:center; gap:8px; height:42px; padding:0 18px; border-radius:11px; border:1px solid var(--line); background:#fff; color:var(--navy); font:600 15px inherit; font-family:inherit; text-decoration:none; cursor:pointer; }
+  .btn.primary { background:var(--blue); border-color:var(--blue); color:#fff; }
+  article { max-width:720px; margin:0 auto; padding:56px 24px 40px; }
+  .kicker { display:inline-block; font-size:12px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:var(--blue); background:var(--soft); padding:5px 10px; border-radius:7px; margin:0 0 16px; }
+  h1 { font-size:46px; line-height:1.1; letter-spacing:-.025em; color:var(--navy); margin:0 0 14px; }
+  .lede { font-size:21px; color:var(--dim); margin:0 0 10px; line-height:1.55; }
+  .by { font-size:14px; color:var(--dim); margin:0 0 34px; }
+  h2 { font-size:26px; color:var(--navy); letter-spacing:-.01em; margin:44px 0 10px; line-height:1.25; }
+  p { font-size:18px; margin:0 0 18px; }
+  a { color:var(--blue); }
+  figure { margin:34px 0; }
+  figure img, figure svg { display:block; width:100%; height:auto; border-radius:16px; border:1px solid var(--line); background:#fbf8f1; }
+  figcaption { font-size:14px; color:var(--dim); margin-top:10px; text-align:center; }
+  ul.fits { list-style:none; padding:0; margin:8px 0 22px; display:grid; gap:12px; }
+  ul.fits li { display:flex; gap:14px; align-items:flex-start; font-size:17px; }
+  ul.fits svg { flex:none; width:26px; height:26px; margin-top:2px; fill:none; stroke:var(--navy); stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+  ul.fits b { color:var(--navy); }
+  .note { background:var(--soft); border-radius:16px; padding:22px 24px; margin:30px 0; }
+  .note p { margin:0 0 10px; font-size:17px; } .note p:last-child { margin:0; }
+  .signup { border:1px solid var(--line); border-radius:20px; padding:28px; margin:44px 0 10px; }
+  .signup h2 { margin:0 0 6px; font-size:24px; } .signup p { font-size:16px; color:var(--dim); margin:0 0 14px; }
+  .signform { display:flex; flex-wrap:wrap; gap:10px; }
+  .signform input { flex:1; min-width:200px; height:46px; border:1px solid #cdd6ea; border-radius:12px; padding:0 14px; font:inherit; font-size:16px; }
+  .signnote { width:100%; font-size:13px; margin:0; color:var(--dim); }
+  .signnote.ok { color:#1a7f37; } .signnote.err { color:#b42318; }
+  .end { display:flex; gap:12px; flex-wrap:wrap; margin:30px 0 0; }
+  footer { border-top:1px solid var(--line); margin-top:40px; }
+  footer .in { max-width:1100px; margin:0 auto; padding:28px 24px 50px; display:flex; gap:20px; flex-wrap:wrap; color:var(--dim); font-size:14px; }
+  footer a { color:var(--dim); text-decoration:none; } footer a:hover { color:var(--blue); }
+  @media (max-width: 640px) { h1 { font-size:36px; } .lede { font-size:19px; } p { font-size:17px; } nav a.l { display:none; } }
+  ol.steps { list-style:none; padding:0; margin:0; counter-reset:s; }
+  .step-h { display:flex; align-items:center; gap:14px; margin:46px 0 10px; }
+  .step-h .num { font-size:34px; font-weight:800; color:var(--blue); line-height:1; flex:none; }
+  .step-h h2 { margin:0; }
+  .tip { background:var(--soft); border-radius:14px; padding:16px 20px; margin:18px 0; font-size:16px; }
+  .tip p { font-size:16px; margin:0 0 8px; } .tip p:last-child { margin:0; }
+  .pair { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:30px 0 8px; }
+  .pair img { width:100%; border-radius:12px; border:1px solid var(--line); display:block; }
+  .pair figcaption { text-align:center; }
+  @media (max-width: 640px) { .pair { grid-template-columns:1fr; } }
+  .viewer { position:relative; max-width:1100px; margin:0 auto; padding:0 24px; }
+  .stage { position:relative; aspect-ratio:16/9; border-radius:18px; overflow:hidden; border:1px solid var(--line); background:#e9eef6; box-shadow:0 30px 60px -34px rgba(11,29,63,.45); }
+  .stage canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
+  .stage .cap { position:absolute; left:12px; right:12px; bottom:12px; display:flex; align-items:center; gap:8px; pointer-events:none; }
+  .stage .cap > * { pointer-events:auto; }
+  .stage .cap .lab { background:rgba(255,255,255,.92); border-radius:9px; padding:7px 12px; font-size:14px; color:var(--navy); font-weight:600; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .stage .cap .hint { font-weight:400; color:var(--dim); }
+  .nav { flex:none; width:36px; height:36px; border-radius:9px; border:1px solid #dfe3ea; background:#fff; color:var(--blue); font-family:inherit; font-size:22px; font-weight:700; line-height:1; cursor:pointer; display:grid; place-items:center; padding:0 0 3px; }
+  .nav:hover { background:#eef2fd; }
+  .thumbs { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:10px; margin:14px 0 0; }
+  .thumbs button { padding:0; border:2px solid transparent; border-radius:11px; overflow:hidden; cursor:pointer; background:none; display:block; }
+  .thumbs button.on { border-color:var(--blue); }
+  .thumbs img { display:block; width:100%; aspect-ratio:16/9; object-fit:cover; }
+  .thumbs span { display:block; font-size:12px; color:var(--dim); padding:4px 2px 2px; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .prompt { max-width:720px; margin:22px auto 0; padding:0 24px; }
+  .prompt p { font-size:15px; color:var(--dim); margin:0; }
+  .prompt q { color:var(--text); font-style:italic; }
+  .hero { max-width:1100px; margin:0 auto; padding:56px 24px 26px; }
+  .hero h1 { max-width:760px; }
+  .hero .lede { max-width:720px; }
+  blockquote { margin:18px 0 22px; padding:16px 20px; background:var(--soft); border-radius:14px; font-size:16px; color:var(--text); }
+  video { display:block; width:100%; border-radius:16px; border:1px solid var(--line); background:#e9eef6; }
+  @media (max-width: 720px) { .thumbs { grid-template-columns:repeat(3, minmax(0, 1fr)); } .stage .cap .hint { display:none; } .viewer { padding:0 12px; } }
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="logo" viewBox="6 6 52 52"><clipPath id="lg"><rect x="8" y="8" width="48" height="48" rx="7"/></clipPath><g clip-path="url(#lg)"><rect x="8" y="8" width="48" height="48" fill="#a9c0f5"/><path d="M8 8V56H56Z" fill="#1f4fd8"/></g><path d="M17 47V17H24L40 38V17H47V47H40L24 26V47Z" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round"/><path d="M40 30A8 8 0 0 1 47 38" fill="none" stroke="#cfe0ff" stroke-width="1.8"/></symbol>
+</defs></svg>
+<nav><div class="in">
+  <a class="logo" href="../"><svg><use href="#logo"/></svg>Napfold</a>
+  <span class="sp"></span>
+  <a class="l" href="../blog/">Blog</a>
+  <a class="btn primary open-app" href="../app/"><span>Open Napfold</span></a>
+</div></nav>
+
+<header class="hero">
+  <p class="kicker">Parallax</p>
+  <h1>Pictures that turn as you move</h1>
+  <p class="lede">One building drawn in Napfold, painted six ways by Gemini. Each picture sits on the building's real 3D shape, so it turns a little as you move the mouse or tilt your phone.</p>
+</header>
+
+<section class="viewer" aria-label="The parallax pictures">
+  <div class="stage"><canvas id="px" aria-label="A parallax picture of the napkin building"></canvas>
+    <div class="cap"><button class="nav" id="prev" aria-label="Previous picture">&lsaquo;</button><span class="lab" id="lab"></span><button class="nav" id="next" aria-label="Next picture">&rsaquo;</button></div>
+  </div>
+  <div class="thumbs" id="thumbs"></div>
+</section>
+<div class="prompt"><p>What Gemini was asked: <q id="prompt"></q></p></div>
+
+<article>
+  <h2>How they are made</h2>
+  <p>Most 3D photo effects guess the depth from the picture. These do not have to guess. Napfold already knows the building: every wall, floor, balcony and the roof, to the centimetre. So the picture comes from Gemini, and the shape comes from the plan.</p>
+
+  <div class="step-h"><span class="num">1</span><h2>Start from the plan</h2></div>
+  <p>The building begins as a sketch: here, the napkin building on the homepage. Napfold reads it into a plan with floors, rooms, doors and windows, then builds the 3D model from that plan.</p>
+
+  <div class="step-h"><span class="num">2</span><h2>Take one plain 3D view</h2></div>
+  <p>Napfold renders the model from a fixed camera. This plain view is what Gemini starts from, so the building in every picture stands in the same place.</p>
+  <figure><img src="model-view.jpg" alt="The plain 3D view of the napkin building that Gemini starts from" loading="lazy" width="1200" height="675"><figcaption>The view Gemini is given.</figcaption></figure>
+
+  <div class="step-h"><span class="num">3</span><h2>Gemini paints it</h2></div>
+  <p>You pick a look (daylight, golden hour, snow, a city street at night, a watercolour) or write your own. Napfold sends the view to Gemini with that prompt, plus a short list of rules so the building stays your building:</p>
+  <blockquote>Keep every window, door, balcony, awning and roof element exactly where it is, with the same count, size and spacing. Keep the number of storeys, the floor lines and the roof shape.</blockquote>
+  <p>It also sends a plain-words checklist of the model (storeys, roof, each side's openings per floor), so Gemini changes the light, the setting and the materials, and leaves the design alone.</p>
+
+  <div class="step-h"><span class="num">4</span><h2>The depth comes from the model</h2></div>
+  <p>From the same camera, Napfold draws the model again as a depth map: near is white, far is dark. Because it comes from the plan, the walls are straight, the corners are sharp and the balconies stand out by exactly their depth.</p>
+  <figure><img src="model-depth.jpg" alt="A grey depth map of the napkin building, the near corner white and the ground fading to black" loading="lazy" width="1200" height="675"><figcaption>The building's depth, straight from the plan.</figcaption></figure>
+
+  <div class="step-h"><span class="num">5</span><h2>Gemini splits it into layers</h2></div>
+  <p>The finished picture goes back to Gemini three more times, each time as an edit of that same picture, so nothing moves:</p>
+  <ul class="fits">
+    <li><svg viewBox="0 0 24 24"><path d="M4 21V9l8-5 8 5v12z"/><path d="M9 21v-6h6v6"/></svg><div><b>The building on its own.</b> Everything else is painted flat green, so the cut-out follows the building exactly as Gemini painted it, railings and rooftop included.</div></li>
+    <li><svg viewBox="0 0 24 24"><path d="M3 18c3-4 6-6 9-6s6 2 9 6"/><path d="M3 21h18"/><circle cx="17" cy="6" r="2"/></svg><div><b>The place without the building.</b> The ground, street, trees and sky that were behind it, painted in the same light.</div></li>
+    <li><svg viewBox="0 0 24 24"><path d="M12 21v-6"/><circle cx="12" cy="10" r="5"/><path d="M5 21h14"/></svg><div><b>What stands in front.</b> Trees, people, cars and lamp posts between you and the building, on their own.</div></li>
+  </ul>
+
+  <div class="step-h"><span class="num">6</span><h2>Each layer gets its real depth</h2></div>
+  <p>The building sits on the model's depth. The background sits on the ground and sky behind it. Each tree, person and car stands upright where it meets the ground. When the view turns a few degrees the building moves as a solid, the street slides behind it, and what is in front passes across it, as a real camera would see. What a turn uncovers was painted by Gemini, not guessed.</p>
+
+  <div class="step-h"><span class="num">7</span><h2>Share it</h2></div>
+  <p>The Photo studio in Napfold saves a parallax as a single web page with the picture and its depth inside. Put it on a site in an iframe, or send the file. It works on phones too: tilt to look round.</p>
+
+  <h2>Gemini videos, too</h2>
+  <p>The same pictures can become short videos. The building again stays as drawn, and the camera moves round it.</p>
+  <figure><video id="vid" muted playsinline loop controls preload="none" poster=""></video><figcaption id="vidcap"></figcaption></figure>
+
+  <div class="note">
+    <p><b>Try it on your own plan.</b> Draw or upload your sketch, open the Photo studio in the 3D view and pick a look. Pictures and videos use Gemini, so you need an invite, an access code or your own Gemini key.</p>
+  </div>
+
+  <div class="end">
+    <a class="btn primary open-app" href="../app/"><span>Open Napfold</span></a>
+    <a class="btn" href="../blog/how-to-use-napfold/">How to use Napfold</a>
+  </div>
+  <section class="signup" id="follow">
+    <h2>Follow the project</h2>
+    <p>News, early access and the first look at paid plans. Only about Napfold, and you can reply to any email to be taken off the list.</p>
+    <form class="signform" id="signup" novalidate>
+      <input type="email" name="email" placeholder="you@example.com" autocomplete="email" required aria-label="Your email">
+      <button class="btn primary" type="submit">Keep me posted</button>
+      <p class="signnote" id="signup-note"></p>
+    </form>
+  </section>
+</article>
+
+<footer><div class="in">
+  <a href="../">Napfold</a><a href="../blog/">Blog</a><a href="mailto:RandoTechNerd@gmail.com">RandoTechNerd@gmail.com</a>
+  <span style="flex:1"></span><span>Drafts from sketches. Check before you build.</span>
+</div></footer>
+<script src="../blog/blog.js"></script>
+<script type="module">
+// the demo pictures and the turn view live with the app: /app/ on napfold.com, the site root on the dev server
+const local = location.pathname.includes("/napfold/");
+const DEMO = local ? "/demo/" : "/app/demo/", SRC = local ? "/src/" : "/app/src/";
+const [photos, info, R] = await Promise.all([fetch(DEMO + "photos.json").then((r) => r.json()), fetch(DEMO + "depth.json").then((r) => r.json()), import(SRC + "render.js")]);
+const name = (f) => DEMO + f.split("/").pop();
+let i = 0, view = null, cv = document.getElementById("px");
+const thumbs = document.getElementById("thumbs");
+thumbs.innerHTML = photos.map((p, k) => `<button data-k="${k}" aria-label="${p.label}"><img src="${name(p.file)}" alt="" loading="lazy"><span>${p.label}</span></button>`).join("");
+function show(k) {
+  i = (k + photos.length) % photos.length; const p = photos[i];
+  view?.stop();
+  const fresh = cv.cloneNode(); cv.replaceWith(fresh); cv = fresh;   // a fresh canvas (and WebGL context) per picture
+  view = R.turnView(cv, { color: name(p.file), depth: DEMO + "depth-turn.png", depthBg: DEMO + "depth-bg.png", info }, { align: p.align || false, listen: document, layers: p.layers && { back: DEMO + "layers/" + p.layers.back.split("/").pop(), bld: DEMO + "layers/" + p.layers.bld.split("/").pop(), fore: p.layers.fore ? DEMO + "layers/" + p.layers.fore.split("/").pop() : null } })
+    || R.parallaxView(cv, name(p.file), DEMO + "depth.png", { amount: 0.03, listen: document });
+  document.getElementById("lab").innerHTML = `${i + 1} of ${photos.length}: ${p.label} <span class="hint">· move over it, or tilt your phone</span>`;
+  document.getElementById("prompt").textContent = p.prompt;
+  thumbs.querySelectorAll("button").forEach((b) => b.classList.toggle("on", +b.dataset.k === i));
+}
+thumbs.onclick = (e) => { const b = e.target.closest("button"); if (b) show(+b.dataset.k); };
+document.getElementById("prev").onclick = () => show(i - 1);
+document.getElementById("next").onclick = () => show(i + 1);
+show(0);
+// one video: golden hour, if it has one
+const v = photos.find((p) => p.video && /golden/i.test(p.label)) || photos.find((p) => p.video);
+if (v) { const el = document.getElementById("vid"); el.poster = name(v.file); el.src = name(v.video); document.getElementById("vidcap").textContent = "Gemini video, " + v.label.toLowerCase() + ": " + (v.videoPrompt || ""); }
+</script>
+</body></html>

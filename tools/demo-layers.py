@@ -1,0 +1,162 @@
+# Turns Gemini's three edits of each demo picture (tools/demo-layers.mjs) into the turn view's layers:
+#   demo/layers/back-<n>.jpg   the picture, with the plate (real background) where the building stood and the ground
+#                              filled in under the things in front, so what a turn reveals was painted, not guessed
+#   demo/layers/bld-<n>.webp   the building alone, cut out exactly as Gemini painted it (RGBA)
+#   demo/layers/fore-<n>.webp  what stands in front of it (trees, people, cars, lamp posts), RGBA; left out if none
+# Every edit is lined up with the original first (Gemini can shift or scale an edit a little), and the picture's own
+# pixels are used wherever they are visible, so the still frame is the original picture.
+#   python tools/demo-layers.py [n ...]
+import json, sys
+import numpy as np, cv2
+from PIL import Image
+from scipy import ndimage
+
+W, H = 1600, 900
+import time
+STAMP = time.strftime("%Y%m%d%H%M")
+
+def load(p):
+    return np.asarray(Image.open(p).convert("RGB").resize((W, H), Image.LANCZOS)).astype(np.float32)
+
+def keep_alpha(im):
+    # 1 where the edit kept something, 0 on its flat green
+    r, g, b = im[..., 0], im[..., 1], im[..., 2]
+    gs = g - np.maximum(r, b)
+    return np.clip((110 - gs) / 60.0, 0, 1)
+
+def gray(im):
+    return cv2.cvtColor(im.astype(np.uint8), cv2.COLOR_RGB2GRAY).astype(np.float32) / 255
+
+def align(orig, edit, mask):
+    # the affine that best lays the edit onto the original over the masked area (ECC); identity if it will not settle
+    warp = np.eye(2, 3, dtype=np.float32)
+    try:
+        _, warp = cv2.findTransformECC(gray(orig), gray(edit), warp, cv2.MOTION_AFFINE,
+                                       (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 200, 1e-6), mask.astype(np.uint8), 5)
+    except cv2.error as e:
+        print("   align: kept as is", str(e)[:60])
+        return edit, np.eye(2, 3, dtype=np.float32)
+    out = cv2.warpAffine(edit, warp, (W, H), flags=cv2.INTER_LINEAR + cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
+    return out, warp
+
+def clean(binary, min_px):
+    lab, n = ndimage.label(binary)
+    if n == 0: return binary
+    sizes = ndimage.sum(binary, lab, range(1, n + 1))
+    keep = np.isin(lab, [i + 1 for i, s in enumerate(sizes) if s >= min_px])
+    return keep
+
+def mirror_fill(img, hole):
+    # each row's hidden run takes the visible pixels beside it, mirrored (left half from the left, right from the right)
+    out = img.copy()
+    for y in range(H):
+        row = hole[y]
+        if not row.any(): continue
+        x = 0
+        while x < W:
+            if not row[x]: x += 1; continue
+            a = x
+            while x < W and row[x]: x += 1
+            b = x - 1
+            for xx in range(a, b + 1):
+                left = xx - a < b - xx
+                s = a - 1 - (xx - a) if left else b + 1 + (b - xx)
+                if s < 0 or s >= W or row[s]:
+                    s = b + 1 + (b - xx) if left else a - 1 - (xx - a)
+                    if s < 0 or s >= W or row[s]: continue
+                out[y, xx] = img[y, s]
+    return out
+
+def feather(m, r):
+    return cv2.GaussianBlur(m.astype(np.float32), (0, 0), r)
+
+photos = json.load(open("demo/photos.json", encoding="utf-8"))
+want = [int(a) for a in sys.argv[1:]]
+for p in photos:
+    n = p["n"]
+    if want and n not in want: continue
+    print("layers", n, p["label"])
+    orig = load(p["file"])
+    matte, plate, fore = (load(f"demo/layers/raw-{k}-{n}.png") for k in ("matte", "plate", "fore"))
+
+    # the building: line the cut-out up on its own pixels, then key out the green
+    a0 = keep_alpha(matte) > 0.5
+    matte, wm = align(orig, matte, ndimage.binary_erosion(a0, iterations=6))
+    bld = keep_alpha(matte) > 0.5
+    # glass railings and see-through windows come back green: close small gaps, fill what the outline encloses
+    bld = ndimage.binary_closing(bld, structure=np.ones((9, 9)), iterations=1)
+    bld = ndimage.binary_fill_holes(bld)
+    bld = clean(bld, 4000)
+
+    # what stands in front
+    fa = keep_alpha(fore) > 0.5
+    has_fore = fa.sum() > 600
+    if has_fore:
+        fore, wf = align(orig, fore, ndimage.binary_erosion(fa, iterations=2))
+        fa = clean(keep_alpha(fore) > 0.5, 120)
+        has_fore = fa.sum() > 600
+    if not has_fore: fa = np.zeros((H, W), bool)
+
+    # the background: the plate lined up on everything that is neither building nor in front
+    bg_mask = ~ndimage.binary_dilation(bld | fa, iterations=12)
+    plate, wp = align(orig, plate, bg_mask)
+    # glass railings and the like come back green in the cut-out: the building's outline is its convex hull
+    pts = np.argwhere(bld)[:, ::-1].astype(np.int32)
+    hull = np.zeros((H, W), np.uint8); cv2.fillPoly(hull, [cv2.convexHull(pts)], 1)
+    # faint glass against the sky barely differs from it, so the whole outline goes with the building: a little open
+    # sky inside it turns with the house, which you cannot see, instead of a railing showing twice
+    hull = ndimage.binary_dilation(hull.astype(bool), iterations=3)
+    hull_in = hull & ~ndimage.binary_dilation(fa, iterations=2)
+    bld = bld | hull_in
+    # the plate shows where the building stood (grown a little, blended in); under the things in front the ground
+    # comes from right beside them (the plate sometimes keeps a front tree, which would show twice)
+    # the plate only where the building itself stood: a turn uncovers what was right behind its edge, while round it
+    # the picture stays exactly as painted
+    # Gemini repaints the whole plate, so its light drifts a little (a paler sky, a warmer lawn): match it to the
+    # picture locally, using the difference measured all round the building and carried smoothly into its place
+    M = (~ndimage.binary_dilation(bld | fa, iterations=6)).astype(np.float32)
+    num = np.dstack([cv2.GaussianBlur((orig[..., c] - plate[..., c]) * M, (0, 0), 28) for c in range(3)])
+    den = cv2.GaussianBlur(M, (0, 0), 28)[..., None]
+    for _ in range(4):   # widen the reach into the middle of a big hole
+        num, den = cv2.GaussianBlur(num, (0, 0), 40), cv2.GaussianBlur(den, (0, 0), 40)[..., None] if den.ndim == 2 else np.dstack([cv2.GaussianBlur(den[..., 0], (0, 0), 40)])
+    corr = num / np.maximum(den, 1e-4)
+    near = np.dstack([cv2.GaussianBlur((orig[..., c] - plate[..., c]) * M, (0, 0), 28) for c in range(3)]) / np.maximum(cv2.GaussianBlur(M, (0, 0), 28)[..., None], 1e-4)
+    wnear = np.clip(cv2.GaussianBlur(M, (0, 0), 28)[..., None] * 3, 0, 1)
+    plate = np.clip(plate + wnear * near + (1 - wnear) * corr, 0, 255)
+    # what is really building inside that outline: where the picture differs from the empty background. Glass rails
+    # tint the sky a little and stay; open sky between the rails and the pavilion matches the plate and drops out, so
+    # no sky turns with the house. The back shows the plate over the whole outline, so nothing shows twice either.
+    diff = np.abs(orig - plate).max(axis=2)
+    diff = cv2.GaussianBlur(diff, (0, 0), 1.2)
+    dmat = np.clip((diff - 14) / 22.0, 0, 1)
+    solid = ndimage.binary_erosion(keep_alpha(matte) > 0.5, iterations=1)
+    soft = np.maximum(feather(solid, 0.8), dmat * hull_in)
+    soft = soft * (1 - feather(ndimage.binary_dilation(fa, iterations=2), 0.8))
+    # specks of noise out in the open sky go; anything touching the solid building stays
+    keep = clean(soft > 0.35, 60)
+    soft = soft * feather(ndimage.binary_dilation(keep, iterations=2), 1.0)
+    hole_b = ndimage.binary_dilation(hull_in | bld, iterations=2)
+    wb = np.clip(feather(hole_b, 1.2), 0, 1)[..., None]
+    back = orig * (1 - wb) + plate * wb
+    hole_f = ndimage.binary_dilation(fa, iterations=4) & ~hole_b
+    back = mirror_fill(back, hole_f)
+    Image.fromarray(np.clip(back, 0, 255).astype(np.uint8)).save(f"demo/layers/back-{n}.jpg", quality=86)
+
+    # the building's colour is the picture's own, except where something in front hid it: there, Gemini's finished wall
+    under = ndimage.binary_dilation(fa, iterations=2)[..., None]
+    rgb = np.where(under, matte, orig)
+    alpha = np.clip(soft, 0, 1)
+    Image.fromarray(np.dstack([np.clip(rgb, 0, 255), alpha * 255]).astype(np.uint8), "RGBA").save(f"demo/layers/bld-{n}.webp", quality=90, exact=True)
+
+    # a version on each link, so a browser that saw an older cut-out fetches the new one
+    entry = {"back": f"demo/layers/back-{n}.jpg?v={STAMP}", "bld": f"demo/layers/bld-{n}.webp?v={STAMP}", "fore": None}
+    if has_fore:
+        fal = np.clip(feather(fa, 0.8), 0, 1)
+        Image.fromarray(np.dstack([orig, fal * 255]).astype(np.uint8), "RGBA").save(f"demo/layers/fore-{n}.webp", quality=90, exact=True)
+        entry["fore"] = f"demo/layers/fore-{n}.webp?v={STAMP}"
+    print("   building warp", np.round(wm, 4).tolist(), " plate warp", np.round(wp, 4).tolist(), " fore px", int(fa.sum()))
+    p["layers"] = entry
+
+json.dump(photos, open("demo/photos.json", "w", encoding="utf-8"), indent=1)
+open("demo/photos.json", "a", encoding="utf-8").write("\n")
+print("photos.json updated")

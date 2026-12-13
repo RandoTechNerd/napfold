@@ -1,0 +1,18 @@
+.env
+.env.*
+!.env.example
+node_modules/
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+
+# built site and working output (rebuild with node tools/site.mjs / node build.mjs)
+dist/
+out/
+__pycache__/
+*.pyc
+
+# Gemini's raw edits; tools/demo-layers.py turns them into the demo/layers files that are kept
+demo/layers/raw-*

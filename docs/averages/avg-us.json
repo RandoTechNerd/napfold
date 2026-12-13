@@ -1,0 +1,439 @@
+{
+ "region": "us",
+ "currency": "USD",
+ "asOf": "2026-12",
+ "prices": {
+  "stud2x6": {
+   "price": 8.9,
+   "src": "https://www.queencityanalytics.com/prices/2x6x8",
+   "note": "Median of 14 HD/Lowe's/Menards listings, Nov-Dec 2026"
+  },
+  "plate2x6": {
+   "price": 14.48,
+   "src": "https://glassit.co/price-history/home-depot/2-in-x-6-in-x-16-ft-2-premium-grade-spf-dimensional-lumber/1692988063",
+   "note": "HD #2 SPF 2x6x16 1-yr avg; HD listings $12.57-17.22"
+  },
+  "stud2x4": {
+   "price": 3.88,
+   "src": "https://www.queencityanalytics.com/prices/2x4x8",
+   "note": "Median of 16 listings, Nov-Dec 2026"
+  },
+  "plate2x4": {
+   "price": 9.72,
+   "src": "https://www.queencityanalytics.com/prices/2x4x16",
+   "note": "Mid of HD/Lowe's/Menards $7.58-13.32, Dec 2026"
+  },
+  "osb716": {
+   "price": 12.5,
+   "src": "https://glassit.co/price-history/home-depot/osb-7-16-application-as-4ft-x-8-ft-sheathing-panel/1692919852",
+   "note": "HD Oct 2026; Lowe's $11.61, Menards $13.63"
+  },
+  "houseWrap": {
+   "price": 224,
+   "src": "https://www.homedepot.com/p/TYVEK-9-ft-x-150-ft-HomeWrap-Housewrap-1350-Sq-Ft-D15540826/308793219",
+   "note": "Tyvek HomeWrap 9x150 at HD"
+  },
+  "siding": {
+   "price": 3.16,
+   "src": "https://www.thisoldhouse.com/siding/vinyl-siding-cost",
+   "note": "Vinyl material-only avg; fiber cement runs higher"
+  },
+  "r21": {
+   "price": 115,
+   "src": "https://homedepot.com/p/Owens-Corning-R-21-Faced-Fiberglass-Insulation-Batt-15-in-x-93-in-1-Bag-ME23/303690481",
+   "note": "Scaled: HD $89.90 per 67.81 sq ft ($1.33/sq ft) x 87 sq ft"
+  },
+  "r13": {
+   "price": 97.21,
+   "src": "https://homedepot.com/p/Owens-Corning-R-13-EcoTouch-PINK-Kraft-Faced-Insulation-Fiberglass-Insulation-Batt-15-in-x-93-in-BF10/202676829",
+   "note": "OC R-13 kraft 106.56 sq ft bag; Knauf ~$99 Nov 2026"
+  },
+  "header": {
+   "price": 21.5,
+   "src": "https://www.homedepot.com/b/Lumber-Composites-Dimensional-Lumber/2x10/12-ft/N-5yc1vZc3tcZ1z0ywxpZ1z1rkyw",
+   "note": "One 2x10x12 cut to 2x6 ft; HD SYP $20.32, Lowe's fir $23.23"
+  },
+  "block8": {
+   "price": 1.88,
+   "src": "https://www.homedepot.com/p/8-in-x-8-in-x-16-in-Concrete-Block-30161345/100350252",
+   "note": "HD Oldcastle 8x8x16; guides $1.85-2.60"
+  },
+  "mortarUS": {
+   "price": 10.99,
+   "src": "https://carrhardware.com/shop/building-materials/concrete-and-mortar/masonry-mortar/mortar-mix/467963-quikrete-80-lb-type-s-mason-mix?SKU=134829",
+   "note": "Quikrete Type S 80 lb; retailers $10.21-14.79"
+  },
+  "drywall": {
+   "price": 15.93,
+   "src": "https://www.queencityanalytics.com/prices/1-2-inch-drywall",
+   "note": "USG UltraLight 1/2 4x8, median 6 HD metros Dec 2026"
+  },
+  "mud": {
+   "price": 23.55,
+   "src": "https://www.queencityanalytics.com/prices/joint-compound",
+   "note": "USG all-purpose 4.5 gal, median 6 HD metros Dec 2026"
+  },
+  "tape": {
+   "price": 8.38,
+   "src": "https://www.homedepot.com/p/USG-Sheetrock-Brand-2-1-16-in-x-500-ft-Paper-Drywall-Joint-Tape-382199010/100392701",
+   "note": "USG 500 ft paper tape, HD price valid to 12/12/2026"
+  },
+  "paint": {
+   "price": 34.98,
+   "src": "https://www.behr.com/consumer/products/interior-paint/premium-plus-interior/premium-plus-interior-flat",
+   "note": "Behr Premium Plus interior gal (HD)"
+  },
+  "baseboard": {
+   "price": 23.04,
+   "src": "https://www.lowes.com/pd/3-1-4-in-x-16-ft-Primed-MDF-Baseboard-Moulding-Actual-3-25-in-x-16-ft/1014453",
+   "note": "Reliabilt 3-1/4 x 16 ft primed MDF; HD $1.44/lf same"
+  },
+  "casing": {
+   "price": 8.68,
+   "src": "https://www.homedepot.com/p/Kelleher-LWM356-5-8-in-x-2-1-4-in-x-7-ft-Primed-Wood-Colonial-MDF-Casing-MDF239A-1/202071610",
+   "note": "2-1/4 x 7 ft primed MDF; HD range $7.86-8.83"
+  },
+  "doorInt": {
+   "price": 180,
+   "src": "https://www.homedepot.com/b/Doors-Windows-Interior-Doors-Prehung-Doors/6-Panel/30-in/N-5yc1vZc5ijZ1z0sfkxZ1z18ccr",
+   "note": "30x80 6-panel hollow prehung; HD listings ~$130-290, mid picked"
+  },
+  "doorExt": {
+   "price": 274,
+   "src": "https://www.homedepot.com/p/Masonite-36-in-x-80-in-Premium-6-Panel-Right-Hand-Inswing-Primed-Steel-Prehung-Front-Exterior-Door-with-Brickmold-27105/100053184",
+   "note": "Masonite 36x80 6-panel primed steel prehung"
+  },
+  "doorCpd": {
+   "price": 138,
+   "src": "https://www.homedepot.com/b/Doors-Windows-Interior-Doors-Closet-Doors-Bifold-Doors/36-x-80/Hollow-Core/N-5yc1vZc5ikZ1z0rbl2Z1z18cn7",
+   "note": "36x80 hollow 6-panel bifold, JELD-WEN mid ($138-180)"
+  },
+  "doorCpdPair": {
+   "price": 295,
+   "src": "https://www.menards.com/main/doors-windows-millwork/interior-doors/closet-doors/mastercraft-reg-primed-2-panel-prehung-interior-double-door/4110643/p-1642874308465281-c-12739.htm",
+   "note": "60x80 primed prehung double; Schillings $290-336"
+  },
+  "doorPatio": {
+   "price": 1028,
+   "src": "https://www.homedepot.com/b/Doors-Windows-Exterior-Doors-Patio-Doors/72-x-80/Double-Door/French-Patio-Door/N-5yc1vZarqnZ1z0rbkoZ1z0sfqqZ1z0v1y3",
+   "note": "JELD-WEN 72x80 steel French Low-E; HD range ~$780-2,200"
+  },
+  "doorSlider": {
+   "price": 1023,
+   "src": "https://www.homedepot.com/b/Doors-Windows-Exterior-Doors-Patio-Doors/72-x-80/Sliding-Patio-Door/Vinyl/N-5yc1vZarqnZ1z0rbkoZ1z0v1s4Z1z0vb2m",
+   "note": "American Craftsman 70 Series 72x80 vinyl Low-E"
+  },
+  "window": {
+   "price": 300,
+   "src": "https://www.homedepot.com/b/Doors-Windows-Windows/36-in-x-48-in/New-Construction/N-5yc1vZaq1wZ1z0uuzqZ1z1z0um",
+   "note": "JELD-WEN V-2500 vinyl DH ~$293-449; single-hung 36x48 $200-330"
+  },
+  "deckBoard": {
+   "price": 11.39,
+   "src": "https://www.queencityanalytics.com/prices/treated-deck-board-12",
+   "note": "Menards 5/4x6x12 PT Nov 2026; HD std $11.38, premium ~$14.88"
+  },
+  "deckJoist": {
+   "price": 1.71,
+   "src": "https://www.queencityanalytics.com/prices/2x8x16-treated",
+   "note": "2x8x16 PT median $27.28 / 16 ft"
+  },
+  "deckPost": {
+   "price": 11.18,
+   "src": "https://www.homedepot.com/p/4-in-x-4-in-x-8-ft-2-Ground-Contact-Pressure-Treated-Southern-Yellow-Pine-Wood-Post-194354/205220341",
+   "note": "HD 4x4x8 GC SYP; Lowe's $11.28"
+  },
+  "postcrete": {
+   "price": 7.47,
+   "src": "https://www.homedepot.com/p/Quikrete-50-lb-Fast-Setting-Concrete-Mix-100450/100318521",
+   "note": "Quikrete 50 lb fast-setting; HD listings $6.97-7.97"
+  },
+  "deckScrew": {
+   "price": 29.97,
+   "src": "https://www.queencityanalytics.com/prices/3-inch-deck-screws",
+   "note": "5 lb box 3 in deck screws, HD + Menards Dec 2026"
+  },
+  "hanger": {
+   "price": 2.83,
+   "src": "https://www.queencityanalytics.com/prices/simposon-2x8-joist-hanger",
+   "note": "Simpson LUS28Z, HD Dec 2026"
+  },
+  "ledgerAnchor": {
+   "price": 1.1,
+   "src": "https://www.homedepot.com/p/FastenMaster-LedgerLOK-Flat-Head-5-in-Structural-Wood-Screw-50-Pack-FMLLF005-50/313175386",
+   "note": "LedgerLOK 5 in 50-pack $54.97; single $2.89"
+  },
+  "weedMembrane": {
+   "price": 0.09,
+   "src": "https://www.homedepot.com/p/OriginA-3-ft-x-100-ft-Black-Landscape-Fabric-3-0-oz-Heavy-Duty-Woven-Weed-Barrier-for-Soil-Erosion-Control-and-Ground-Cover-LF273100B/334282555",
+   "note": "3x100 ft roll $25.73"
+  },
+  "carpet": {
+   "price": 4.25,
+   "src": "https://angi.com/articles/carpet-installation-cost-and-advantages.htm",
+   "note": "Nylon $2-5 + pad $0.75-2/sq ft, materials only"
+  },
+  "laminate": {
+   "price": 50,
+   "src": "https://www.thisoldhouse.com/flooring/laminate-flooring-installation-cost",
+   "note": "Avg $2.50/sq ft material x 20 sq ft; LVP similar $2-4"
+  },
+  "vinyl": {
+   "price": 1.5,
+   "src": "https://modernize.com/flooring/vinyl",
+   "note": "Sheet vinyl material $1-2/sq ft; LVT higher"
+  },
+  "engineered": {
+   "price": 140,
+   "src": "https://www.lawnstarter.com/blog/?p=79682",
+   "note": "~$7/sq ft material (range $3-11) x 20 sq ft"
+  },
+  "shingles": {
+   "price": 42.97,
+   "src": "https://redalert.build/prices/gaf-timberline-hdz-architectural-shingles-charcoal-bundle-33-3-sq-ft",
+   "note": "GAF Timberline HDZ, HD Nov 2026; Lowe's ~$52"
+  },
+  "ridgeCap": {
+   "price": 83.12,
+   "src": "https://www.homedepot.com/p/GAF-Seal-A-Ridge-Charcoal-Hip-and-Ridge-Cap-Roofing-Shingles-25-lin-ft-per-Bundle-0850180/206593176",
+   "note": "GAF Seal-A-Ridge bundle covers 25 lf, not 33; listing may be stale (scaled from a 25 lin ft bundle to the 33 lin ft bundle the list counts)"
+  },
+  "roofOsb": {
+   "price": 12.5,
+   "src": "https://glassit.co/price-history/home-depot/osb-7-16-application-as-4ft-x-8-ft-sheathing-panel/1692919852",
+   "note": "Same 7/16 OSB panel, HD Oct 2026"
+  },
+  "underlayment": {
+   "price": 119,
+   "src": "https://www.homedepot.com/b/Building-Materials-Roofing-Roof-Underlayments/Synthetic-Underlayment/N-5yc1vZc5rwZ1z19um3",
+   "note": "GAF FeltBuster 1000 sq ft roll; OC ProArmor $139"
+  },
+  "dripEdge": {
+   "price": 8.48,
+   "src": "https://www.lowes.com/pl/roofing/flashings/drip-edge-flashing/aluminum/white/4294524189-4294965691-4294820092",
+   "note": "Lowe's white aluminum 10 ft, range $5.98-10.78"
+  },
+  "rafter2x8": {
+   "price": 1.39,
+   "src": "https://glassit.co/price-history/home-depot/2-in-x-8-in-x-16-ft-2-premium-grade-fir-dimensional-lumber/1692988917",
+   "note": "HD 2x8x16 fir $22.24 Sep 2026 / 16 ft"
+  },
+  "fasciaUS": {
+   "price": 5,
+   "src": "https://www.thepricer.org/cost-to-install-soffit-and-fascia/",
+   "note": "Material only: soffit $1-3.50 + fascia $1.25-5 per lf"
+  },
+  "gutterUS": {
+   "price": 1.8,
+   "src": "https://www.homedepot.com/p/Amerimax-Home-Products-5-in-x-10-ft-White-Aluminum-K-Style-Gutter-2600600120/100061750",
+   "note": "Amerimax 5 in K 10 ft $17.98 / 10"
+  },
+  "downspout": {
+   "price": 43.28,
+   "src": "https://www.homedepot.com/b/Building-Materials-Gutter-Systems-Downspouts/Amerimax-Home-Products/N-5yc1vZar84Z2cb",
+   "note": "HD kit: 10 ft 2x3 + 2 A-elbows + bands + splash block"
+  },
+  "atticR49": {
+   "price": 62,
+   "src": "https://www.homedepot.com/p/Owens-Corning-R-19-R-60-AttiCat-PINK-Fiberglass-Blown-in-Insulation-27-5-lb-1-Bag-L38A/100541755",
+   "note": "AttiCat 27.5 lb bag, Oct 2026; cellulose 25 lb bag ~$14-17"
+  },
+  "flatRoofUS": {
+   "price": 2.75,
+   "src": "https://www.homeadvisor.com/cost/roofing/tpo-roof",
+   "note": "TPO material $2-3.50/sq ft incl insulation+flashing; deck boards extra"
+  },
+  "floorJoistUS": {
+   "price": 1.69,
+   "src": "https://www.homedepot.com/b/Lumber-Composites-Dimensional-Lumber/2x10/12-ft/N-5yc1vZc3tcZ1z0ywxpZ1z1rkyw",
+   "note": "2x10x12 SYP $20.32 / 12 ft"
+  },
+  "subfloor": {
+   "price": 35.86,
+   "src": "https://www.homedepot.com/b/Lumber-Composites-Plywood-Oriented-Strand-Board-OSB/23-32/N-5yc1vZbqpqZ1z0mcq1",
+   "note": "LP Premium 23/32 T&G; std $20-27, AdvanTech ~$53"
+  },
+  "joistUS": {
+   "price": 1.69,
+   "src": "https://www.homedepot.com/b/Lumber-Composites-Dimensional-Lumber/2x10/12-ft/N-5yc1vZc3tcZ1z0ywxpZ1z1rkyw",
+   "note": "2x10x12 SYP $20.32 / 12 ft"
+  },
+  "footingConcrete": {
+   "price": 150,
+   "src": "https://homeguide.com/costs/concrete-delivery-cost",
+   "note": "3000 psi $125-150/cy + delivery; short-load fees extra"
+  },
+  "stemWall": {
+   "price": 1.88,
+   "src": "https://www.homedepot.com/p/8-in-x-8-in-x-16-in-Concrete-Block-30161345/100350252",
+   "note": "Same 8x8x16 CMU"
+  },
+  "gravel": {
+   "price": 35,
+   "src": "https://hellogravel.com/guides/how-much-does-a-ton-of-stone-cost-in-2026/",
+   "note": "Base stone $25-45/ton; delivery extra"
+  },
+  "vapor": {
+   "price": 139.98,
+   "src": "https://vaporbarriersupply.com/poly-cover-white-vapor-barrier-plastic-sheeting-10m-10x100",
+   "note": "10 mil 10x100 ft roll"
+  },
+  "xps": {
+   "price": 59.97,
+   "src": "https://glassit.co/price-history/home-depot/owens-corning-foamular-ngx-f-250-2-in-x-4-ft-x-8-ft-sse-r-10-xps-rigid-foam-board-insulation/1693186822",
+   "note": "Foamular NGX 250 2 in R-10, HD Nov 2026"
+  },
+  "slabConcrete": {
+   "price": 150,
+   "src": "https://homeguide.com/costs/concrete-delivery-cost",
+   "note": "3000 psi $125-150/cy + delivery"
+  },
+  "rebar": {
+   "price": 11.28,
+   "src": "https://www.homedepot.com/p/1-2-in-x-20-ft-4-Rebar-609579/206188503",
+   "note": "HD #4 x 20 ft; Menards $8.99, Lowe's $11.58"
+  },
+  "anchorBolt": {
+   "price": 2.98,
+   "src": "https://www.homedepot.com/b/Hardware-Fasteners-Anchors-Masonry-Anchors-Cast-in-Place-Anchors-J-L-Bolts/N-5yc1vZ2fkpfoj",
+   "note": "Grip-Rite 1/2x10 single; 50-pk w/ nuts $1.25 ea"
+  },
+  "sillGasket": {
+   "price": 11.97,
+   "src": "https://www.homedepot.com/p/Everbilt-5-1-2-in-50-ft-Sill-Seal-Foam-Gasket-5-5X50SSFG/328153979",
+   "note": "Everbilt 5.5 in x 50 ft"
+  },
+  "socket": {
+   "price": 3.23,
+   "src": "https://www.queencityanalytics.com/prices/110v-outlets-10-pack",
+   "note": "Leviton TR duplex $2.46 (10-pk) + 1-gang box $0.77 (100-pk)"
+  },
+  "lightPoint": {
+   "price": 28.97,
+   "src": "https://www.homedepot.com/b/Lighting-Flush-Mount-Ceiling-Lights/11-in/N-5yc1vZc7nkZ1z1xbvu",
+   "note": "Commercial Electric 11 in LED flush mount; ceiling box not included"
+  },
+  "switch": {
+   "price": 2.77,
+   "src": "https://www.queencityanalytics.com/prices/light-switches-10-pack",
+   "note": "Leviton rocker $2.00 (10-pk) + 1-gang box $0.77"
+  },
+  "cable": {
+   "price": 182,
+   "src": "https://www.queencityanalytics.com/prices/12-2-romex-250-feet",
+   "note": "Southwire 12/2 NM-B 250 ft, HD Dec 2026"
+  },
+  "consumerUnit": {
+   "price": 274.99,
+   "src": "https://www.andersonlumbercompany.com/shop/electrical/circuit-breakers-fuses-and-load-centers/load-centers-and-panel-boxes/load-center/eaton-br-200a-40-space-80-circuit-indoor-plug-on-neutral-load-center?SKU=513205",
+   "note": "Eaton BR 200A 40-space; HD QC-neutral model $136"
+  },
+  "smoke": {
+   "price": 59.97,
+   "src": "https://www.homedepot.com/p/Kidde-Hardwired-Smoke-and-Carbon-Monoxide-Detector-with-AA-Backup-Battery-and-Interconnect-Capability-30CUAR-21031529/328175571",
+   "note": "Kidde 30CUAR hardwired smoke+CO"
+  },
+  "extractFan": {
+   "price": 96,
+   "src": "https://homedepot.com/p/Broan-NuTone-Flex-80-CFM-Bathroom-Exhaust-Fan-with-CleanCover-Grille-ENERGY-STAR-AE80K/311643084",
+   "note": "Broan AE80K 80 CFM"
+  },
+  "plumbPoint": {
+   "price": 200,
+   "src": "https://quotr.pro/blog/project-walkthroughs/the-2400-bathroom-rough-in-exact-material-and-labor-breakdown-for-plumbers",
+   "note": "3-piece bath ~$450-850 materials / 3 fixtures; derived"
+  },
+  "radiator": {
+   "price": 77.96,
+   "src": "https://www.homedepot.com/p/Everbilt-6-in-x-25-ft-Insulated-Flexible-Duct-R6-Silver-Jacket-F6IFD6X300/333685738",
+   "note": "6 in x 25 ft R6 flex $61.98 + 4x10 register $15.98; boot/takeoff extra"
+  },
+  "stair": {
+   "price": 1570,
+   "src": "https://www.homedepot.com/b/Building-Materials-Moulding-Millwork-Stairs-Railings-Staircase-Kits/12/N-5yc1vZblm9Z1z1t50q",
+   "note": "12-tread Dolle modular kits $1,358-1,785; no straight pine kit found"
+  },
+  "bath": {
+   "price": 513,
+   "src": "https://www.homedepot.com/b/Bath-Bathtubs-Alcove-Bathtubs/KOHLER/60-Inch/N-5yc1vZcd0gZ1qhZ1z1s5op",
+   "note": "Kohler Elmbrook 60 in acrylic $439 + Glacier Bay tub/shower faucet w/ valve $74"
+  },
+  "wc": {
+   "price": 199,
+   "src": "https://www.homedepot.com/p/American-Standard-Cadet-12-in-Antimicrobial-2-Piece-1-28-GPF-Single-Flush-Chair-Height-Round-Toilet-with-Slow-Close-Seat-in-White-788BA104-020/329008710",
+   "note": "American Standard Cadet 2-piece; Glacier Bay ~$100"
+  },
+  "basin": {
+   "price": 194,
+   "src": "https://www.homedepot.com/p/Glacier-Bay-Designer-Series-30-in-Pedestal-Combo-Bathroom-Sink-with-4-in-Faucet-Center-in-White-N2490PL-30-4/310159546",
+   "note": "Pedestal combo $159 + Glacier Bay centerset faucet $34.98"
+  },
+  "counter": {
+   "price": 105,
+   "src": "https://www.homedepot.com/p/Hampton-Bay-Hampton-36-in-W-x-24-in-D-x-34-5-in-H-Assembled-Base-Kitchen-Cabinet-in-Satin-White-with-Drawer-Glides-KB36-SW/202266750",
+   "note": "Hampton Bay 36 in base $259 (=$86/ft) + 8 ft laminate top $149 (=$18.60/ft)"
+  },
+  "tall": {
+   "price": 309,
+   "src": "https://www.homedepot.com/b/Kitchen-Kitchen-Cabinets/Hampton-Bay/Unfinished/Pantry/N-5yc1vZas87Zp4Z1z19d40Z1z1dvpd",
+   "note": "Hampton Bay 18x24x84 pantry unfinished; painted $419-479"
+  },
+  "boiler": {
+   "price": 3319,
+   "src": "https://www.supplyhouse.com/Goodman-GR9S960805CU-96-AFUE-GD9S96-Ultra-Low-NOx-Gas-Furnace-R-32-Nine-Speed-ECM-Single-Stage-Upflow-Horizontal-80000-BTU-2000-CFM-C-Cabinet",
+   "note": "Goodman 80k BTU 96% furnace unit only; ACiQ $2,506"
+  },
+  "cylinder": {
+   "price": 679,
+   "src": "https://www.homedepot.com/b/Plumbing-Water-Heaters-Tank-Water-Heaters-Gas-Tank-Water-Heaters/Rheem/50-gal/N-5yc1vZ2fkoqeoZ7i0Z1z1t3pn",
+   "note": "Rheem Performance 50 gal gas 6-yr; range $629-709"
+  }
+ },
+ "rates": {
+  "Groundworks": {
+   "rate": 1080,
+   "src": "https://angi.com/articles/excavation-costs.htm",
+   "note": "$120-150/h incl. excavator + operator; mid $135 x 8"
+  },
+  "Bricklaying / framing": {
+   "rate": 520,
+   "src": "https://latestcost.com/masonry-work-cost-per-hour-u-s/",
+   "note": "Mason ~$65/h typical ($40-100); framing carpenter similar"
+  },
+  "Carpentry": {
+   "rate": 520,
+   "src": "https://www.thumbtack.com/p/carpenters-prices",
+   "note": "National avg $60-70/h; $65 x 8"
+  },
+  "Roofing": {
+   "rate": 520,
+   "src": "https://homeguide.com/costs/roofing-labor-cost",
+   "note": "$30-100/h; mid $65 x 8"
+  },
+  "Plastering / drywall": {
+   "rate": 480,
+   "src": "https://www.homeyou.com/drywall-cost",
+   "note": "$44-99/h; $60 x 8"
+  },
+  "Decorating": {
+   "rate": 400,
+   "src": "https://fixr.com/costs/painter",
+   "note": "Painter avg $50/h ($40-60) x 8"
+  },
+  "Electrical": {
+   "rate": 720,
+   "src": "https://homeguide.com/costs/electrician-cost-per-hour",
+   "note": "$50-130/h; mid $90 x 8"
+  },
+  "Plumbing and heating": {
+   "rate": 720,
+   "src": "https://modernize.com/plumbing/plumber-cost-per-hour",
+   "note": "Most pay ~$90/h x 8"
+  },
+  "Flooring": {
+   "rate": 432,
+   "src": "https://www.taskrabbit.com/cost-guides/flooring-installation",
+   "note": "US avg $54/h x 8"
+  }
+ }
+}

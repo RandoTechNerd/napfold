@@ -1,0 +1,449 @@
+{
+ "region": "uk",
+ "currency": "GBP",
+ "asOf": "2026-12",
+ "prices": {
+  "brick": {
+   "price": 0.89,
+   "src": "https://www.diy.com/departments/wienerberger-tuscan-rough-red-perforated-facing-brick-l-215mm-w-102-5mm-h-65mm/54157_BQ.prd",
+   "note": "B&Q Wienerberger Tuscan; TP range 0.94-1.44"
+  },
+  "block100": {
+   "price": 1.38,
+   "src": "https://www.selcobw.com/100mm-dense-concrete-block-7n-cheltenham-446500658",
+   "note": "Selco 7N dense, inc VAT; varies by region"
+  },
+  "mortar": {
+   "price": 12.0,
+   "src": "https://www.diy.com/departments/blue-circle-quality-assured-mortar-20kg-bag-ready-mixed/35726_BQ.prd",
+   "note": "20 kg ready-mixed bag; no 25 kg mortar found"
+  },
+  "cavityBatt": {
+   "price": 44.0,
+   "src": "https://www.wickes.co.uk/Knauf-Earthwool-100mm-Dritherm-Cavity-Slab-455-x-1200mm-4-37m2-Pack-8/p/113735",
+   "note": "Wickes DriTherm 37 100mm, 4.37 m2"
+  },
+  "wallTie": {
+   "price": 40.61,
+   "src": "https://www.travisperkins.co.uk/wall-and-frame-ties/staifix-hrt4-type-4type-a-housing-tie-225mm-box-250/p/260703",
+   "note": "TP Staifix HRT4 box 250"
+  },
+  "lintel": {
+   "price": 89.47,
+   "src": "https://jewson.co.uk/p/catnic-cougar-cavity-wall-lintel-1200mm-black-LNCNE153",
+   "note": "Jewson Catnic Cougar 1200"
+  },
+  "stud140": {
+   "price": 16.88,
+   "src": "https://www.travisperkins.co.uk/treated-timber/47mm-x-150mm-x-4-8m-regularised-treated-sawn-timber-c24/p/206904",
+   "note": "no 47x140 listing; 47x150 C24 at 7.03/m x 2.4"
+  },
+  "osb11": {
+   "price": 21.0,
+   "src": "https://wickes.co.uk/General-Purpose-OSB-3-Sheet---11-x-1220-x-2440mm/p/170914",
+   "note": "Wickes; snapshots 21-23"
+  },
+  "breather": {
+   "price": 65.0,
+   "src": "https://wickes.co.uk/IKO-Rubershield-Eco-Extra-120g-sqm-Breather-Membrane---50-x-1m/p/253810",
+   "note": "Wickes IKO 50x1m, wall+roof use"
+  },
+  "mineralWool140": {
+   "price": 50.41,
+   "src": "https://insulationwholesale.co.uk/rockwool-flexi-slab-acoustic-insulation-1-2m-x-600mm-x-140mm-2-88m2/",
+   "note": "Rockwool Flexi 140, inc VAT"
+  },
+  "cladding": {
+   "price": 37.5,
+   "src": "https://www.bookabuilderuk.com/blog/house-cladding-cost-square-metre-2026",
+   "note": "softwood materials 25-50/m2 midpoint; battens not split out"
+  },
+  "cls63": {
+   "price": 3.85,
+   "src": "https://www.wickes.co.uk/Wickes-Studwork-CLS-Timber---38-x-63-x-2400-mm/p/107177",
+   "note": "Wickes; Screwfix 4.15"
+  },
+  "cStud": {
+   "price": 7.84,
+   "src": "https://www.builderdepot.co.uk/70mm-british-gypsum-gypframe-c-stud-2400mm-70-s-50",
+   "note": "Gypframe 70S50; generic ~3.23"
+  },
+  "uTrack": {
+   "price": 3.72,
+   "src": "https://welbm.co.uk/product/standard-u-track-72-x-3000mm/",
+   "note": "3.10 + VAT"
+  },
+  "acousticRoll": {
+   "price": 38.27,
+   "src": "https://www.selcobw.com/knauf-insulation-acoustic-roll-50mm-covers-16-2m",
+   "note": "Selco 72.10 per 16.2 m2 pack, scaled to 8.6 m2"
+  },
+  "plasterboard": {
+   "price": 13.4,
+   "src": "https://www.wickes.co.uk/Knauf-Tapered-Edge-Plasterboard---12-5-x-1200-x-2400mm/p/220210",
+   "note": "Wickes Knauf TE; TP 14.58"
+  },
+  "skim": {
+   "price": 10.35,
+   "src": "https://www.wickes.co.uk/British-Gypsum-Thistle-Multi-Finish-Plaster---25kg/p/220056",
+   "note": "Thistle Multi-Finish; range 9.60-11.25"
+  },
+  "emulsion": {
+   "price": 42.99,
+   "src": "https://www.screwfix.com/p/dulux-trade-vinyl-5ltr-pure-brilliant-white-matt-emulsion-paint/20417",
+   "note": "Dulux Trade vinyl matt PBW"
+  },
+  "skirting": {
+   "price": 24.0,
+   "src": "https://www.wickes.co.uk/Ovolo-White-MDF-Skirting---18mm-x-119mm-x-4-2m/p/252496",
+   "note": "Wickes primed MDF 18x119"
+  },
+  "architrave": {
+   "price": 8.5,
+   "src": "https://www.wickes.co.uk/Wickes-Chamfered-MDF-Architrave-18-x-69-x-2100mm-sng/p/133297",
+   "note": "Wickes chamfered primed MDF"
+  },
+  "doorInt": {
+   "price": 71.0,
+   "src": "https://www.wickes.co.uk/Wickes-Flush-Primed-Paint-Grade-Internal-Door---1981-x-762mm/p/239052",
+   "note": "flush primed door 39 + Wickes lining set 32"
+  },
+  "doorFire": {
+   "price": 1075.0,
+   "src": "https://www.wickes.co.uk/Door-Stop-Cottage-White-Right-Hand-FD30-Fire-Door-Set---850-x-2079mm/p/310833",
+   "note": "Wickes FD30 entrance door set (GRP)"
+  },
+  "doorCpd": {
+   "price": 42.0,
+   "src": "https://www.wickes.co.uk/Wickes-Geneva-White-Grained-Moulded-Cottage-Internal-Door---1981mm-x-610mm/p/121638",
+   "note": "610 mm moulded door leaf"
+  },
+  "doorCpdPair": {
+   "price": 285.0,
+   "src": "https://www.wickes.co.uk/Spacepro-Heritage-2-Wardrobe-Door-Kit-Pebble-Framed--1x-1-Panel-Shaker+1x1-Panel-Mirror/p/9000296438",
+   "note": "Spacepro 2-door sliding kit with track; no hinged pair+frame found"
+  },
+  "doorPatio": {
+   "price": 733.5,
+   "src": "https://www.screwfix.com/p/crystal-white-double-glazed-upvc-french-door-set-2090mm-x-1490mm/922jk",
+   "note": "1490 wide set; was 814.99"
+  },
+  "doorSlider": {
+   "price": 2029.0,
+   "src": "https://climadoor.co.uk/sliding-doors/aluminium-sliding-doors/climadoor-supreme-white-aluminium-sliding-doors-part-q-compliant/part-q-1800mm-supreme-white-aluminium-sliding-doors-lh-sliding-rh-fixed",
+   "note": "1800 mm; range ~2000-2500"
+  },
+  "window": {
+   "price": 264.99,
+   "src": "https://www.screwfix.com/p/crystal-top-opening-clear-double-glazed-casement-white-upvc-window-1040mm-x-1190mm/828jp",
+   "note": "1190x1040 Crystal; B&Q 253, TP 269"
+  },
+  "deckBoard": {
+   "price": 18.0,
+   "src": "https://www.wickes.co.uk/Wickes-Pro-Timber-Deck-Board---27-x-144-x-3600mm/p/294374",
+   "note": "Wickes Pro 27(28)x144x3.6"
+  },
+  "deckJoist": {
+   "price": 8.89,
+   "src": "https://wickes.co.uk/Wickes-Incised-Exterior-Grade-Timber-Joist---47-x-150mm-x-3-6m/p/256401",
+   "note": "32 per 3.6 m"
+  },
+  "deckPost": {
+   "price": 26.0,
+   "src": "https://www.wickes.co.uk/Incised-Timber-Fence-Post-100-x-100mm-x-2-4m/p/540991",
+   "note": "standard price; offers 18-22"
+  },
+  "postcrete": {
+   "price": 7.5,
+   "src": "https://www.wickes.co.uk/Blue-Circle-Postcrete---20kg/p/221100",
+   "note": "Blue Circle; range 6.75-8.17"
+  },
+  "deckScrew": {
+   "price": 24.74,
+   "src": "https://www.toolstation.com/forgefast-decking-screw/p73822",
+   "note": "ForgeFast 4.5x60 tub 500"
+  },
+  "hanger": {
+   "price": 1.81,
+   "src": "https://www.travisperkins.co.uk/simpson-strong-tie-masonry-supported-joist-hanger-150-mm-x-47-mm-jhm15047/p/670071",
+   "note": "Simpson JHM150/47"
+  },
+  "ledgerAnchor": {
+   "price": 1.43,
+   "src": "https://www.screwfix.com/p/rawlplug-rawlok-sleeve-anchors-zinc-plated-yellow-passivated-14mm-x-100mm-m10-10-pack/9336f",
+   "note": "14.29 per 10"
+  },
+  "weedMembrane": {
+   "price": 0.78,
+   "src": "https://www.wickes.co.uk/Apollo-Heavy-Duty-Weed-Control-Landscape-Fabric---2m-x-25m/p/132322",
+   "note": "39 per 50 m2 roll"
+  },
+  "carpet": {
+   "price": 28.0,
+   "src": "https://less.co.uk/home-improvements/flooring/carpet-fitting-cost",
+   "note": "mid fitted 30-40/m2 less labour 4-10/m2"
+  },
+  "laminate": {
+   "price": 30.61,
+   "src": "https://www.wickes.co.uk/p/138652",
+   "note": "8mm at 12.50/m2 x2.13 + underlay 1.87/m2"
+  },
+  "vinyl": {
+   "price": 14.13,
+   "src": "https://www.diy.com/departments/white-plain-effect-vinyl-flooring-for-livingroom-kitchen-2mm-thick-cushion-backed-vinyl-sheet-5m-16-4-x-3m-9-9-15m-/9507466272596_BQ.prd",
+   "note": "cushioned 2mm; range 13-35"
+  },
+  "engineered": {
+   "price": 74.98,
+   "src": "https://www.wickes.co.uk/Style-City-Oak-Engineered-Wood-Flooring---1-08m2/p/184310",
+   "note": "36/m2 x1.98 + underlay 1.87/m2"
+  },
+  "roofTile": {
+   "price": 2.34,
+   "src": "https://www.fmb.org.uk/resource/roofing-materials-cost-uk-which-roof-covering-offers-the-best-value.html",
+   "note": "FMB Oct 2026, TP stock; TP 2.14-2.34"
+  },
+  "ridgeTile": {
+   "price": 5.59,
+   "src": "https://www.builderdepot.co.uk/marley-segmental-half-round-ridge-tile-concrete-smooth-grey-457mm-x-248mm",
+   "note": "Marley segmental half round"
+  },
+  "batten": {
+   "price": 7.49,
+   "src": "https://travisperkins.co.uk/roofing-batten/treated-roofing-batten-25-x-50mm-48m-bs5534/p/233475",
+   "note": "TP BS5534 4.8 m"
+  },
+  "roofMembrane": {
+   "price": 79.18,
+   "src": "https://toolstation.com/rhinovent-ultra-breathable-membrane/p83455",
+   "note": "Rhinovent 1x50m; Screwfix Cromar 98.80"
+  },
+  "rafter": {
+   "price": 7.03,
+   "src": "https://www.travisperkins.co.uk/treated-timber/47mm-x-150mm-x-4-8m-regularised-treated-sawn-timber-c24/p/206904",
+   "note": "33.76 per 4.8 m"
+  },
+  "wallPlate": {
+   "price": 7.74,
+   "src": "https://www.travisperkins.co.uk/treated-timber/75mm-x-100mm-x-4-8m-regularised-treated-sawn-timber-c16/p/326763",
+   "note": "37.14 per 4.8 m"
+  },
+  "fascia": {
+   "price": 73.98,
+   "src": "https://www.wickes.co.uk/Eurocell-PVCu-White-Fascia-Board---5m---Various-Sizes/p/9000298458",
+   "note": "fascia 50 (Wickes) + soffit 23.98 (TP)"
+  },
+  "gutter": {
+   "price": 9.85,
+   "src": "https://wickes.co.uk/FloPlast-112mm-Black-Half-Round-Gutter---4m/p/431852",
+   "note": "FloPlast 4 m"
+  },
+  "downpipe": {
+   "price": 15.8,
+   "src": "https://wickes.co.uk/FloPlast-68mm-Black-Round-Downpipe-Shoe/p/431863",
+   "note": "pipe 8.20 + shoe 4 + 3 clips at 1.20"
+  },
+  "loftRoll": {
+   "price": 34.0,
+   "src": "https://www.wickes.co.uk/p/109451",
+   "note": "200mm 5.61 m2 roll; no 270 mm roll sold"
+  },
+  "flatDeck": {
+   "price": 18.91,
+   "src": "https://www.mybuilder.com/roofing/price-guides/epdm-rubber-roof-cost",
+   "note": "EPDM 9.70-12/m2 mid + 18mm OSB3 8.06/m2 (Wickes); excl adhesive/trims"
+  },
+  "floorJoist": {
+   "price": 9.71,
+   "src": "https://www.travisperkins.co.uk/treated-timber/47mm-x-225mm-x-4-8m-regularised-treated-sawn-timber-c24/p/285428",
+   "note": "47x225 C24 (no 220), 46.62 per 4.8 m"
+  },
+  "chipboard": {
+   "price": 17.0,
+   "src": "https://www.wickes.co.uk/Wickes-P5-Tongue-and-Groove-Chipboard-Flooring---22-x-600-x-2400mm/p/164536",
+   "note": "Wickes; TP 16.56-24.20"
+  },
+  "joist": {
+   "price": 9.33,
+   "src": "https://www.travisperkins.co.uk/47mm-x-200mm-x-4-8m-regularised-treated-sawn-timber-c24/p/206898",
+   "note": "44.76 per 4.8 m"
+  },
+  "footingConcrete": {
+   "price": 129.0,
+   "src": "https://buildjournal-co-uk.pages.dev/concrete-cost-guide-uk/",
+   "note": "GEN1 100-115 ex VAT mid + VAT; weak source"
+  },
+  "trenchBlock": {
+   "price": 7.86,
+   "src": "https://jewson.co.uk/p/thermalite-trench-block-tandg-400-x-215-x-300mm-JD102180",
+   "note": "Thermalite 3.6N T&G"
+  },
+  "hardcore": {
+   "price": 72.0,
+   "src": "https://materialsmarket.com/products/mot-type-1-sub-base-loose-load-tonne",
+   "note": "60 ex VAT loose; bulk bags ~70-107/t"
+  },
+  "sandBlind": {
+   "price": 73.0,
+   "src": "https://materialsmarket.com/products/sharp-sand-bulk-bag",
+   "note": "48.95 ex VAT per 800 kg bag"
+  },
+  "dpm": {
+   "price": 58.0,
+   "src": "https://www.wickes.co.uk/NDC-1200-Gauge-Black-Damp-Proof-Membrane-4-x-25m/p/153436",
+   "note": "4x25m; Permagard 49.98"
+  },
+  "pir100": {
+   "price": 41.4,
+   "src": "https://materialsmarket.com/products/100mm-celotex-ga4100-pir-insulation-board-2400mm-x-1200mm",
+   "note": "34.50 ex VAT; +10% from Jan 2027"
+  },
+  "slabConcrete": {
+   "price": 194.28,
+   "src": "https://www.mickgeorge.co.uk/product/concrete/rc28-35",
+   "note": "161.90 ex VAT per m3"
+  },
+  "mesh": {
+   "price": 51.14,
+   "src": "https://materialsmarket.com/products/6mm-a142-high-tensile-steel-reinforcement-mesh-sheet-2400mm-x-4800mm",
+   "note": "42.62 ex VAT"
+  },
+  "dpc": {
+   "price": 4.99,
+   "src": "https://www.screwfix.com/p/damplas-damp-proof-course-black-30m-x-100mm/172yn",
+   "note": "Damplas 100mm x 30m"
+  },
+  "socket": {
+   "price": 15.74,
+   "src": "https://www.screwfix.com/p/varilight-13a-2-gang-2-pole-switched-socket-chalk-white-with-white-inserts/790ec",
+   "note": "socket 14.99 + BG 35mm box 0.75"
+  },
+  "lightPoint": {
+   "price": 1.89,
+   "src": "https://www.screwfix.com/p/british-general-ceiling-rose-white/28345",
+   "note": "BG rose only; cable separate"
+  },
+  "switch": {
+   "price": 1.54,
+   "src": "https://www.screwfix.com/p/10ax-1-gang-1-way-switch-white/4118d",
+   "note": "switch 0.79 + metal box 0.75"
+  },
+  "cable": {
+   "price": 68.0,
+   "src": "https://www.diy.com/departments/prysmian-6242yh-grey-2-core-multi-core-cable-2-5mm-x-100m/33833_BQ.prd",
+   "note": "Prysmian; Toolstation 67.99"
+  },
+  "consumerUnit": {
+   "price": 129.99,
+   "src": "https://www.toolstation.com/electrical-supplies-accessories/consumer-units/c937",
+   "note": "BG 10-way + 8 RCBOs"
+  },
+  "smoke": {
+   "price": 59.99,
+   "src": "https://www.toolstation.com/aico-ei3014-heat-alarm/p83437",
+   "note": "Aico Ei3014/Ei3016 mains"
+  },
+  "extractFan": {
+   "price": 22.99,
+   "src": "https://www.screwfix.com/p/manrose-xf100t-100mm-4-axial-bathroom-extractor-fan-with-timer-white-240v/15927",
+   "note": "100mm timer; range 18-46"
+  },
+  "plumbPoint": {
+   "price": null,
+   "src": "https://www.trade2base.com/blog/plumbing-first-fix-second-fix-uk",
+   "note": "no per-point materials figure; only whole-house 600-1200 first fix"
+  },
+  "radiator": {
+   "price": 72.98,
+   "src": "https://www.toolstation.com/central-heating-supplies/double-panel-type-22/c822?ts_width=600mm",
+   "note": "Kudox K2 600x1000 59.99 + Flomasta TRV/LS 12.99"
+  },
+  "stair": {
+   "price": 450.54,
+   "src": "https://selcobw.com/kwikstairs-straight-flight-staircase-kit",
+   "note": "kit 415.54 + Wickes pine handrail 35"
+  },
+  "bath": {
+   "price": 252.0,
+   "src": "https://www.wickes.co.uk/p/114008",
+   "note": "bath 135 + panel 32 + bath mixer 85"
+  },
+  "wc": {
+   "price": 139.99,
+   "src": "https://www.screwfix.com/p/walker-soft-close-close-coupled-toilet-dual-flush-4-6ltr/527hg",
+   "note": "with soft-close seat; range 110-170"
+  },
+  "basin": {
+   "price": 155.0,
+   "src": "https://www.wickes.co.uk/Products/Bathrooms/New-In-Bathrooms/c/1002200",
+   "note": "Taliga basin+pedestal 115 + Mirang mixer 40"
+  },
+  "counter": {
+   "price": 236.67,
+   "src": "https://wickes.co.uk/Wickes-Madison-White-Base-Unit---600mm/p/122733",
+   "note": "600 base 120 (=200/m) + laminate worktop 110/3m"
+  },
+  "tall": {
+   "price": 191.0,
+   "src": "https://wickes.co.uk/Wickes-Universal-Larder-Appliance-Tower---600mm/p/122917",
+   "note": "doors extra"
+  },
+  "boiler": {
+   "price": 1417.19,
+   "src": "https://www.cityplumbing.co.uk/p/worcester-bosch-greenstar-4000-combi-boiler-white-30-kw-7733600373/p/550559",
+   "note": "Greenstar 4000 30kW; range 1299-1573"
+  },
+  "cylinder": {
+   "price": 572.99,
+   "src": "https://www.screwfix.com/p/rm-cylinders-stelflow-direct-unvented-cylinder-150ltr/69414",
+   "note": "150L direct; range 473-680"
+  }
+ },
+ "rates": {
+  "Groundworks": {
+   "rate": 230,
+   "src": "https://www.onboard-jobs.co.uk/resources/advice-and-guides/groundwork-jobs-in-2026-pay-rates-essential-tickets-career-progression",
+   "note": "175-280 UK mid"
+  },
+  "Bricklaying / framing": {
+   "rate": 280,
+   "src": "https://www.checkatrade.com/blog/cost-guides/cost-build-brick-wall/",
+   "note": "Checkatrade avg 2026"
+  },
+  "Carpentry": {
+   "rate": 300,
+   "src": "https://www.checkatrade.com/blog/cost-guides/carpentry-prices-guide/",
+   "note": "240-360 mid"
+  },
+  "Roofing": {
+   "rate": 320,
+   "src": "https://www.checkatrade.com/blog/cost-guides/roof-installation-cost/",
+   "note": "280-360 mid; often priced per job"
+  },
+  "Plastering / drywall": {
+   "rate": 300,
+   "src": "https://www.checkatrade.com/blog/cost-guides/cost-of-plastering/",
+   "note": "avg, June 2026"
+  },
+  "Decorating": {
+   "rate": 300,
+   "src": "https://www.checkatrade.com/blog/cost-guides/painter-decorator-prices/",
+   "note": "250-350 mid; other guides 180-280"
+  },
+  "Electrical": {
+   "rate": 400,
+   "src": "https://www.checkatrade.com/blog/cost-guides/electrician-hourly-rate/",
+   "note": "May 2026; Whito 250-350"
+  },
+  "Plumbing and heating": {
+   "rate": 350,
+   "src": "https://www.checkatrade.com/blog/cost-guides/plumber-cost/",
+   "note": "325-375, June 2026"
+  },
+  "Flooring": {
+   "rate": 225,
+   "src": "https://www.mybuilder.com/carpets-lino-flooring/price-guides/flooring-installation-cost",
+   "note": "150-300 mid"
+  }
+ }
+}

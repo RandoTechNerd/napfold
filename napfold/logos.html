@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Napfold logo options</title>
+<style>
+  :root { --blue:#1f4fd8; --light:#a9c0f5; --navy:#0b1d3f; --dim:#5b6780; --line:#e3e9f5; --soft:#f3f6fd; }
+  body { margin:0; font:15px/1.5 "Segoe UI", system-ui, sans-serif; color:var(--navy); background:#fff; }
+  header { padding:40px 48px 8px; }
+  h1 { margin:0 0 6px; font-size:28px; letter-spacing:-.02em; }
+  header p { margin:0; color:var(--dim); }
+  .plan { margin:28px 48px 0; border:1px solid var(--line); border-radius:18px; overflow:hidden; }
+  .plan .row { display:grid; grid-template-columns:1fr 1fr; }
+  .plan .light, .plan .dark { height:190px; gap:26px; }
+  .plan h2 { margin:0 0 4px; font-size:18px; } .plan h2 small { color:var(--blue); font-size:12px; font-weight:700; letter-spacing:.08em; margin-right:8px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(420px, 1fr)); gap:22px; padding:28px 48px 60px; }
+  .opt { border:1px solid var(--line); border-radius:18px; overflow:hidden; background:#fff; }
+  .opt .top { display:grid; grid-template-columns:1fr 1fr; }
+  .light, .dark { display:flex; align-items:center; justify-content:center; gap:14px; height:150px; }
+  .dark { background:var(--navy); }
+  .word { font-weight:750; font-size:30px; letter-spacing:-.03em; }
+  .dark .word { color:#fff; }
+  .mark { flex:none; }
+  .sizes { display:flex; align-items:center; gap:18px; padding:14px 22px; border-top:1px solid var(--line); background:var(--soft); }
+  .sizes svg { flex:none; }
+  .sizes .tab { display:flex; align-items:center; gap:6px; background:#fff; border:1px solid var(--line); border-radius:8px 8px 0 0; padding:5px 12px; font-size:12px; }
+  .info { padding:16px 22px 20px; }
+  .info h2 { margin:0 0 4px; font-size:18px; }
+  .info h2 small { color:var(--blue); font-size:12px; font-weight:700; letter-spacing:.08em; margin-right:8px; }
+  .info p { margin:0; color:var(--dim); }
+</style>
+</head>
+<body>
+<header><h1>Napfold logo options</h1><p>Three new takes on the creased napkin with an N and a fold, then the first five. Each shown on white, on navy, and at favicon sizes in a browser tab. Files are in napfold/logos/.</p></header>
+<div id="planset"></div>
+<div class="grid" id="grid"></div>
+<script>
+// each mark is drawn on a 64 x 64 grid; `inv` swaps colours for dark backgrounds
+const MARKS = [
+  { name: "Ribbon N", tag: "NEW, FOLDED RIBBON", why: "One strip folded twice into an N. The uprights are the front of the paper in deep blue, the diagonal is the back showing through in a lighter blue, with a shadow where it tucks under. Bold at every size.",
+    svg: (inv) => {
+      const front = inv ? "#ffffff" : "#1a2f86", front2 = inv ? "#e6edff" : "#1f4fd8", back = inv ? "#8fa9f2" : "#5b7ef0", shade = inv ? "rgba(11,29,63,.35)" : "rgba(11,29,63,.35)";
+      return `<path d="M22 10L54 54H42L10 10Z" fill="${back}"/><path d="M22 10L28.5 19V27L22 18Z" fill="${shade}"/><path d="M42 54L35.5 45V37L42 46Z" fill="${shade}"/>` +
+        `<path d="M10 10H22V54H10Z" fill="${front}"/><path d="M42 10H54V54H42Z" fill="${front2}"/>`;
+    } },
+  { name: "Crease N", tag: "CHOSEN", why: "The napkin is creased corner to corner, and the crease is the diagonal of the N. Two white uprights, one pale blue fold line. The fold literally makes the letter.",
+    svg: (inv, id) => `<clipPath id="cp${id}"><rect x="8" y="8" width="48" height="48" rx="7"/></clipPath><g clip-path="url(#cp${id})"><rect x="8" y="8" width="48" height="48" fill="${inv ? "#5b82e8" : "#3d6be6"}"/><path d="M8 8L56 56H8Z" fill="${inv ? "#ffffff" : "#1f4fd8"}"/></g><path d="M20.5 45.5V18.5M43.5 45.5V18.5" stroke="${inv ? "#0b1d3f" : "#ffffff"}" stroke-width="3.2" stroke-linecap="round"/><path d="M20.5 18.5L43.5 45.5" stroke="#a9c0f5" stroke-width="2.6" stroke-linecap="round"/>` },
+  { name: "Plan N", tag: "NEW, FROM CREASED PLAN", why: "The N drawn the way an architect draws walls: double lines, with a door swing in the right leg. White walls, pale blue door, on the creased napkin.",
+    svg: (inv, id) => `<clipPath id="cp${id}"><rect x="8" y="8" width="48" height="48" rx="7"/></clipPath><g clip-path="url(#cp${id})"><rect x="8" y="8" width="48" height="48" fill="${inv ? "#5b82e8" : "#a9c0f5"}"/><path d="M8 8V56H56Z" fill="${inv ? "#ffffff" : "#1f4fd8"}"/></g><path d="M17 47V17H24L40 38V17H47V47H40L24 26V47Z" fill="none" stroke="${inv ? "#0b1d3f" : "#ffffff"}" stroke-width="2.6" stroke-linejoin="round"/><path d="M40 30A8 8 0 0 1 47 38" fill="none" stroke="${inv ? "#1f4fd8" : "#cfe0ff"}" stroke-width="1.8"/>` },
+  { name: "Dog-ear N", tag: "NEW, FROM CREASED PLAN", why: "A bold white N on the blue napkin, with the top corner folded down in pale blue and a soft crease running from it. Simple and strong at favicon size.",
+    svg: (inv, id) => `<path d="M14 8H42L56 22V50A6 6 0 0 1 50 56H14A6 6 0 0 1 8 50V14A6 6 0 0 1 14 8Z" fill="${inv ? "#ffffff" : "#1f4fd8"}"/><path d="M42 8V22H56Z" fill="${inv ? "#a9c0f5" : "#a9c0f5"}"/><path d="M42 22L8 56" stroke="${inv ? "#c9d7f7" : "#3d6be6"}" stroke-width="1.6"/><path d="M19 47V19L39 47V27" fill="none" stroke="${inv ? "#0b1d3f" : "#ffffff"}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>` },
+  { name: "Pop-up", why: "A napkin lying flat, its far half folding up into a building. The crease is the whole idea: flat sketch, standing house.",
+    svg: (inv) => `<path d="M6 58H58L50 41H14Z" fill="${inv ? "#5b82e8" : "#a9c0f5"}"/><path d="M14 41V21L32 8L50 21V41Z" fill="${inv ? "#ffffff" : "#1f4fd8"}"/><path d="M28 41V31H36V41Z" fill="${inv ? "#0b1d3f" : "#ffffff"}"/>` },
+  { name: "Folded N", why: "One strip of paper, folded twice into an N. Reads as a monogram at any size and says origami without a crane.",
+    svg: (inv) => `<path d="M10 54V10H23V54Z" fill="${inv ? "#ffffff" : "#1f4fd8"}"/><path d="M41 54V10H54V54Z" fill="${inv ? "#ffffff" : "#1f4fd8"}"/><path d="M10 10H23L54 54H41Z" fill="${inv ? "#a9c0f5" : "#163ca8"}"/>` },
+  { name: "Skyline sheet", why: "A sheet of paper whose top edge has become a skyline, with its corner turned over. Sketch at the bottom, city at the top.",
+    svg: (inv) => `<path d="M8 56V32H18V20H29V9H41V25H56V44L44 56Z" fill="${inv ? "#ffffff" : "#1f4fd8"}"/><path d="M44 56L56 44H44Z" fill="${inv ? "#5b82e8" : "#a9c0f5"}"/><path d="M18 46H34M18 40H28" stroke="${inv ? "#0b1d3f" : "#ffffff"}" stroke-width="3" stroke-linecap="round"/>` },
+  { name: "Creased plan", why: "A floor plan in white line on a square creased corner to corner, one half catching the light. The architect's version.",
+    svg: (inv, id) => `<clipPath id="cp${id}"><rect x="8" y="8" width="48" height="48" rx="7"/></clipPath><g clip-path="url(#cp${id})"><rect x="8" y="8" width="48" height="48" fill="${inv ? "#5b82e8" : "#a9c0f5"}"/><path d="M8 8V56H56Z" fill="${inv ? "#ffffff" : "#1f4fd8"}"/></g><path d="M16 16H48V48H16ZM16 31H30V48M30 16V24M38 31H48" fill="none" stroke="${inv ? "#0b1d3f" : "#ffffff"}" stroke-width="3" stroke-linejoin="round"/>` },
+  { name: "Mountain fold", why: "Named after the origami fold. Two faces meet at a ridge: a roof, a peak, a rising arrow. A doorway at the base makes it a building.",
+    svg: (inv) => `<path d="M6 54L32 10V54Z" fill="${inv ? "#ffffff" : "#1f4fd8"}"/><path d="M32 10L58 54H32Z" fill="${inv ? "#a9c0f5" : "#a9c0f5"}"/><path d="M27 54V42H37V54Z" fill="${inv ? "#0b1d3f" : "#ffffff"}"/>` },
+];
+let uid = 0;
+const svg = (m, size, inv = false) => `<svg class="mark" width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true">${m.svg(inv, ++uid)}</svg>`;
+document.getElementById("grid").innerHTML = MARKS.map((m, i) => `
+  <div class="opt">
+    <div class="top">
+      <div class="light">${svg(m, 52)}<span class="word">Napfold</span></div>
+      <div class="dark">${svg(m, 52, true)}<span class="word">Napfold</span></div>
+    </div>
+    <div class="sizes">${svg(m, 16)}${svg(m, 24)}${svg(m, 32)}${svg(m, 48)}<span class="tab">${svg(m, 16)}Napfold</span></div>
+    <div class="info"><h2><small>${m.tag || "OPTION " + (i - 2)}</small>${m.name}</h2><p>${m.why}</p></div>
+  </div>`).join("");
+
+// ---- plan-wall lettering: N F O L D as rooms of a little floor plan inside the napkin
+// letters are drawn as walls: a thick stroke with a thin gap down the middle (a mask), like double wall lines
+const GLYPH = {
+  N: "M3 9V1L7 9V1", F: "M3 9V1H7M3 5H6", O: "M2.5 1H7.5V9H2.5Z", L: "M3 1V9H7", D: "M2.5 1H6L7.5 2.5V7.5L6 9H2.5Z",
+};
+function planWord(letters, { cell = 12, pad = 5, h = 28, inv = false, id }) {
+  const W = pad * 2 + letters.length * cell, H = h;
+  const dark = inv ? "#5b82e8" : "#1f4fd8", lite = inv ? "#7e9ef0" : "#3d6be6";
+  const wall = inv ? "#0b1d3f" : "#ffffff", room = inv ? "#24407a" : "#a9c0f5";
+  const top = (H - cell * 1.15) / 2, k = cell / 10;
+  let rooms = "", walls = "", gaps = "";
+  letters.split("").forEach((c, i) => {
+    const x = pad + i * cell;
+    rooms += `<rect x="${x + 0.6}" y="${top}" width="${cell - 1.2}" height="${cell * 1.15}" rx="0.6" fill="none" stroke="${room}" stroke-width="0.7"/>`;
+    const t = `translate(${x} ${top + cell * 0.075}) scale(${k} ${k * 1.0})`;
+    walls += `<path d="${GLYPH[c]}" transform="${t}" fill="none" stroke="${wall}" stroke-width="2.1" stroke-linejoin="miter" stroke-linecap="square" vector-effect="none"/>`;
+    gaps += `<path d="${GLYPH[c]}" transform="${t}" fill="none" stroke="#000" stroke-width="0.75" stroke-linejoin="miter" stroke-linecap="butt"/>`;
+  });
+  // a door swing in the N, like the Plan N mark
+  const nx = pad, door = `<path d="M${nx + 7 * k} ${top + 5 * k}A${3 * k} ${3 * k} 0 0 1 ${nx + 10 * k - 0.4} ${top + 8 * k}" fill="none" stroke="${inv ? "#1f4fd8" : "#cfe0ff"}" stroke-width="0.8"/>`;
+  return { W, H, body: `<defs><clipPath id="nc${id}"><rect width="${W}" height="${H}" rx="${H * 0.16}"/></clipPath><mask id="nm${id}" maskUnits="userSpaceOnUse"><rect width="${W}" height="${H}" fill="#fff"/>${gaps}</mask></defs>
+    <g clip-path="url(#nc${id})"><rect width="${W}" height="${H}" fill="${lite}"/><path d="M0 0L${W} ${H}H0Z" fill="${dark}"/></g>
+    ${rooms}<g mask="url(#nm${id})">${walls}</g>` };
+}
+function squareMark(inv, id) {
+  // N big on top, F O L D as four small rooms underneath
+  const dark = inv ? "#5b82e8" : "#1f4fd8", lite = inv ? "#7e9ef0" : "#3d6be6", wall = inv ? "#0b1d3f" : "#ffffff", room = inv ? "#24407a" : "#a9c0f5";
+  let walls = "", gaps = "", rooms = "";
+  const put = (c, x, y, k, sw) => { const t = `translate(${x} ${y}) scale(${k})`; walls += `<path d="${GLYPH[c]}" transform="${t}" fill="none" stroke="${wall}" stroke-width="${sw}" stroke-linejoin="miter" stroke-linecap="square"/>`; gaps += `<path d="${GLYPH[c]}" transform="${t}" fill="none" stroke="#000" stroke-width="${sw * 0.36}"/>`; };
+  put("N", 15, 8, 3.4, 1.55);
+  "FOLD".split("").forEach((c, i) => { rooms += `<rect x="${9 + i * 11.6}" y="${42}" width="${11}" height="${13}" rx="0.6" fill="none" stroke="${room}" stroke-width="0.8"/>`; put(c, 9.3 + i * 11.6, 43, 1.06, 2.2); });
+  return `<defs><clipPath id="sc${id}"><rect x="4" y="4" width="56" height="56" rx="8"/></clipPath><mask id="sm${id}" maskUnits="userSpaceOnUse"><rect width="64" height="64" fill="#fff"/>${gaps}</mask></defs>
+    <g clip-path="url(#sc${id})"><rect x="4" y="4" width="56" height="56" fill="${lite}"/><path d="M4 4L60 60H4Z" fill="${dark}"/></g>${rooms}<g mask="url(#sm${id})">${walls}</g>
+`;
+}
+const wide = (inv, height) => { const w = planWord("NFOLD", { id: ++uid, inv }); return `<svg height="${height}" viewBox="0 0 ${w.W} ${w.H}" aria-hidden="true">${w.body}</svg>`; };
+const sq = (inv, size) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true">${squareMark(inv, ++uid)}</svg>`;
+document.getElementById("planset").innerHTML = `
+  <div class="plan"><div class="row"><div class="light">${wide(false, 84)}</div><div class="dark">${wide(true, 84)}</div></div>
+    <div class="sizes">${wide(false, 22)}${wide(false, 32)}${wide(false, 44)}<span class="tab">${sq(false, 16)}Napfold</span></div>
+    <div class="info"><h2><small>PLAN N + FOLD, WIDE</small>The napkin plan</h2><p>N, F, O, L, D drawn as walls, each letter its own room on a creased napkin. Double wall lines in white, room lines in pale blue. For the site header and signage.</p></div></div>
+  <div class="plan"><div class="row"><div class="light">${sq(false, 110)}<span class="word">Napfold</span></div><div class="dark">${sq(true, 110)}<span class="word">Napfold</span></div></div>
+    <div class="sizes">${sq(false, 16)}${sq(false, 24)}${sq(false, 32)}${sq(false, 48)}<span class="tab">${sq(false, 16)}Napfold</span></div>
+    <div class="info"><h2><small>PLAN N + FOLD, SQUARE</small>The napkin plan, square</h2><p>The big plan-wall N with F O L D as four little rooms along the bottom. For the app icon and social avatars; at 16 px only the N reads, which is fine for a favicon.</p></div></div>`;
+window.planWord = planWord; window.squareMark = squareMark;
+window.MARKS = MARKS;
+</script>
+</body>
+</html>

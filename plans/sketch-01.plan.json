@@ -1,0 +1,1118 @@
+{
+  "name": "Sketch 01",
+  "subtitle": "Two-storey house, 6 bedrooms",
+  "source": "sketches/sketch-01.png",
+  "units": "m",
+  "north": "right",
+  "reading": [
+    "Metric sketch on 5 mm grid paper; written sizes read as metres between wall lines (walls drawn as single lines).",
+    "Coordinates are interior wall faces in metres, origin at the bottom-left inside corner of Bedroom 2, y up the page.",
+    "Interior walls are the 0.10 m gaps between rooms; the outside wall is added around the whole footprint.",
+    "Where a written size and the drawing disagree, the rooms were laid out to keep every room's own written size where possible, and the disagreement became a question.",
+    "The address block in the top-left corner of the sketch was left off the drawing on purpose.",
+    "Added after the first read (owner's request): one double cupboard door in Bedroom 2, windows on the two long sides, French doors from the kitchen onto a deck.",
+    "Owner's request: made it two storeys. First floor stacks on the ground floor's walls; straight stair against the lounge's left wall rises north to the landing.",
+    "Stairs lengthened to 3.38 m so they meet the rules for a home: 15 risers of 180 mm and 225 mm treads (the first read squeezed them into 3.12 m, too steep)."
+  ],
+  "settings": {
+    "ceiling": 2.4,
+    "extWall": 0.3,
+    "extType": "cavity",
+    "intType": "stud",
+    "doorH": 2.04,
+    "sill": 0.9,
+    "head": 2.1,
+    "waste": 0.1,
+    "region": "uk",
+    "furnish": true,
+    "roof": {
+      "type": "hip",
+      "pitch": 30,
+      "overhang": 0.3,
+      "thick": 0.2
+    }
+  },
+  "rooms": [
+    {
+      "id": "bed2",
+      "name": "Bedroom 2",
+      "finish": "carpet",
+      "rects": [
+        [
+          0,
+          0,
+          2.7,
+          3.16
+        ],
+        [
+          0,
+          3.16,
+          1.1,
+          5.24
+        ]
+      ]
+    },
+    {
+      "id": "cpd",
+      "name": "Cupboard",
+      "finish": "vinyl",
+      "rects": [
+        [
+          2.8,
+          0,
+          3.55,
+          3.16
+        ]
+      ]
+    },
+    {
+      "id": "bath",
+      "name": "Bathroom",
+      "finish": "vinyl",
+      "rects": [
+        [
+          1.2,
+          3.26,
+          3.17,
+          5.24
+        ]
+      ]
+    },
+    {
+      "id": "hall",
+      "name": "Hall",
+      "finish": "laminate",
+      "rects": [
+        [
+          0,
+          5.34,
+          3.17,
+          6.61
+        ]
+      ]
+    },
+    {
+      "id": "bed1",
+      "name": "Bedroom 1",
+      "finish": "carpet",
+      "rects": [
+        [
+          1.77,
+          6.71,
+          4.14,
+          10.35
+        ]
+      ]
+    },
+    {
+      "id": "recep",
+      "name": "Reception / kitchen",
+      "finish": "laminate",
+      "rects": [
+        [
+          3.65,
+          0,
+          6.89,
+          3.26
+        ],
+        [
+          3.27,
+          3.26,
+          6.89,
+          6.61
+        ],
+        [
+          4.24,
+          6.61,
+          6.89,
+          10.35
+        ]
+      ]
+    }
+  ],
+  "openings": [
+    {
+      "id": "entry",
+      "type": "entry",
+      "room": "hall",
+      "side": "left",
+      "at": 6.0,
+      "width": 0.9
+    },
+    {
+      "id": "d-bed1",
+      "type": "door",
+      "from": "hall",
+      "to": "bed1",
+      "at": 2.55,
+      "width": 0.8
+    },
+    {
+      "id": "d-recep",
+      "type": "door",
+      "from": "hall",
+      "to": "recep",
+      "at": 6.0,
+      "width": 0.8,
+      "hinge": "high"
+    },
+    {
+      "id": "d-bed2",
+      "type": "door",
+      "from": "hall",
+      "to": "bed2",
+      "at": 0.55,
+      "width": 0.76
+    },
+    {
+      "id": "d-bath",
+      "type": "door",
+      "from": "hall",
+      "to": "bath",
+      "at": 1.75,
+      "width": 0.7
+    },
+    {
+      "id": "d-cpd",
+      "type": "cupboard",
+      "from": "bed2",
+      "to": "cpd",
+      "at": 1.55,
+      "width": 1.2,
+      "leaves": 2,
+      "swing": "out"
+    },
+    {
+      "id": "w-bed1",
+      "type": "window",
+      "room": "bed1",
+      "side": "top",
+      "at": 3.4,
+      "width": 1.0
+    },
+    {
+      "id": "w-bed2",
+      "type": "window",
+      "room": "bed2",
+      "side": "bottom",
+      "at": 1.55,
+      "width": 1.0
+    },
+    {
+      "id": "w-recep-bot",
+      "type": "window",
+      "room": "recep",
+      "side": "bottom",
+      "at": 5.05,
+      "width": 1.5
+    },
+    {
+      "id": "p-kitchen",
+      "type": "patio",
+      "room": "recep",
+      "side": "top",
+      "at": 5.5,
+      "width": 1.5,
+      "leaves": 2
+    },
+    {
+      "id": "w-bed2-side",
+      "type": "window",
+      "room": "bed2",
+      "side": "left",
+      "at": 2.75,
+      "width": 0.8
+    },
+    {
+      "id": "w-bed1-side",
+      "type": "window",
+      "room": "bed1",
+      "side": "left",
+      "at": 7.6,
+      "width": 0.9
+    },
+    {
+      "id": "w-recep-side",
+      "type": "window",
+      "room": "recep",
+      "side": "right",
+      "at": 1.6,
+      "width": 1.2
+    },
+    {
+      "id": "w-sofa",
+      "type": "window",
+      "room": "recep",
+      "side": "right",
+      "at": 5.0,
+      "width": 1.2
+    },
+    {
+      "id": "w-kitchen",
+      "type": "window",
+      "room": "recep",
+      "side": "right",
+      "at": 8.65,
+      "width": 1.0,
+      "sill": 1.05,
+      "head": 2.1
+    }
+  ],
+  "fixtures": [
+    {
+      "id": "bath-tub",
+      "type": "bath",
+      "room": "bath",
+      "rect": [
+        2.47,
+        3.54,
+        3.17,
+        5.24
+      ],
+      "h": 0.55
+    },
+    {
+      "id": "wc",
+      "type": "wc",
+      "room": "bath",
+      "rect": [
+        1.3,
+        3.26,
+        1.7,
+        3.91
+      ],
+      "h": 0.42
+    },
+    {
+      "id": "basin",
+      "type": "basin",
+      "room": "bath",
+      "rect": [
+        1.9,
+        3.26,
+        2.4,
+        3.7
+      ],
+      "h": 0.85,
+      "z": 0.0
+    },
+    {
+      "id": "kitchen",
+      "type": "counter",
+      "room": "recep",
+      "rect": [
+        6.29,
+        7.4,
+        6.89,
+        9.9
+      ],
+      "h": 0.9
+    },
+    {
+      "id": "tall-unit",
+      "type": "tall",
+      "room": "recep",
+      "rect": [
+        4.24,
+        8.5,
+        4.84,
+        9.5
+      ],
+      "h": 1.9
+    },
+    {
+      "id": "boiler",
+      "type": "boiler",
+      "room": "cpd",
+      "rect": [
+        2.85,
+        2.76,
+        3.5,
+        3.16
+      ],
+      "h": 0.7,
+      "z": 1.3
+    },
+    {
+      "id": "cylinder",
+      "type": "cylinder",
+      "room": "cpd",
+      "rect": [
+        2.92,
+        0.78,
+        3.42,
+        1.28
+      ],
+      "h": 1.2
+    },
+    {
+      "id": "stairs",
+      "type": "stair",
+      "room": "recep",
+      "rect": [
+        3.65,
+        0.1,
+        4.55,
+        3.48
+      ],
+      "h": 2.7,
+      "dir": "n"
+    }
+  ],
+  "labels": [
+    {
+      "text": "6.85",
+      "what": "overall inside width",
+      "target": "overall",
+      "axis": "x",
+      "value": 6.85
+    },
+    {
+      "text": "2.37",
+      "what": "Bedroom 1 width",
+      "target": "bed1",
+      "axis": "x",
+      "value": 2.37
+    },
+    {
+      "text": "3.64",
+      "what": "Bedroom 1 length",
+      "target": "bed1",
+      "axis": "y",
+      "value": 3.64
+    },
+    {
+      "text": "2.65",
+      "what": "top of the reception, width",
+      "target": "recep#2",
+      "axis": "x",
+      "value": 2.65
+    },
+    {
+      "text": "9.28",
+      "what": "reception length",
+      "target": "recep",
+      "axis": "y",
+      "value": 9.28
+    },
+    {
+      "text": "3.01",
+      "what": "reception width beside the hall",
+      "target": "recep#1",
+      "axis": "x",
+      "value": 3.01
+    },
+    {
+      "text": "3.24",
+      "what": "reception width at the bottom",
+      "target": "recep#0",
+      "axis": "x",
+      "value": 3.24
+    },
+    {
+      "text": "2.47",
+      "what": "hall width",
+      "target": "hall",
+      "axis": "x",
+      "value": 2.47
+    },
+    {
+      "text": "1.27",
+      "what": "hall depth",
+      "target": "hall",
+      "axis": "y",
+      "value": 1.27
+    },
+    {
+      "text": "5.24",
+      "what": "Bedroom 2 length incl. the passage",
+      "target": "bed2",
+      "axis": "y",
+      "value": 5.24
+    },
+    {
+      "text": "3.16",
+      "what": "Bedroom 2 main part, length",
+      "target": "bed2#0",
+      "axis": "y",
+      "value": 3.16
+    },
+    {
+      "text": "2.70",
+      "what": "Bedroom 2 width",
+      "target": "bed2",
+      "axis": "x",
+      "value": 2.7
+    },
+    {
+      "text": "1.97",
+      "what": "bathroom width",
+      "target": "bath",
+      "axis": "x",
+      "value": 1.97
+    },
+    {
+      "text": "2.14",
+      "what": "bathroom depth (hard to read)",
+      "target": "bath",
+      "axis": "y",
+      "value": 2.14
+    },
+    {
+      "text": "0.75",
+      "what": "cupboard width",
+      "target": "cpd",
+      "axis": "x",
+      "value": 0.75
+    }
+  ],
+  "questions": [
+    {
+      "id": "roof",
+      "topic": "Roof",
+      "ask": "What goes on top?",
+      "why": "The sketch is a single floor. A pitched roof turns it into a bungalow; 'none' keeps it as a flat inside a bigger building. Changes the 3D model and the roof section of the material list.",
+      "options": [
+        {
+          "label": "Hip roof, 30 degrees",
+          "set": {
+            "settings.roof.type": "hip",
+            "settings.roof.pitch": 30
+          },
+          "std": true
+        },
+        {
+          "label": "Gable roof, 35 degrees",
+          "set": {
+            "settings.roof.type": "gable",
+            "settings.roof.pitch": 35
+          }
+        },
+        {
+          "label": "Flat roof",
+          "set": {
+            "settings.roof.type": "flat"
+          }
+        },
+        {
+          "label": "No roof (a flat in a bigger building)",
+          "set": {
+            "settings.roof.type": "none"
+          }
+        }
+      ]
+    },
+    {
+      "id": "region",
+      "topic": "Materials",
+      "ask": "Where will it be built?",
+      "why": "Picks the parts library: UK metric products (bricks, CLS, plasterboard) or US products (2x4s, drywall, shingles, in feet and inches).",
+      "options": [
+        {
+          "label": "United Kingdom (metric)",
+          "set": {
+            "settings.region": "uk"
+          }
+        },
+        {
+          "label": "United States (imperial)",
+          "set": {
+            "settings.region": "us"
+          }
+        }
+      ]
+    },
+    {
+      "id": "deck",
+      "topic": "Outside",
+      "ask": "How big should the deck off the kitchen be?",
+      "why": "French doors open from the kitchen onto it. Size sets the boards, joists and posts in the material list.",
+      "options": [
+        {
+          "label": "3.25 x 3.0 m, the width of the kitchen",
+          "set": {
+            "decks.deck.rect": [
+              3.94,
+              10.65,
+              7.19,
+              13.65
+            ],
+            "decks.deck.hide": false
+          }
+        },
+        {
+          "label": "5.7 x 3.5 m, behind Bedroom 1 too",
+          "set": {
+            "decks.deck.rect": [
+              1.47,
+              10.65,
+              7.19,
+              14.15
+            ],
+            "decks.deck.hide": false
+          }
+        },
+        {
+          "label": "No deck, just the doors to the garden",
+          "set": {
+            "decks.deck.hide": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "furnish",
+      "topic": "Rooms",
+      "ask": "Furnish the rooms?",
+      "why": "Beds, sofa, table and so on, placed clear of doors and windows. Shows in 3D and on the blueprint; it does not change the material list.",
+      "options": [
+        {
+          "label": "Yes, furnish it",
+          "set": {
+            "settings.furnish": true
+          },
+          "std": true
+        },
+        {
+          "label": "No, empty rooms",
+          "set": {
+            "settings.furnish": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "recep-use",
+      "topic": "Rooms",
+      "ask": "The top-right part of the reception has a long unit on the right wall and a tall unit on the left. Is that a kitchen?",
+      "why": "Decides the room name, the kitchen fittings and the floor finish there.",
+      "options": [
+        {
+          "label": "Yes, open-plan kitchen",
+          "set": {
+            "rooms.recep.name": "Reception / kitchen",
+            "fixtures.kitchen.hide": false,
+            "fixtures.tall-unit.hide": false
+          }
+        },
+        {
+          "label": "No, dining area with a sideboard",
+          "set": {
+            "rooms.recep.name": "Reception / dining",
+            "fixtures.kitchen.hide": true,
+            "fixtures.tall-unit.hide": false
+          }
+        },
+        {
+          "label": "No, it is all living space",
+          "set": {
+            "rooms.recep.name": "Reception",
+            "fixtures.kitchen.hide": true,
+            "fixtures.tall-unit.hide": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "cpd-circle",
+      "topic": "Rooms",
+      "ask": "The cupboard off Bedroom 2 has a hatched box at the top and a circled C. Is that a boiler and a hot-water cylinder?",
+      "why": "Sets what goes in the cupboard and adds the plumbing items to the list.",
+      "options": [
+        {
+          "label": "Boiler + hot-water cylinder",
+          "set": {
+            "fixtures.boiler.hide": false,
+            "fixtures.cylinder.hide": false
+          }
+        },
+        {
+          "label": "Combi boiler only",
+          "set": {
+            "fixtures.boiler.hide": false,
+            "fixtures.cylinder.hide": true
+          }
+        },
+        {
+          "label": "Just storage",
+          "set": {
+            "fixtures.boiler.hide": true,
+            "fixtures.cylinder.hide": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "ceiling",
+      "topic": "Heights",
+      "ask": "How high are the ceilings?",
+      "why": "The sketch is plan-only. Wall height drives the 3D model and every wall material quantity.",
+      "options": [
+        {
+          "label": "2.40 m (standard)",
+          "set": {
+            "settings.ceiling": 2.4
+          },
+          "std": true
+        },
+        {
+          "label": "2.70 m (older, taller rooms)",
+          "set": {
+            "settings.ceiling": 2.7
+          }
+        },
+        {
+          "label": "3.00 m (period conversion)",
+          "set": {
+            "settings.ceiling": 3.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "ext-type",
+      "topic": "Construction",
+      "ask": "What are the outside walls made of?",
+      "why": "Changes the wall thickness on the drawing and swaps the whole outside-wall section of the material list.",
+      "options": [
+        {
+          "label": "Cavity: brick + insulation + block (300 mm)",
+          "set": {
+            "settings.extType": "cavity",
+            "settings.extWall": 0.3
+          },
+          "std": "uk"
+        },
+        {
+          "label": "Timber frame + cladding (250 mm)",
+          "set": {
+            "settings.extType": "timber",
+            "settings.extWall": 0.25
+          },
+          "std": "us"
+        },
+        {
+          "label": "Solid brick (225 mm)",
+          "set": {
+            "settings.extType": "solid",
+            "settings.extWall": 0.225
+          }
+        }
+      ]
+    },
+    {
+      "id": "int-type",
+      "topic": "Construction",
+      "ask": "What are the inside walls made of?",
+      "why": "Swaps the partition section of the material list (timber, metal studs or block).",
+      "options": [
+        {
+          "label": "Timber stud + plasterboard",
+          "set": {
+            "settings.intType": "stud"
+          },
+          "std": true
+        },
+        {
+          "label": "Metal stud + plasterboard",
+          "set": {
+            "settings.intType": "metal"
+          }
+        },
+        {
+          "label": "Blockwork, plastered",
+          "set": {
+            "settings.intType": "block"
+          }
+        }
+      ]
+    },
+    {
+      "id": "windows",
+      "topic": "Openings",
+      "ask": "The windows are marked W with no sizes. What sill and head heights should I use?",
+      "why": "Window sizes set the glazing, lintels and how much wall there is to build.",
+      "options": [
+        {
+          "label": "Sill 0.90 m, head 2.10 m (typical)",
+          "set": {
+            "settings.sill": 0.9,
+            "settings.head": 2.1
+          },
+          "std": true
+        },
+        {
+          "label": "Sill 0.60 m, head 2.10 m (low, more light)",
+          "set": {
+            "settings.sill": 0.6,
+            "settings.head": 2.1
+          }
+        },
+        {
+          "label": "Sill 1.05 m, head 2.10 m (high)",
+          "set": {
+            "settings.sill": 1.05,
+            "settings.head": 2.1
+          }
+        }
+      ]
+    },
+    {
+      "id": "floors",
+      "topic": "Finishes",
+      "ask": "What floor finish in the bedrooms?",
+      "why": "Splits the flooring lines of the material list.",
+      "options": [
+        {
+          "label": "Carpet",
+          "set": {
+            "rooms.bed1.finish": "carpet",
+            "rooms.bed2.finish": "carpet"
+          },
+          "std": true
+        },
+        {
+          "label": "Laminate, same as the hall",
+          "set": {
+            "rooms.bed1.finish": "laminate",
+            "rooms.bed2.finish": "laminate"
+          }
+        },
+        {
+          "label": "Engineered wood",
+          "set": {
+            "rooms.bed1.finish": "engineered wood",
+            "rooms.bed2.finish": "engineered wood"
+          }
+        }
+      ]
+    }
+  ],
+  "decks": [
+    {
+      "id": "deck",
+      "name": "Deck",
+      "rect": [
+        3.94,
+        10.65,
+        7.19,
+        13.65
+      ],
+      "top": -0.05,
+      "boards": "x"
+    }
+  ],
+  "groundName": "Ground floor",
+  "levels": [
+    {
+      "id": "first",
+      "name": "First floor",
+      "rooms": [
+        {
+          "id": "bed3",
+          "name": "Bedroom 3",
+          "finish": "carpet",
+          "rects": [
+            [
+              0,
+              0,
+              3.55,
+              3.16
+            ]
+          ]
+        },
+        {
+          "id": "stairwell",
+          "name": "Landing",
+          "finish": "carpet",
+          "rects": [
+            [
+              3.65,
+              0,
+              4.55,
+              3.26
+            ],
+            [
+              2.5,
+              3.26,
+              6.89,
+              4.36
+            ],
+            [
+              3.3,
+              4.36,
+              5.1,
+              6.61
+            ]
+          ]
+        },
+        {
+          "id": "bed4",
+          "name": "Bedroom 4",
+          "finish": "carpet",
+          "rects": [
+            [
+              4.65,
+              0,
+              6.89,
+              3.16
+            ]
+          ]
+        },
+        {
+          "id": "bath2",
+          "name": "Bathroom 2",
+          "finish": "vinyl",
+          "rects": [
+            [
+              0,
+              3.26,
+              2.4,
+              6.61
+            ]
+          ]
+        },
+        {
+          "id": "linen",
+          "name": "Linen",
+          "finish": "carpet",
+          "rects": [
+            [
+              2.5,
+              4.46,
+              3.2,
+              6.61
+            ]
+          ]
+        },
+        {
+          "id": "study",
+          "name": "Study",
+          "finish": "engineered wood",
+          "rects": [
+            [
+              5.2,
+              4.46,
+              6.89,
+              6.61
+            ]
+          ]
+        },
+        {
+          "id": "main",
+          "name": "Main bedroom",
+          "finish": "carpet",
+          "rects": [
+            [
+              1.77,
+              6.71,
+              4.14,
+              10.35
+            ]
+          ]
+        },
+        {
+          "id": "bed5",
+          "name": "Bedroom 5",
+          "finish": "carpet",
+          "rects": [
+            [
+              4.24,
+              6.71,
+              6.89,
+              10.35
+            ]
+          ]
+        }
+      ],
+      "openings": [
+        {
+          "id": "d2-bed3",
+          "type": "door",
+          "from": "stairwell",
+          "to": "bed3",
+          "at": 3.0,
+          "width": 0.762
+        },
+        {
+          "id": "d2-bed4",
+          "type": "door",
+          "from": "stairwell",
+          "to": "bed4",
+          "at": 5.6,
+          "width": 0.762
+        },
+        {
+          "id": "d2-bath",
+          "type": "door",
+          "from": "stairwell",
+          "to": "bath2",
+          "at": 3.8,
+          "width": 0.762
+        },
+        {
+          "id": "d2-linen",
+          "type": "cupboard",
+          "from": "stairwell",
+          "to": "linen",
+          "at": 5.5,
+          "width": 0.6,
+          "swing": "out"
+        },
+        {
+          "id": "d2-study",
+          "type": "door",
+          "from": "stairwell",
+          "to": "study",
+          "at": 5.5,
+          "width": 0.762
+        },
+        {
+          "id": "d2-main",
+          "type": "door",
+          "from": "stairwell",
+          "to": "main",
+          "at": 3.72,
+          "width": 0.762
+        },
+        {
+          "id": "d2-bed5",
+          "type": "door",
+          "from": "stairwell",
+          "to": "bed5",
+          "at": 4.67,
+          "width": 0.762,
+          "hinge": "high"
+        },
+        {
+          "id": "w2-bed3",
+          "type": "window",
+          "room": "bed3",
+          "side": "bottom",
+          "at": 1.55,
+          "width": 1.0
+        },
+        {
+          "id": "w2-bed3-side",
+          "type": "window",
+          "room": "bed3",
+          "side": "left",
+          "at": 1.6,
+          "width": 0.9
+        },
+        {
+          "id": "w2-stair",
+          "type": "window",
+          "room": "stairwell",
+          "side": "bottom",
+          "at": 4.1,
+          "width": 0.6,
+          "sill": 1.2
+        },
+        {
+          "id": "w2-bed4",
+          "type": "window",
+          "room": "bed4",
+          "side": "bottom",
+          "at": 5.8,
+          "width": 1.2
+        },
+        {
+          "id": "w2-bed4-side",
+          "type": "window",
+          "room": "bed4",
+          "side": "right",
+          "at": 1.6,
+          "width": 1.0
+        },
+        {
+          "id": "w2-bath",
+          "type": "window",
+          "room": "bath2",
+          "side": "left",
+          "at": 4.6,
+          "width": 0.6,
+          "sill": 1.2
+        },
+        {
+          "id": "w2-study",
+          "type": "window",
+          "room": "study",
+          "side": "right",
+          "at": 5.5,
+          "width": 1.0
+        },
+        {
+          "id": "w2-main",
+          "type": "window",
+          "room": "main",
+          "side": "top",
+          "at": 3.0,
+          "width": 1.0
+        },
+        {
+          "id": "w2-main-side",
+          "type": "window",
+          "room": "main",
+          "side": "left",
+          "at": 8.5,
+          "width": 0.9
+        },
+        {
+          "id": "w2-bed5",
+          "type": "window",
+          "room": "bed5",
+          "side": "top",
+          "at": 5.6,
+          "width": 1.2
+        },
+        {
+          "id": "w2-bed5-side",
+          "type": "window",
+          "room": "bed5",
+          "side": "right",
+          "at": 8.5,
+          "width": 1.0
+        }
+      ],
+      "fixtures": [
+        {
+          "id": "bath2-tub",
+          "type": "bath",
+          "room": "bath2",
+          "rect": [
+            0,
+            5.91,
+            1.7,
+            6.61
+          ],
+          "h": 0.55
+        },
+        {
+          "id": "bath2-wc",
+          "type": "wc",
+          "room": "bath2",
+          "rect": [
+            1.6,
+            3.26,
+            2.0,
+            3.91
+          ],
+          "h": 0.42
+        },
+        {
+          "id": "bath2-basin",
+          "type": "basin",
+          "room": "bath2",
+          "rect": [
+            0.4,
+            3.26,
+            0.95,
+            3.7
+          ],
+          "h": 0.85
+        }
+      ]
+    }
+  ]
+}

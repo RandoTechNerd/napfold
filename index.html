@@ -1,0 +1,1557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="fpl-proxy" content="">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Napfold">
+<meta property="og:title" content="Napfold: draw it on a napkin, fold it into a building">
+<meta property="og:description" content="Photograph a hand sketch. Napfold reads it and hands back proper drawings, a 3D model and a material list you can price.">
+<meta property="og:url" content="https://napfold.com/">
+<meta property="og:image" content="https://napfold.com/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A paper model of a four-storey building with balconies, rooftop terrace and dimensions, beside the headline Draw it on a napkin. Fold it into a building.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://napfold.com/og.png">
+<title>Napfold</title>
+<link rel="icon" type="image/svg+xml" href="napfold/favicon.svg">
+<script type="importmap">
+{ "imports": {
+  "three": "/node_modules/three/build/three.module.js",
+  "three/addons/": "/node_modules/three/examples/jsm/",
+  "@anthropic-ai/sdk": "https://esm.sh/@anthropic-ai/sdk@1.20.0"
+} }
+</script>
+<style>
+  :root { color-scheme: light; --bg:#f4f7fc; --panel:#ffffff; --raised:#eef3fc; --line:#dfe6f3; --line2:#c9d5ee; --text:#1b2538; --dim:#5b6780; --acc:#1f4fd8; --acc2:#163ca8; --warn:#b26a00; --ok:#1a7f37; --navy:#0b1d3f; --r:8px; }
+  * { box-sizing: border-box; } [hidden] { display:none !important; }
+  body { margin:0; font:14px/1.45 "Segoe UI", system-ui, -apple-system, Arial, sans-serif; background:var(--bg); color:var(--text); accent-color:var(--acc); }
+  button, select, input, textarea { font:inherit; color:inherit; }
+  svg.i { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; }
+  :focus-visible { outline:2px solid var(--acc); outline-offset:1px; }
+  header { display:flex; align-items:center; gap:10px; padding:10px 20px; border-bottom:1px solid var(--line); background:var(--panel); }
+  header .brand { display:flex; align-items:center; gap:9px; font-size:17px; font-weight:700; color:var(--navy); text-decoration:none; margin-right:10px; letter-spacing:-.01em; }
+  header .brand svg { width:24px; height:24px; }
+  header .sp, .tabs .sp, .bar3d .sp { flex:1; }
+  .btn { display:inline-flex; align-items:center; gap:7px; height:32px; padding:0 12px; background:var(--raised); border:1px solid var(--line); border-radius:var(--r); cursor:pointer; white-space:nowrap; transition:background .12s, border-color .12s; }
+  .btn:hover { background:#e6edfa; border-color:var(--line2); }
+  .btn.primary { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .btn.primary:hover { background:var(--acc2); }
+  .btn:disabled { opacity:.45; cursor:default; }
+  .btn.icon { width:32px; padding:0; justify-content:center; }
+  select.btn { padding:0 8px; }
+  main { display:grid; grid-template-columns: 360px 1fr; gap:16px; padding:14px 20px; height:calc(100vh - 53px); }
+  .col { display:flex; flex-direction:column; gap:14px; min-height:0; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px; }
+  .card h2 { font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); margin:0 0 10px; font-weight:600; }
+  #sketch img { width:100%; max-height:24vh; object-fit:contain; border-radius:6px; display:block; background:#fff; }
+  #walk { flex:1; overflow:auto; }
+  .progress { height:4px; background:var(--line); border-radius:2px; margin-bottom:12px; overflow:hidden; }
+  .progress i { display:block; height:100%; background:var(--acc); }
+  .topic { font-size:12px; color:var(--dim); margin-bottom:4px; }
+  .topic.warn { color:var(--warn); }
+  .ask { font-size:15px; font-weight:600; margin:0 0 6px; }
+  .why { color:var(--dim); font-size:13px; margin:0 0 12px; }
+  .opts { display:flex; flex-direction:column; gap:8px; }
+  .opts button { text-align:left; padding:9px 12px; border-radius:var(--r); border:1px solid var(--line); background:var(--raised); cursor:pointer; }
+  .opts button:hover { border-color:var(--line2); background:var(--raised); }
+  .opts button.on { border-color:var(--acc); background:rgba(31,79,216,.08); }
+  .opts button { display:flex; align-items:center; gap:8px; }
+  .std { margin-left:auto; flex:none; font-size:11px; padding:1px 7px; border-radius:999px; border:1px solid var(--line2); color:var(--dim); }
+  .stdbar { display:flex; flex-direction:column; align-items:stretch; gap:8px; margin-top:12px; padding:10px; border:1px dashed var(--line2); border-radius:var(--r); color:var(--dim); font-size:13px; }
+  .stdbar .btn { justify-content:center; height:30px; }
+  .nav { display:flex; justify-content:space-between; margin-top:12px; }
+  .answered { margin-top:14px; border-top:1px solid var(--line); padding-top:10px; font-size:13px; }
+  .answered div { display:flex; justify-content:space-between; gap:10px; padding:3px 0; color:var(--dim); cursor:pointer; }
+  .answered div span:last-child { color:var(--text); text-align:right; }
+  .done { color:var(--ok); font-weight:600; }
+  .redraw { margin-top:10px; font-size:13px; color:var(--warn); }
+  .right { display:flex; flex-direction:column; min-height:0; min-width:0; }
+  .tabs { display:flex; gap:8px; align-items:center; margin-bottom:10px; }
+  .tabbar { display:flex; background:var(--panel); border:1px solid var(--line); border-radius:var(--r); padding:3px; gap:2px; }
+  .tabbar button { display:inline-flex; align-items:center; gap:7px; height:26px; padding:0 12px; background:none; border:0; border-radius:6px; color:var(--dim); cursor:pointer; }
+  .tabbar button:hover { color:var(--text); background:var(--raised); }
+  .tabbar button.on { color:var(--text); background:var(--raised); box-shadow:inset 0 0 0 1px var(--line2); }
+  .pane { flex:1; min-height:0; overflow:auto; background:var(--panel); border:1px solid var(--line); border-radius:10px; position:relative; }
+  #p-3d { overflow:hidden; }
+  #view3d { position:absolute; inset:0; }
+  #roof-menu.flip { left:auto; right:0; }
+  .pickchip { position:absolute; left:50%; bottom:14px; transform:translateX(-50%); z-index:3; display:flex; align-items:center; gap:10px; background:var(--panel); border:1px solid var(--line2); border-radius:10px; padding:6px 6px 6px 12px; box-shadow:0 8px 24px rgba(0,0,0,.25); max-width:calc(100% - 24px); }
+  .pickchip span { color:var(--dim); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pickchip .btn { height:30px; }
+  .menu .tick { display:grid; place-items:center; width:18px; height:18px; border-radius:4px; border:1.5px solid var(--line2); flex:none; }
+  .menu .tick.on { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .menu .tick svg { width:12px; height:12px; }
+  .bar3d { position:absolute; left:12px; right:12px; top:12px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; z-index:2; pointer-events:none; }
+  .bar3d > * { pointer-events:auto; }
+  .ls { display:none; }
+  #levelpick { display:none; }
+  .seg { display:flex; background:var(--panel); border:1px solid var(--line); border-radius:var(--r); padding:3px; gap:2px; box-shadow:0 2px 10px rgba(11,29,63,.10); }
+  .seg button { display:inline-flex; align-items:center; gap:6px; height:26px; padding:0 10px; background:none; border:0; border-radius:6px; color:var(--dim); cursor:pointer; }
+  .seg button:hover { color:var(--text); background:var(--raised); }
+  .seg button.on { color:#fff; background:var(--acc); }
+  .chip { display:flex; align-items:center; gap:8px; height:34px; background:var(--panel); border:1px solid var(--line); border-radius:var(--r); padding:0 10px; color:var(--dim); box-shadow:0 2px 10px rgba(11,29,63,.10); }
+  .chip input[type=range] { width:110px; }
+  .chip span { color:var(--text); font-variant-numeric:tabular-nums; min-width:44px; }
+  .sheetbar { position:sticky; top:0; z-index:2; padding:10px; display:flex; justify-content:center; background:linear-gradient(var(--panel), transparent); }
+  .summary b { color:var(--text); font-weight:600; }
+  .summary span { color:var(--dim); min-width:0; padding-left:8px; border-left:1px solid var(--line); }
+  .toggle.on { color:#fff; background:var(--acc); border-color:var(--acc); }
+  #p-blueprint svg { width:100%; height:auto; display:block; }
+  #p-materials { padding:6px 18px 18px; }
+  #p-materials h3 { font-size:14px; margin:18px 0 6px; }
+  .mathead { display:flex; align-items:center; gap:10px; margin:12px 0 4px; color:var(--dim); }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  td, th { padding:5px 8px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+  th { color:var(--dim); font-weight:500; }
+  td.q { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  td.n { color:var(--dim); }
+  th.pc, td.pc { text-align:right; width:110px; }
+  #p-materials td:first-child { min-width:220px; }
+  input.price, input.rate { width:96px; text-align:right; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:4px 6px; font:inherit; font-variant-numeric:tabular-nums; }
+  input.price:focus, input.rate:focus { outline:2px solid var(--acc); outline-offset:-1px; }
+  .mathead .sp { flex:1; } .mathead label.btn { cursor:pointer; }
+  .totals { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; margin:12px 0 4px; }
+  .totals > div { border:1px solid var(--line); border-radius:10px; padding:10px 12px; min-width:0; }
+  .totals small { display:block; color:var(--dim); } .totals b { display:block; font-size:18px; margin:2px 0; font-variant-numeric:tabular-nums; overflow:hidden; text-overflow:ellipsis; } .totals span { color:var(--dim); font-size:12px; }
+  pre { margin:0; padding:16px; font:12px/1.5 Consolas, monospace; white-space:pre; color:var(--text); }
+  .hide { display:none !important; }
+  .menu.drop { top:calc(100% + 6px); right:auto; left:0; width:300px; }
+  .swatches { display:grid; grid-template-columns:1fr 1fr; gap:4px; }
+  .menu .sw { display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:6px; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .menu .sw i { flex:none; width:18px; height:18px; border-radius:4px; border:1px solid rgba(11,29,63,.18); }
+  .menu .sw.on { background:var(--raised); outline:1.5px solid var(--acc); }
+  /* export menu */
+  .menuwrap { position:relative; }
+  #export-menu { max-height:calc(100vh - 150px); overflow-y:auto; }
+  .menu { position:absolute; right:0; top:calc(100% + 6px); width:330px; background:var(--panel); border:1px solid var(--line2); border-radius:10px; padding:6px; box-shadow:0 12px 32px rgba(0,0,0,.45); z-index:20; }
+  .menu h4 { margin:6px 10px 6px; font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); font-weight:600; }
+  .menu button { display:flex; align-items:center; gap:12px; width:100%; padding:8px 10px; background:none; border:0; border-radius:7px; text-align:left; cursor:pointer; }
+  .menu button:hover, .menu button:focus-visible { background:var(--raised); outline:none; }
+  .menu .ico { display:grid; place-items:center; width:30px; height:30px; border-radius:7px; background:var(--raised); border:1px solid var(--line); color:var(--text); }
+  .menu b { display:block; font-weight:500; }
+  .menu small { color:var(--dim); font-size:12px; }
+  .menu .ext { margin-left:auto; color:var(--dim); font:11px Consolas, monospace; }
+  .menu hr { border:0; border-top:1px solid var(--line); margin:6px 4px; }
+  .toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:var(--raised); border:1px solid var(--line2); border-radius:8px; padding:8px 14px; font-size:13px; box-shadow:0 8px 24px rgba(0,0,0,.4); z-index:50; }
+  dialog { background:var(--panel); color:var(--text); border:1px solid var(--line2); border-radius:12px; padding:20px; width:min(560px, 92vw); }
+  dialog::backdrop { background:rgba(11,29,63,.35); }
+  .lockchip.on { color:var(--ok); border-color:#b7dfc3; background:#effaf2; }
+  #lock-status.err { color:#b42318; } #lock-status.ok { color:var(--ok); }
+  dialog.wide { width:min(1100px, 96vw); max-height:94vh; overflow:auto; }
+  .ph-head { display:flex; justify-content:space-between; align-items:center; } .ph-head h3 { margin:0; }
+  .ph-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); gap:16px; margin-top:6px; }
+  @media (max-width:820px) { .ph-grid { grid-template-columns:1fr; } }
+  .ph-frame { position:relative; border:1px solid var(--line); border-radius:10px; background:var(--raised); aspect-ratio:16/10; display:grid; place-items:center; overflow:hidden; }
+  .ph-frame img, .ph-frame canvas { width:100%; height:100%; object-fit:contain; display:block; }
+  .ph-frame canvas { cursor:crosshair; }
+  .ph-empty { color:var(--dim); font-size:13px; }
+  .ph-chips { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0 8px; }
+  .ph-chips button { font:inherit; font-size:12.5px; padding:5px 10px; border-radius:999px; border:1px solid var(--line2); background:#fff; cursor:pointer; color:var(--text); }
+  .ph-chips button:hover { border-color:var(--acc); color:var(--acc); }
+  #ph-prompt { width:100%; min-height:72px; resize:vertical; }
+  .ph-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:8px; }
+  .ph-keep { display:flex; gap:6px; align-items:center; font-size:13px; color:var(--dim); }
+  .ph-demo { display:flex; gap:12px; align-items:flex-start; background:#eef3ff; border:1px solid #c9d6f6; border-radius:10px; padding:10px 12px; margin:8px 0 4px; font-size:13px; color:var(--text); }
+  .ph-demo .i { color:var(--acc); margin-top:2px; } .ph-demo div { flex:1; } .ph-demo a { color:var(--acc); font-weight:600; }
+  .ph-frame video { width:100%; height:100%; object-fit:contain; background:#000; display:block; }
+  #ph-video:disabled { background:#c9d2e3; border-color:#c9d2e3; color:#fff; cursor:not-allowed; opacity:.8; }
+  .ph-hist { display:flex; gap:6px; margin-top:10px; overflow-x:auto; }
+  .ph-hist img { height:54px; border-radius:6px; border:2px solid transparent; cursor:pointer; }
+  .ph-hist img.on { border-color:var(--acc); }
+  #ph-status.err { color:#b42318; }
+  .np-drop { display:flex; flex-direction:column; align-items:center; gap:4px; text-align:center; padding:22px 14px; border:1.5px dashed var(--line2); border-radius:10px; background:var(--raised); cursor:pointer; transition:background .15s, border-color .15s; }
+  .np-drop .i { width:26px; height:26px; color:var(--acc); }
+  .np-drop b { font-size:15px; } .np-drop > span { color:var(--dim); font-size:13px; }
+  .np-drop .np-btns { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; justify-content:center; }
+  .np-drop.over, body.dragging .np-drop { background:#e3ebff; border-color:var(--acc); }
+  body.dragging::after { content:"Drop the sketch to read it"; position:fixed; inset:12px; border:2px dashed var(--acc); border-radius:14px; background:rgba(31,79,216,.08); display:grid; place-items:center; font:600 20px/1 "Segoe UI", system-ui, sans-serif; color:var(--acc); z-index:50; pointer-events:none; }
+  @media (hover:hover) and (pointer:fine) { #np-cam-btn { display:none; } }
+  dialog h3 { margin:0 0 10px; font-size:16px; }
+  dialog input[type=password], dialog textarea, dialog input[type=text] { width:100%; background:var(--bg); border:1px solid var(--line); border-radius:var(--r); padding:8px; }
+  dialog textarea { min-height:60px; resize:vertical; }
+  dialog .row { display:flex; gap:8px; justify-content:flex-end; margin-top:14px; }
+  .note { color:var(--dim); font-size:12px; margin:6px 0; }
+  #np-preview { width:100%; max-height:240px; object-fit:contain; background:#fff; border-radius:6px; margin:8px 0; }
+  .np-thumbs { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin:8px 0; }
+  .np-thumbs:empty { display:none; }
+  .np-thumbs figure { position:relative; margin:0; aspect-ratio:4/3; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#fff; display:grid; place-items:center; font-size:12px; color:var(--dim); }
+  .np-thumbs img { width:100%; height:100%; object-fit:cover; }
+  .np-thumbs button { position:absolute; top:4px; right:4px; width:22px; height:22px; border-radius:50%; border:0; background:rgba(11,29,63,.75); color:#fff; font-size:14px; line-height:22px; padding:0; cursor:pointer; }
+  #np-addr { margin-top:8px; }
+  .pr-row { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; margin:10px 0; font-size:14px; }
+  .pr-row > b { width:64px; } .pr-row label { display:flex; gap:6px; align-items:center; } .pr-row small { color:var(--dim); }
+  .np-ground { display:flex; gap:8px; align-items:flex-start; margin-top:8px; font-size:13px; line-height:1.4; }
+  .np-ground input { margin-top:2px; flex:none; } .np-ground small { color:var(--dim); }
+  #np-status { margin-top:8px; font-size:13px; }
+  #np-status.err { color:#c62828; }
+  /* editor */
+  #p-edit { display:flex; flex-direction:column; }
+  #p-edit.hide { display:none !important; }
+  .edbar { display:flex; align-items:center; gap:10px; padding:10px 12px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  .edhint { color:var(--dim); font-size:13px; }
+  .edwrap { flex:1; min-height:0; display:grid; grid-template-columns:1fr 240px; }
+  #edhost svg { touch-action:none; }
+  #edhost { position:relative; min-height:0; padding:10px; }
+  .edsvg { width:100%; height:100%; display:block; }
+  .ed-wall { fill:#7d8aa3; }
+  /* Basic | Takeoff switch, and the take-off look of the editor: each condition has its own colour */
+  #modeseg button { height:26px; }
+  .edsvg.takeoff .ed-wall { fill:var(--to-ext); }
+  .edsvg.takeoff .ed-room[data-fin="carpet"] rect { fill:var(--to-carpet); stroke:var(--to-carpet); }
+  .edsvg.takeoff .ed-room[data-fin="laminate"] rect { fill:var(--to-laminate); stroke:var(--to-laminate); }
+  .edsvg.takeoff .ed-room[data-fin="engineered wood"] rect { fill:var(--to-wood); stroke:var(--to-wood); }
+  .edsvg.takeoff .ed-room[data-fin="vinyl"] rect { fill:var(--to-vinyl); stroke:var(--to-vinyl); }
+  .edsvg.takeoff .ed-room:hover rect { filter:brightness(.96); }
+  .edsvg.takeoff .ed-room.sel rect { filter:brightness(.9); }
+  :root { --to-ext:#1f4fd8; --to-int:#7d8aa3; --to-carpet:#eadff8; --to-laminate:#fbe9c9; --to-wood:#f2d6bb; --to-vinyl:#d3eef1; --to-door:#1f4fd8; --to-win:#5aa7e8; --to-roof:#9b5a3c; }
+  .to-list { display:grid; gap:2px; margin:0 0 12px; }
+  .to-row { display:grid; grid-template-columns:14px 1fr auto; gap:8px; align-items:center; padding:6px 0; border-bottom:1px solid var(--line); font-size:13px; }
+  .to-row .sw { width:14px; height:14px; border-radius:3px; border:1px solid rgba(11,29,63,.15); }
+  .to-row .sw.line { height:4px; border:0; border-radius:2px; }
+  .to-row b { font-variant-numeric:tabular-nums; font-weight:600; white-space:nowrap; text-align:right; }
+  .to-row small { display:block; color:var(--dim); font-size:11px; }
+  .to-money { display:grid; grid-template-columns:1fr auto; gap:4px 10px; font-size:13px; margin:4px 0 10px; }
+  .to-money b { text-align:right; font-variant-numeric:tabular-nums; }
+  .avgtag { display:inline-block; margin-left:6px; padding:0 5px; border-radius:4px; background:#fff3d6; color:#8a5a00; font-size:10px; font-weight:600; line-height:16px; vertical-align:1px; cursor:help; }
+  .btn.instant { gap:6px; cursor:pointer; } .btn.instant input { margin:0; accent-color:var(--acc); }
+  #p-materials .instant-note { margin:8px 0 0; }
+  #p-materials ul.srcs { columns:2; } #p-materials ul.srcs a { color:var(--acc); }
+  .to-money .tot { font-weight:700; border-top:1px solid var(--line2); padding-top:4px; }
+  .edpanel .to-h { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); margin:14px 0 4px; }
+  .edpanel .to-btns { display:flex; gap:6px; flex-wrap:wrap; }
+  .ed-room rect { fill:#f6f8fd; stroke:#f6f8fd; stroke-width:0.01; cursor:pointer; }
+  .ed-room:hover rect { fill:#eaf0fc; stroke:#eaf0fc; }
+  .ed-room.sel rect { fill:#d8e4fb; stroke:#d8e4fb; }
+  .ed-void { fill:#ffffff; stroke:#e3a33b; stroke-width:0.03; stroke-dasharray:0.12 0.08; }
+  .ed-fix { fill:none; stroke:#97a3b8; stroke-width:0.02; pointer-events:none; }
+  .ed-door { fill:#1f4fd8; opacity:.85; pointer-events:none; }
+  .ed-win { fill:#5aa7e8; pointer-events:none; }
+  .ed-name { fill:#0b1d3f; text-anchor:middle; font-weight:600; pointer-events:none; font-family:"Segoe UI", system-ui, sans-serif; }
+  .ed-size { fill:#5b6780; text-anchor:middle; pointer-events:none; font-family:"Segoe UI", system-ui, sans-serif; }
+  .ed-grab { stroke:transparent; stroke-width:0.22; }
+  .ed-grab.x { cursor:ew-resize; } .ed-grab.y { cursor:ns-resize; }
+  .ed-grab:hover, .ed-grab.active { stroke:rgba(31,79,216,.7); }
+  .ed-grab.out:hover, .ed-grab.out.active { stroke:rgba(227,163,59,.85); }
+  .ed-tip { position:absolute; pointer-events:none; background:var(--raised); border:1px solid var(--line2); border-radius:6px; padding:4px 8px; font-size:12px; white-space:nowrap; }
+  .ed-tip.bad { color:#c62828; }
+  .edpanel { border-left:1px solid var(--line); padding:14px; overflow:auto; }
+  .edpanel h4 { margin:0 0 10px; font-size:14px; }
+  .edpanel label { display:block; font-size:12px; color:var(--dim); margin:10px 0 4px; }
+  .edpanel input, .edpanel select { width:100%; height:32px; background:var(--bg); border:1px solid var(--line); border-radius:var(--r); padding:0 8px; }
+  .edpanel .row2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .edpanel .err { color:#c62828; font-size:12px; margin-top:8px; min-height:16px; }
+  .ed-bg { fill:#ffffff; }
+  .ed-grid { stroke:#eef2f9; stroke-width:0.01; } .ed-grid.m { stroke:#e0e7f3; stroke-width:0.015; }
+  .ed-room.merge rect { fill:#fff1d6; stroke:#fff1d6; }
+  .ed-fx rect { fill:rgba(31,79,216,.06); stroke:#8b97ad; stroke-width:0.025; cursor:move; }
+  .ed-fx line { stroke:#8b97ad; stroke-width:0.015; pointer-events:none; }
+  .ed-fx .ed-arrow { stroke:#0b1d3f; stroke-width:0.03; } .ed-fx .ed-arrowhead { fill:#0b1d3f; }
+  .ed-fx .ed-tread { fill:none; stroke:#0b1d3f; stroke-width:0.012; opacity:.7; }
+  .ed-fx .ed-stairbad { fill:rgba(178,106,0,.12); stroke:#b26a00; stroke-width:0.03; stroke-dasharray:0.1 0.06; }
+  .note.ok { color:var(--ok); } .note.warn { color:var(--warn); }
+  .ed-fx.sel rect { stroke:var(--acc); stroke-width:0.05; }
+  .ed-op { cursor:grab; } .ed-op .hit { fill:transparent; }
+  .ed-op .gap { fill:#f6f8fd; } .ed-op.win .gap { fill:#eef6fe; stroke:#5aa7e8; stroke-width:0.02; }
+  .ed-op .leaf { stroke:#1f4fd8; stroke-width:0.035; stroke-linecap:round; pointer-events:none; } .ed-op .swing { fill:none; stroke:#1f4fd8; stroke-width:0.014; stroke-dasharray:0.05 0.04; pointer-events:none; }
+  .ed-op .pane { stroke:#5aa7e8; stroke-width:0.02; pointer-events:none; }
+  .ed-op:hover .gap { fill:#e3ecfb; } .ed-op.sel .gap { fill:#d8e4fb; stroke:#1f4fd8; stroke-width:0.03; }
+  .ed-ophandle { fill:#fff; stroke:#1f4fd8; stroke-width:0.03; cursor:ew-resize; }
+  .ed-corner { fill:#fff; stroke:#7d8aa3; stroke-width:0.02; cursor:move; opacity:0; transition:opacity .15s; }
+  .edsvg:hover .ed-corner { opacity:.85; } .ed-corner:hover { fill:#1f4fd8; stroke:#1f4fd8; opacity:1; }
+  .ed-dims { pointer-events:none; } .ed-dim { stroke:#1f4fd8; stroke-width:0.016; } .ed-dim.x { stroke-width:0.01; opacity:.55; } .ed-dim.t { stroke-width:0.026; }
+  .ed-dimbg { fill:#ffffff; stroke:#1f4fd8; stroke-width:0.012; } .ed-dimtxt { font:600 0.15px "Segoe UI", system-ui, sans-serif; fill:#1f4fd8; text-anchor:middle; }
+  .ed-fx .d { fill:none; stroke:#8b97ad; stroke-width:0.016; pointer-events:none; }
+  .ed-ghost { fill:rgba(31,79,216,.12); stroke:var(--acc); stroke-width:0.04; stroke-dasharray:0.15 0.1; }
+  .ep-parked { margin-top:18px; padding-top:14px; border-top:1px solid var(--line); }
+  .ep-parked h5 { margin:0 0 2px; font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); }
+  .ep-parked .pk { display:flex; align-items:center; gap:8px; padding:7px 8px; margin-top:6px; border:1px solid var(--line); border-radius:8px; background:var(--panel); cursor:grab; user-select:none; touch-action:none; }
+  .ep-parked .pk:hover { border-color:var(--acc); background:var(--raised); }
+  .ep-parked .grip { color:var(--dim); } .ep-parked .nm { flex:1; font-weight:600; font-size:13px; } .ep-parked .sz { color:var(--dim); font-size:11px; }
+  .ep-parked .x { border:0; background:none; color:var(--dim); font-size:16px; line-height:1; cursor:pointer; padding:0 2px; } .ep-parked .x:hover { color:#c62828; }
+  .pk-ghost { position:fixed; z-index:50; pointer-events:none; padding:6px 10px; border-radius:8px; background:var(--acc); color:#fff; font:600 12px/1 "Segoe UI", system-ui, sans-serif; box-shadow:0 8px 20px -8px rgba(11,29,63,.5); }
+  .pk-ghost.bad { background:#c62828; }
+  .ed-splitline { stroke:#e3a33b; stroke-width:0.06; stroke-dasharray:0.15 0.1; }
+  .edsvg.tool-room, .edsvg.tool-split { cursor:crosshair; } .edsvg.tool-door, .edsvg.tool-window, .edsvg.tool-stairs { cursor:copy; }
+  .ep-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  .btn.danger { color:#c62828; border-color:#f1c4c4; }
+  .btn.danger:hover { background:#fdecec; }
+  .toast.bad { color:#c62828; border-color:#f1c4c4; }
+  #edtools button { gap:6px; }
+  /* tablet: narrower side column, editor panel slimmer */
+  @media (max-width: 1100px) {
+    main { grid-template-columns: 300px 1fr; gap:12px; padding:12px; }
+    .edwrap { grid-template-columns:1fr 210px; }
+    .tabbar button { padding:0 9px; }
+  }
+  /* phone: one column, the house first, the walkthrough under it; the page scrolls */
+  @media (max-width: 760px) {
+    header { padding:8px 10px; gap:6px; flex-wrap:wrap; }
+    header .brand { font-size:15px; margin-right:auto; }
+    header .sp { display:none; }
+    #plan-pick { order:3; flex:1; min-width:0; }
+    #new-btn { order:4; }
+    main { display:flex; flex-direction:column; height:auto; padding:10px; gap:10px; }
+    .right { order:1; height:78vh; min-height:420px; }
+    .col { order:2; }
+    #sketch img { max-height:30vh; }
+    .tabs { overflow-x:auto; scrollbar-width:none; }
+    .tabs::-webkit-scrollbar { display:none; }
+    .tabbar { flex:none; }
+    .tabbar button { padding:0 10px; }
+    .tabbar button svg + * , .tabbar button { font-size:13px; }
+    /* the tabs fit beside the export button: icons only, the open tab keeps its name */
+    .tabbar button:not(.on) { font-size:0; gap:0; padding:0 11px; }
+    .tabbar button:not(.on) { padding:0 8px; }
+    #modeseg { flex:none; padding:2px; } #modeseg button { padding:0 7px; font-size:12px; }
+    .tabs { overflow-x:visible; }
+    /* 3D controls on a phone: icons only, spread across the top, see-through so the model shows behind them */
+    .bar3d { left:8px; right:8px; top:8px; gap:5px; justify-content:space-between; }
+    .bar3d .seg, .bar3d .btn, .bar3d .chip { background:rgba(255,255,255,.62); -webkit-backdrop-filter:blur(10px) saturate(1.4); backdrop-filter:blur(10px) saturate(1.4); border-color:rgba(255,255,255,.7); box-shadow:0 4px 14px -6px rgba(11,29,63,.25); }
+    .bar3d .seg button.on, .bar3d .btn.toggle.on { background:rgba(31,79,216,.92); color:#fff; border-color:transparent; }
+    #viewseg button, #photo-btn { font-size:0; gap:0; padding:0 9px; }
+    .bar3d .btn.icon, #photo-btn { width:40px !important; height:40px !important; padding:0; justify-content:center; }
+    #viewseg button { height:34px; }
+    .bar3d svg.i { width:19px; height:19px; }
+    #summary, .bar3d .sp { display:none; }
+    /* floors: one dropdown chip in the same row instead of a full-width row of buttons */
+    #levelseg { display:none !important; }
+    #levelpick:not(.hide) { display:inline-flex; position:relative; height:40px; padding:0 6px 0 8px; gap:3px; align-items:center; font-weight:700; font-size:14px; color:var(--text, #1b2538); }
+    #levelpick .chev { width:14px !important; height:14px !important; opacity:.6; }
+    #levelpick select { position:absolute; inset:0; width:100%; height:100%; opacity:0; font-size:16px; cursor:pointer; }
+    #cutchip { order:6; width:100%; }
+    #cutchip input { flex:1; }
+    .bar3d label.chip[title="Time of day"] { display:none; }
+    .lf { display:none; } .ls { display:inline; }
+    .edbar { overflow-x:auto; scrollbar-width:none; padding:8px; }
+    .edbar .seg, .edbar button { flex:none; white-space:nowrap; }
+    .edwrap { grid-template-columns:1fr; grid-template-rows:1fr auto; }
+    .edpanel { max-height:34vh; overflow:auto; border-left:0; border-top:1px solid var(--line); }
+    .totals { grid-template-columns:1fr; }
+    #p-materials { padding:4px 10px 12px; }
+    #p-materials td.n, #p-materials th:nth-child(4) { display:none; }
+    #p-materials td:first-child { min-width:0; }
+    .mathead { flex-wrap:wrap; }
+    .menu { width:min(330px, calc(100vw - 24px)); }
+    .menu.drop { left:auto; right:-40px; }
+  }
+  /* touch: bigger targets */
+  @media (pointer: coarse) {
+    .btn, .tabbar button { min-height:38px; }
+    .opts button { min-height:44px; }
+  }
+  /* the start screen (?start=new): one clear first step */
+  #start { position:fixed; inset:var(--hdr, 54px) 0 0 0; z-index:15; background:var(--bg, #f6f8fc); overflow:auto; display:grid; place-items:start center; padding:40px 16px; }
+  #start[hidden] { display:none; }
+  .start-card { width:min(720px, 100%); text-align:center; }
+  .start-card h1 { font-size:34px; margin:10px 0 8px; letter-spacing:-.02em; }
+  .start-lede { color:var(--dim); font-size:16px; margin:0 auto 26px; max-width:560px; line-height:1.55; }
+  .start-drop { border:2px dashed #b9c7e6; border-radius:18px; padding:38px 20px; background:var(--panel, #fff); display:grid; gap:6px; justify-items:center; }
+  .start-drop.over { border-color:var(--acc, #1f4fd8); background:#eef3ff; }
+  .start-drop svg.big { width:42px; height:42px; color:var(--acc, #1f4fd8); margin-bottom:4px; }
+  .start-drop b { font-size:18px; } .start-drop span { color:var(--dim); }
+  .start-btns { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin-top:14px; }
+  .start-btns .btn { height:46px; padding:0 20px; font-size:15px; }
+  .start-steps { list-style:none; padding:0; margin:26px 0 0; display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; text-align:left; }
+  .start-steps li { display:flex; gap:10px; align-items:center; color:var(--dim); font-size:14px; }
+  .start-steps b { font-size:24px; font-weight:800; color:var(--acc, #1f4fd8); }
+  .start-foot { margin-top:26px; color:var(--dim); font-size:14px; }
+  .start-foot a { color:var(--acc, #1f4fd8); }
+  .linkbtn { background:none; border:0; padding:0; color:var(--acc, #1f4fd8); font:inherit; cursor:pointer; text-decoration:underline; }
+  body.starting #plan-pick, body.starting #share-btn, body.starting #new-btn { display:none; }
+  @media (hover:hover) and (pointer:fine) { #start-cam { display:none; } }
+  @media (max-width: 760px) { #start { padding:22px 12px; } .start-steps { grid-template-columns:1fr; } .start-card h1 { font-size:27px; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 21h14"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9.5" rx="1.8"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol><symbol id="i-unlock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9.5" rx="1.8"/><path d="M8 11V8a4 4 0 0 1 7.6-1.7"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol><symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.5"/></symbol><symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 7 8.5-7"/></symbol><symbol id="i-link2" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9"/><path d="m17 6 3 3"/><path d="m15 8 2 2"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
+  <symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="m3 7 9 5 9-5"/><path d="M12 12v10"/></symbol>
+  <symbol id="i-plan" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="1"/><path d="M3 12h7v9"/><path d="M14 3v6h7"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5"/><path d="m16 7 5 5-5 5"/></symbol>
+  <symbol id="i-roof" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M5 11v9h14v-9"/><path d="M3 7l4-3M21 7l-4-3" stroke-dasharray="2 2"/></symbol>
+  <symbol id="i-cut" viewBox="0 0 24 24"><path d="M3 13h18"/><path d="M5 13v7h14v-7"/><path d="M5 9V5h14v4" stroke-dasharray="2 2.5"/></symbol>
+  <symbol id="i-sofa" viewBox="0 0 24 24"><path d="M4 11V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3"/><path d="M2 13a2 2 0 0 1 4 0v2h12v-2a2 2 0 0 1 4 0v5H2z"/><path d="M5 18v2M19 18v2"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></symbol>
+  <symbol id="i-blender" viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></symbol>
+  <symbol id="i-umbrella" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 18 0z"/><path d="M12 3v1M12 12v6.5a2 2 0 0 1-4 0"/></symbol>
+  <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7.5" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/></symbol>
+  <symbol id="i-sheet" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h8M12 13v8"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="m10 13-2 2 2 2M14 13l2 2-2 2"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
+  <symbol id="i-t-select" viewBox="0 0 24 24"><path d="M4 3l7 17 2.5-7.5L21 10z"/></symbol>
+  <symbol id="i-t-room" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M12 9v6M9 12h6"/></symbol>
+  <symbol id="i-t-split" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M12 4v16" stroke-dasharray="2 2"/></symbol>
+  <symbol id="i-t-door" viewBox="0 0 24 24"><path d="M5 21V4h9v17"/><path d="M14 4a9 9 0 0 1 0 17" stroke-dasharray="2 2"/><circle cx="11" cy="13" r=".8"/></symbol>
+  <symbol id="i-t-window" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M12 4v16M4 12h16"/></symbol>
+  <symbol id="i-t-stairs" viewBox="0 0 24 24"><path d="M3 20h5v-5h5v-5h5V5h3"/></symbol>
+  <symbol id="i-t-prop" viewBox="0 0 24 24"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+</svg>
+<header>
+  <a class="brand" href="napfold/" title="Napfold home"><svg viewBox="6 6 52 52" aria-hidden="true"><clipPath id="ab"><rect x="8" y="8" width="48" height="48" rx="7"/></clipPath><g clip-path="url(#ab)"><rect x="8" y="8" width="48" height="48" fill="#a9c0f5"/><path d="M8 8V56H56Z" fill="#1f4fd8"/></g><path d="M17 47V17H24L40 38V17H47V47H40L24 26V47Z" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round"/><path d="M40 30A8 8 0 0 1 47 38" fill="none" stroke="#cfe0ff" stroke-width="1.8"/></svg>Napfold</a>
+  <select class="btn" id="plan-pick" title="Your plans"></select>
+  <select class="btn" id="ex-pick" title="Open one of the examples" hidden><option value="">See an example</option></select>
+  <button class="btn primary" id="new-btn"><svg class="i"><use href="#i-upload"/></svg>New from sketch</button>
+  <span class="sp"></span>
+  <div class="menuwrap"><button class="btn icon" id="share-btn" title="Share this plan" aria-haspopup="menu" aria-expanded="false"><svg class="i"><use href="#i-share"/></svg></button>
+    <div class="menu hide" id="share-menu" role="menu" style="width:260px">
+      <button role="menuitem" data-s="copy"><span class="ico"><svg class="i"><use href="#i-link2"/></svg></span><span><b>Copy link</b><small>The whole plan travels in the link</small></span></button>
+      <button role="menuitem" data-s="mail"><span class="ico"><svg class="i"><use href="#i-mail"/></svg></span><span><b>Email it</b><small>Opens your email with the link in</small></span></button>
+    </div></div>
+  <button class="btn lockchip" id="lock-btn" title="Demo: enter the access code to read your own sketches"><svg class="i"><use href="#i-lock"/></svg><span id="lock-label">Demo · Unlock</span></button>
+  <button class="btn" id="key-btn" title="API keys (Claude, Gemini)"><svg class="i"><use href="#i-key"/></svg>API key</button>
+</header>
+<section id="start" hidden aria-labelledby="start-h">
+  <div class="start-card">
+    <h1 id="start-h">Start your project</h1>
+    <p class="start-lede">Snap a photo of your sketch, or upload a scan or a PDF. Napfold reads it, asks about anything it is unsure of, and folds it into plans and a 3D model.</p>
+    <div class="start-drop" id="start-drop">
+      <svg class="i big"><use href="#i-upload"/></svg>
+      <b>Drop your sketch here</b>
+      <span>or paste it, or pick one</span>
+      <div class="start-btns">
+        <button class="btn primary" id="start-cam"><svg class="i"><use href="#i-camera"/></svg>Take a photo</button>
+        <button class="btn primary" id="start-file"><svg class="i"><use href="#i-upload"/></svg>Upload a sketch</button>
+      </div>
+    </div>
+    <ol class="start-steps"><li><b>1</b>Sketch rooms with sizes where you know them</li><li><b>2</b>Answer a few questions</li><li><b>3</b>Get plans, a 3D model and a material list</li></ol>
+    <p class="start-foot">Just looking? <button class="linkbtn" id="start-ex">Open an example</button> or pick one at the top. Questions: <a href="mailto:RandoTechNerd@gmail.com">RandoTechNerd@gmail.com</a></p>
+  </div>
+</section>
+<main>
+  <div class="col">
+    <div class="card" id="sketch"><h2>Sketch</h2><img id="sketch-img" alt="hand sketch"></div>
+    <div class="card" id="walk"><h2>Walkthrough</h2><div id="q"></div><div id="answered" class="answered"></div></div>
+  </div>
+  <div class="right">
+    <div class="tabs">
+      <div class="tabbar">
+        <button data-p="3d" class="on"><svg class="i"><use href="#i-cube"/></svg>3D</button>
+        <button data-p="edit"><svg class="i"><use href="#i-edit"/></svg>Edit</button>
+        <button data-p="blueprint"><svg class="i"><use href="#i-plan"/></svg>Blueprint</button>
+        <button data-p="materials"><svg class="i"><use href="#i-list"/></svg>Material list</button>
+        <button data-p="code"><svg class="i"><use href="#i-code"/></svg>BREPcode</button>
+      </div>
+      <div class="seg" id="modeseg" role="group" aria-label="Mode"><button data-m="basic" title="Shape the house: walls, rooms, doors, windows">Basic</button><button data-m="takeoff" title="Measure and price: quantities by colour and running totals on the plan">Takeoff</button></div>
+      <span class="sp"></span>
+      <div class="menuwrap">
+        <button class="btn icon" id="export-btn" title="Save or export" aria-haspopup="menu" aria-expanded="false"><svg class="i"><use href="#i-download"/></svg></button>
+        <div class="menu hide" id="export-menu" role="menu">
+          <h4>Save</h4>
+          <button role="menuitem" data-x="png"><span class="ico"><svg class="i"><use href="#i-image"/></svg></span><span><b>Image of this view</b><small>What the 3D view shows, at 2x size</small></span><span class="ext">.png</span></button>
+          <button role="menuitem" data-x="glb"><span class="ico"><svg class="i"><use href="#i-blender"/></svg></span><span><b>3D model for Blender</b><small>File &gt; Import &gt; glTF, named parts</small></span><span class="ext">.glb</span></button>
+          <button role="menuitem" data-x="blender"><span class="ico"><svg class="i"><use href="#i-blender"/></svg></span><span><b>Blender pack</b><small>House, plan and every prop model, for the render script</small></span><span class="ext">.zip</span></button>
+          <button role="menuitem" data-x="svg"><span class="ico"><svg class="i"><use href="#i-plan"/></svg></span><span><b>Blueprint</b><small>This A3 sheet</small></span><span class="ext">.svg</span></button>
+          <button role="menuitem" data-x="pdf"><span class="ico"><svg class="i"><use href="#i-plan"/></svg></span><span><b>Drawing set</b><small>Every plan, elevations, section. Print or save PDF</small></span><span class="ext">.pdf</span></button>
+          <button role="menuitem" data-x="csv"><span class="ico"><svg class="i"><use href="#i-sheet"/></svg></span><span><b>Material list</b><small>Opens in Excel or Sheets</small></span><span class="ext">.csv</span></button>
+          <hr>
+          <button role="menuitem" data-x="dxf"><span class="ico"><svg class="i"><use href="#i-file"/></svg></span><span><b>CAD floor plans</b><small>Opens in AutoCAD: Save As to get a .dwg</small></span><span class="ext">.dxf</span></button>
+          <button role="menuitem" data-x="ifc"><span class="ico"><svg class="i"><use href="#i-file"/></svg></span><span><b>BIM model (IFC4)</b><small>Revit, ArchiCAD: wall types, U-values, fire ratings</small></span><span class="ext">.ifc</span></button>
+          <button role="menuitem" data-x="gbxml"><span class="ico"><svg class="i"><use href="#i-sun"/></svg></span><span><b>Energy model</b><small>gbXML for OpenStudio, IES, HVAC sizing</small></span><span class="ext">.xml</span></button>
+          <button role="menuitem" data-x="cobie"><span class="ico"><svg class="i"><use href="#i-sheet"/></svg></span><span><b>COBie handover</b><small>Spaces, doors, windows, fittings</small></span><span class="ext">.xlsx</span></button>
+          <button role="menuitem" data-x="print"><span class="ico"><svg class="i"><use href="#i-cube"/></svg></span><span><b>3D print model</b><small>3MF or STL, with or without trees</small></span><span class="ext">.3mf</span></button>
+          <button role="menuitem" data-x="dae"><span class="ico"><svg class="i"><use href="#i-cube"/></svg></span><span><b>SketchUp model</b><small>File &gt; Import, COLLADA</small></span><span class="ext">.dae</span></button>
+          <button role="menuitem" data-x="brep"><span class="ico"><svg class="i"><use href="#i-file"/></svg></span><span><b>BREPcode model</b><small>Sliders for roof, cut, furniture</small></span><span class="ext">.js</span></button>
+          <button role="menuitem" data-x="plan"><span class="ico"><svg class="i"><use href="#i-code"/></svg></span><span><b>Plan file</b><small>Everything, with your answers</small></span><span class="ext">.json</span></button>
+        </div>
+      </div>
+    </div>
+    <div class="pane" id="p-3d">
+      <div id="view3d"></div>
+      <div class="pickchip hide" id="pickchip" role="status"><b id="pick-n"></b><span id="pick-s"></span><button class="btn" id="pick-del">Remove</button><button class="btn" id="pick-x">Done</button></div>
+      <div class="bar3d">
+        <div class="seg" id="viewseg"><button data-v="full" class="on" title="Whole house"><svg class="i"><use href="#i-roof"/></svg>Roof on</button><button data-v="open" title="Look in from above"><svg class="i"><use href="#i-open"/></svg>Roof off</button><button data-v="cut" title="Slice like a floor plan"><svg class="i"><use href="#i-cut"/></svg>Cut</button></div>
+        <div class="seg hide" id="phaseseg" title="The house as it is, or with the addition"><button data-p="existing"><span class="lf">As it is</span><span class="ls">Now</span></button><button data-p="new" class="on"><span class="lf">With addition</span><span class="ls">New</span></button></div>
+        <div class="seg hide" id="levelseg" title="Which floor to look into"></div>
+        <label class="chip hide" id="levelpick" title="Which floor to look into"><svg class="i"><use href="#i-layers"/></svg><b id="levelpick-v">G</b><svg class="i chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg><select id="levelsel" aria-label="Floor"></select></label>
+        <label class="chip hide" id="cutchip"><svg class="i"><use href="#i-cut"/></svg><input type="range" id="cuth" min="0.3" max="2.4" step="0.05" value="1.2" aria-label="Cut height"><span id="cutv">1.20 m</span></label>
+        <div class="menuwrap"><button class="btn icon" id="looks-btn" title="Looks: walls and roof" aria-haspopup="menu" aria-expanded="false" style="height:34px;width:34px"><svg class="i"><use href="#i-palette"/></svg></button><div class="menu hide drop" id="looks-menu" role="menu"></div></div>
+        <div class="menuwrap hide" id="roofwrap"><button class="btn" id="roof-btn" title="The roof terrace: add, move and remove things" aria-haspopup="menu" aria-expanded="false" style="height:34px"><svg class="i"><use href="#i-umbrella"/></svg><span class="lf">Rooftop</span></button><div class="menu hide drop" id="roof-menu" role="menu"></div></div>
+        <button class="btn" id="photo-btn" title="Make a photoreal picture of this view with Gemini" style="height:34px"><svg class="i"><use href="#i-camera"/></svg>Photo</button>
+        <button class="btn icon toggle on" id="furn" title="Furniture" aria-pressed="true" style="height:34px;width:34px"><svg class="i"><use href="#i-sofa"/></svg></button>
+        <span class="sp"></span>
+        <div class="chip summary" id="summary" title="Floor area inside the walls"></div>
+        <label class="chip" title="Time of day"><svg class="i"><use href="#i-sun"/></svg><input type="range" id="sun" min="0.05" max="0.95" step="0.01" value="0.35" aria-label="Sun"></label>
+      </div>
+    </div>
+    <div class="pane hide" id="p-edit">
+      <div class="edbar">
+        <div class="seg" id="edlevel"></div>
+        <div class="seg" id="edtools"></div>
+        <span class="sp"></span>
+        <button class="btn" id="ed-undo" disabled><svg class="i"><use href="#i-undo"/></svg>Undo</button>
+        <button class="btn" id="ed-reset">Reset to sketch</button>
+      </div>
+      <div class="edwrap"><div id="edhost"></div>
+        <div class="edpanel" id="edpanel"></div>
+      </div>
+    </div>
+    <div class="pane hide" id="p-blueprint"></div>
+    <div class="pane hide" id="p-materials"></div>
+    <div class="pane hide" id="p-code"><div style="padding:12px 16px 0"><button class="btn" id="copy-code"><svg class="i"><use href="#i-copy"/></svg>Copy code</button> <span class="note">Paste into BREPcode, or run <code>node build.mjs --push</code> to send it to the open app. Sliders: VIEW, CUT, FURNISH, PITCH, ROOF.</span></div><pre id="code"></pre></div>
+  </div>
+</main>
+
+<dialog id="photo-dlg" class="wide">
+  <div class="ph-head"><h3>Photo studio</h3><button class="btn icon" id="ph-close" title="Close" aria-label="Close">&times;</button></div>
+  <p class="note">Gemini turns this view into a picture. Say where to put it or how it should look, then make a parallax version for a website.</p>
+  <div class="ph-demo" id="ph-demo" hidden><svg class="i"><use href="#i-lock"/></svg><div><b>Demo: these are real examples, made from the napkin building with this tool.</b> Pick an idea to see its picture, tilt it in parallax, or play the video Gemini made from it. To make your own pictures and videos, email <a href="mailto:RandoTechNerd@gmail.com?subject=Napfold%20access%20code">RandoTechNerd@gmail.com</a> for an access code.</div><button class="btn" id="ph-code" type="button">Enter code</button></div>
+  <div class="ph-grid">
+    <div class="ph-left">
+      <div class="ph-frame"><img id="ph-src" alt="The 3D view that goes to Gemini"></div>
+      <div class="ph-chips" id="ph-presets"></div>
+      <textarea id="ph-prompt" placeholder="e.g. put it on a bluff above the sea at sunset"></textarea>
+      <div class="ph-row"><label>Shape <select class="btn" id="ph-aspect"><option>16:9</option><option>4:3</option><option>1:1</option><option>4:5</option><option>9:16</option></select></label>
+        <label class="ph-keep" title="Sends strict rules, a checklist of every window, door and balcony, and a depth map of this view, so Gemini changes the setting but not the building"><input type="checkbox" id="ph-keep" checked> Keep the building exactly as modelled</label></div>
+      <div class="ph-row"><button class="btn primary" id="ph-go"><svg class="i"><use href="#i-camera"/></svg>Make the picture</button><span id="ph-status" class="note"></span></div>
+    </div>
+    <div class="ph-right">
+      <div class="ph-frame result"><img id="ph-out" alt="" class="hide"><canvas id="ph-par" class="hide"></canvas><video id="ph-vidout" class="hide" controls loop muted playsinline></video><p class="ph-empty" id="ph-empty">Your picture appears here.</p></div>
+      <div class="ph-row" id="ph-actions" hidden>
+        <div class="seg"><button id="ph-flat" class="on">Picture</button><button id="ph-3d">Parallax</button></div>
+        <button class="btn" id="ph-layers" hidden title="Gemini paints this picture three more ways (the building alone, the background without it, what stands in front), so the parallax turns with clean edges. Uses 3 pictures.">Make it 3D</button>
+        <button class="btn" id="ph-edit" title="Change this picture with a new prompt">Edit this picture</button>
+        <button class="btn" id="ph-png">Save picture</button><button class="btn" id="ph-html">Save parallax .html</button>
+      </div>
+      <div class="ph-row ph-videorow">
+        <select class="btn" id="ph-move" title="How the camera moves"></select>
+        <button class="btn primary" id="ph-video" title="Make an 8-second video from this picture"><svg class="i"><use href="#i-play"/></svg>Make a video</button>
+        <button class="btn" id="ph-demovid" hidden><svg class="i"><use href="#i-play"/></svg>Play its video</button>
+        <button class="btn" id="ph-mp4" hidden>Save .mp4</button>
+      </div>
+      <div class="ph-hist" id="ph-hist"></div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="lock-dlg">
+  <h3 id="lock-title">This is the demo</h3>
+  <p class="note" id="lock-note">Try the samples: edit them, turn them in 3D, print the drawings, price the materials. To read your own sketches, enter the access code.</p>
+  <form id="lock-form" class="row" style="justify-content:flex-start">
+    <input type="password" id="lock-in" placeholder="Access code" autocomplete="current-password" style="flex:1;min-width:160px">
+    <button class="btn primary" id="lock-go" type="submit">Unlock</button>
+  </form>
+  <p class="note" id="lock-status"></p>
+  <div class="row"><button class="btn" id="lock-off" hidden>Lock again</button><button class="btn" id="lock-close" type="button">Close</button></div>
+</dialog>
+
+<dialog id="print-dlg">
+  <h3>3D print model</h3>
+  <p class="note">The building on a solid base that follows the ground, ready for your slicer. Glass is left out (windows print as openings).</p>
+  <div class="pr-row"><b>File</b><label><input type="radio" name="pr-fmt" value="3mf" checked> 3MF <small>(a coloured part per material)</small></label><label><input type="radio" name="pr-fmt" value="stl"> STL</label></div>
+  <div class="pr-row"><b>Size</b><select id="pr-size"><option value="fit:170">Fit a small bed (170 mm)</option><option value="fit:240" selected>Fit a standard bed (240 mm)</option><option value="scale:100">1:100</option><option value="scale:200">1:200</option><option value="scale:500">1:500</option></select></div>
+  <div class="pr-row"><b>Include</b><label><input type="checkbox" id="pr-trees" checked> Trees</label><label><input type="checkbox" id="pr-base" checked> Base and ground</label><label><input type="checkbox" id="pr-furn"> Furniture</label></div>
+  <p class="note" id="pr-info"></p>
+  <div class="row"><button class="btn" id="pr-cancel">Cancel</button><button class="btn primary" id="pr-go">Download</button></div>
+</dialog>
+
+<dialog id="key-dlg">
+  <h3>Claude API key</h3>
+  <p class="note">The sketch reader uses Claude Opus 5.5. Paste an Anthropic API key (from console.anthropic.com). It is kept only in this browser and sent only to api.anthropic.com. The public site will read through a server instead, so visitors will not need a key.</p>
+  <input type="password" id="key-in" placeholder="sk-ant-..." autocomplete="off">
+  <h3 style="margin-top:14px">Gemini API key <small style="font-weight:400;color:var(--dim)">(optional, for Photo)</small></h3>
+  <p class="note">Photo pictures use Gemini (Nano Banana 3). With your own key (from aistudio.google.com) it goes straight to Google and has no daily limit. Kept only in this browser.</p>
+  <input type="password" id="gkey-in" placeholder="AIza..." autocomplete="off">
+  <h3 style="margin-top:14px">Local model <small style="font-weight:400;color:var(--dim)">(optional, reads sketches instead of Claude)</small></h3>
+  <p class="note">Any server with the OpenAI chat API on your own computer: Ollama, LM Studio, llama.cpp. Use a vision model. Fill both boxes to use it; leave them empty for Claude.</p>
+  <input type="text" id="lurl-in" placeholder="http://127.0.0.1:11434/v1 (Ollama)" autocomplete="off" list="lurl-list">
+  <datalist id="lurl-list"><option value="http://127.0.0.1:11434/v1">Ollama</option><option value="http://127.0.0.1:1234/v1">LM Studio</option><option value="http://127.0.0.1:8080/v1">llama.cpp server</option></datalist>
+  <input type="text" id="lmodel-in" placeholder="Model name, for example qwen3-vl" autocomplete="off" style="margin-top:6px">
+  <p class="note">No key? Email <a href="mailto:RandoTechNerd@gmail.com">RandoTechNerd@gmail.com</a> for an access code. Paid plans are coming soon.</p>
+  <div class="row"><button class="btn" id="key-clear">Forget key</button><button class="btn" id="key-cancel">Cancel</button><button class="btn primary" id="key-save">Save</button></div>
+</dialog>
+
+<dialog id="new-dlg">
+  <h3>New plan</h3>
+  <p class="note">Up to 4 pictures: a sketch of the plan, photos of the house, the backyard, or a map screenshot (a PDF works too). Designing an addition? Show the house as it is, and say what you want added below.</p>
+  <label class="np-drop" id="np-drop" for="np-file">
+    <svg class="i"><use href="#i-upload"/></svg>
+    <b>Drop photos or a PDF here</b><span>or paste them, or pick below (up to 4)</span>
+    <span class="np-btns"><span class="btn" id="np-cam-btn"><svg class="i"><use href="#i-camera"/></svg>Take a photo</span><span class="btn">Choose a file</span></span>
+  </label>
+  <input type="file" id="np-file" accept="image/*,.heic,.heif,application/pdf" multiple hidden>
+  <input type="file" id="np-cam" accept="image/*" capture="environment" hidden>
+  <img id="np-preview" class="hide" alt="">
+  <div class="np-thumbs" id="np-thumbs"></div>
+  <input type="text" id="np-name" placeholder="Name, e.g. Garden flat">
+  <p class="note">What to make, and anything the pictures do not say (optional):</p>
+  <textarea id="np-notes" placeholder="e.g. add a 4 x 5 m sunroom off the kitchen. The backyard rises about 1 m. Our neighbour's house is 18 ft to the left. Ceilings are 2.7 m."></textarea>
+  <input type="text" id="np-addr" placeholder="Address or area (optional, helps with style and climate; never saved)" autocomplete="off">
+  <label class="np-ground"><input type="checkbox" id="np-ground"> Use the real ground slope at this address <small>(sends the address to OpenStreetMap to find it, and heights come from USGS in the US or Open-Meteo elsewhere; only the slope is kept)</small></label>
+  <div id="np-status"></div>
+  <div class="row"><button class="btn" id="np-cancel">Cancel</button><button class="btn primary" id="np-go" disabled>Read the sketch</button></div>
+</dialog>
+
+<script type="module">
+import { buildAll, setPath, buildScene, blueprintSVG, hasAddition, existingOnly, withAddition } from "./src/floorplan.js";
+import { elevationsSVG, sectionSVG, planDXF } from "./src/drawings.js";
+import { houseIFC } from "./src/ifc.js";
+import { gbXML, cobieXLSX, sketchupDAE } from "./src/bim.js";
+import * as editops from "./src/editops.js";
+import { LOOKS } from "./src/textures.js";
+import { costed, parsePriceCSV, materialsCSV, measures, materials } from "./src/materials.js";
+import { resolve, applyAnswers } from "./src/floorplan.js";
+import { AVERAGES } from "./src/averages.js";
+import { createViewer } from "./src/viewer3d.js";
+import { mountEditor, TOOLS } from "./src/editor.js";
+import { mountProps } from "./src/propsui.js";
+import { buildProps, loadGLBBlob } from "./src/props3d.js";
+import { zipStored } from "./src/bim.js";
+import { propsForExport } from "./src/propsplan.js";
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+// ---------- plans: the sample plus any read from sketches (kept in this browser) ----------
+const SAMPLE = "plans/sketch-01.plan.json", BUILDING = "plans/napkin-building.plan.json";
+// built-in plans: the hand-sketched house, and the four-storey building from the napfold.com fold demo
+const ADDITION = "plans/addition-example.plan.json";
+const SAMPLES = [[SAMPLE, "Sample: Sketch 01"], [ADDITION, "Sample: Sunroom addition"], [BUILDING, "Sample: Napkin building"]];
+const store = { get: (k, d) => JSON.parse(localStorage.getItem(k) || JSON.stringify(d)), set: (k, v) => localStorage.setItem(k, JSON.stringify(v)) };
+let myPlans = store.get("fpl-plans", {});          // id -> plan
+let current = new URLSearchParams(location.search).get("plan") || store.get("fpl-current", SAMPLE);
+let base, answers, idx = 0, out, view = "full", cutH = 1.2, level = null, sheet = 0, phase = "new";
+
+// ---------- share links: the plan and answers, compressed into the address (#s=...), no server ----------
+const b64url = (u8) => btoa(String.fromCharCode(...u8)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64url = (t) => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+async function squash(obj) {
+  const stream = new Blob([JSON.stringify(obj)]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+  return b64url(new Uint8Array(await new Response(stream).arrayBuffer()));
+}
+async function unsquash(t) {
+  const stream = new Blob([unb64url(t)]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  return JSON.parse(await new Response(stream).text());
+}
+async function shareLink() {
+  const { source, ...plan } = base;   // the sketch photo stays behind: links must stay short
+  const keepSource = typeof source === "string" && !source.startsWith("data:") ? { source } : {};
+  return `${location.origin}${location.pathname}#s=${await squash({ v: 1, plan: { ...plan, ...keepSource }, answers, mode: edMode })}`;
+}
+async function openSharedFromHash() {
+  const m = location.hash.match(/^#s=([A-Za-z0-9_-]+)$/);
+  if (!m) return false;
+  try {
+    const { plan, answers: a, mode } = await unsquash(m[1]);
+    if (mode === "basic" || mode === "takeoff") setMode(mode);
+    if (!plan?.rooms) throw new Error("no plan");
+    const id = "shared:" + m[1].slice(-16);
+    if (!myPlans[id]) { myPlans[id] = { ...plan, name: (plan.name || "Shared plan") + " (shared)" }; store.set("fpl-plans", myPlans); store.set("fpl-answers:" + id, a || {}); }
+    history.replaceState(null, "", location.pathname + location.search);
+    await loadPlan(id);
+    toast("Opened a shared plan. Your changes stay in this browser.");
+    return true;
+  } catch { toast("That share link could not be read", true); return false; }
+}
+const shareMenu = $("share-menu");
+$("share-btn").onclick = (e) => { e.stopPropagation(); const open = shareMenu.classList.toggle("hide") === false; $("share-btn").setAttribute("aria-expanded", open); };
+document.addEventListener("click", () => { shareMenu.classList.add("hide"); $("share-btn").setAttribute("aria-expanded", false); });
+shareMenu.onclick = async (e) => {
+  const b = e.target.closest("button[data-s]"); if (!b) return;
+  shareMenu.classList.add("hide");
+  const link = await shareLink();
+  if (b.dataset.s === "copy") {
+    try { await navigator.clipboard.writeText(link); toast(`Share link copied (${Math.round(link.length / 100) / 10}k characters)`); }
+    catch { prompt("Copy this link", link); }
+  } else {
+    const name = base?.name || "my plan";
+    const body = `Here is ${name}, made with Napfold. Open the link to turn it round in 3D, see the plans and the material list:\n\n${link}\n`;
+    location.href = `mailto:?subject=${encodeURIComponent(`${name} (Napfold)`)}&body=${encodeURIComponent(body)}`;
+  }
+};
+
+async function loadPlan(id) {
+  if (booted && startMode && !$("start").hidden) endStart();
+  current = id; store.set("fpl-current", id);
+  base = myPlans[id] ? structuredClone(myPlans[id]) : await (await fetch(id, { cache: "no-store" })).json();
+  answers = store.get("fpl-answers:" + id, {});
+  undo = store.get("fpl-undo:" + id, []);
+  if ($("ed-undo")) $("ed-undo").disabled = !undo.length;
+  idx = 0;
+  $("sketch-img").src = base.source || ""; $("sketch").hidden = !base.source;
+  renderPicker();
+  rebuild(true);
+}
+function renderPicker() {
+  const opts = [...SAMPLES.map(([id, n]) => [id, myPlans[id] ? n + " (edited)" : n]), ...Object.entries(myPlans).filter(([id]) => !SAMPLES.some(([s]) => s === id)).map(([id, p]) => [id, p.name])];
+  $("plan-pick").innerHTML = opts.map(([id, n]) => `<option value="${esc(id)}" ${id === current ? "selected" : ""}>${esc(n)}</option>`).join("");
+}
+$("plan-pick").onchange = (e) => loadPlan(e.target.value);
+
+// ---------- build everything from the plan + answers ----------
+const viewer = createViewer($("view3d"));
+
+// ---------- editor ----------
+let editLevel = 0, undo = [];
+const undoKey = () => "fpl-undo:" + current;
+function commitEdit(plan, note) {
+  undo.push(JSON.stringify(base)); undo = undo.slice(-40);
+  store.set(undoKey(), undo);
+  base = plan;
+  myPlans[current] = base; store.set("fpl-plans", myPlans);
+  $("ed-undo").disabled = false;
+  renderPicker();
+  rebuild();
+  if (note) toast(note);
+}
+const editor = mountEditor({
+  host: $("edhost"), panel: $("edpanel"),
+  getPlan: () => base, getLevel: () => editLevel,
+  commit: commitEdit,
+  toast: (m, bad) => toast(m, bad),
+  onTool: (id) => document.querySelectorAll("#edtools button").forEach((b) => b.classList.toggle("on", b.dataset.tool === id)),
+  onPropAt: (at, lv) => props.open({ at, level: lv }),
+  onPropModel: (id) => props.open({ replace: id }),
+  getMode: () => edMode,
+  takeoffPanel: (panel, plan) => renderTakeoff(panel, plan),
+});
+// custom props (src/propsui.js): the dialog, and the models in the 3D view (GLBs from IndexedDB, keyed by plan)
+const props = mountProps({
+  getPlan: () => base, getPlanId: () => current, commit: commitEdit, getPass: () => getPass(), proxyURL: () => proxyURL(),
+  toast: (m, bad) => toast(m, bad), afterAdd: (id) => { editor.setTool("select"); editor.select({ kind: "prop", id }); },
+});
+// ---------- Basic | Takeoff: Basic shapes the house; Takeoff colours the plan by condition with running totals ----------
+let edMode = store.get("fpl-edmode", "basic");
+function setMode(m, { jump = true } = {}) {
+  edMode = m === "takeoff" ? "takeoff" : "basic"; store.set("fpl-edmode", edMode);
+  document.body.classList.toggle("mode-basic", edMode === "basic");
+  document.querySelectorAll("#modeseg button").forEach((b) => { b.classList.toggle("on", b.dataset.m === edMode); b.setAttribute("aria-pressed", b.dataset.m === edMode); });
+  const onTab = document.querySelector(".tabbar button.on")?.dataset.p;
+  // Takeoff shows itself on the Edit plan, so switching to it from 3D or code jumps there
+  if (!jump) { if (!$("p-edit").classList.contains("hide")) editor.draw(); return; }
+  if (edMode === "takeoff" && (onTab === "3d" || onTab === "code")) document.querySelector('.tabbar button[data-p="edit"]').click();
+  else if (!$("p-edit").classList.contains("hide")) editor.draw();
+}
+document.querySelectorAll("#modeseg button").forEach((b) => b.onclick = () => setMode(b.dataset.m));
+const FIN_VAR = { carpet: "--to-carpet", laminate: "--to-laminate", "engineered wood": "--to-wood", vinyl: "--to-vinyl" };
+function renderTakeoff(panel, shown) {
+  // measure the plan the editor is showing (during a drag that is the preview), with this plan's answers and phase
+  let M, mat;
+  try {
+    const addn = hasAddition(shown);
+    const p = applyAnswers(phase === "existing" ? existingOnly(shown) : addn ? withAddition(shown) : shown, answers);
+    M = resolve(p); mat = materials(M);
+  } catch { return; }
+  const us = M.S.region === "us", levels = M.levels || [M];
+  const len = (v) => us ? `${Math.round(v * 3.28084).toLocaleString()} ft` : `${v.toFixed(1)} m`;
+  const area = (v) => us ? `${Math.round(v * 10.7639).toLocaleString()} sq ft` : `${v.toFixed(1)} m²`;
+  const sum = (k) => levels.reduce((s, L) => s + (measures(L)[k] || 0), 0);
+  const fins = new Map();
+  for (const rm of levels.flatMap((L) => L.rooms)) { const f = rm.finish || "laminate"; const e = fins.get(f) || { a: 0, n: 0 }; e.a += rm.area; e.n++; fins.set(f, e); }
+  const ops = levels.flatMap((L) => L.openings);
+  const roof = sum("roofSlopeArea");
+  const row = (sw, name, sub, val) => `<div class="to-row"><span class="sw${sw.line ? " line" : ""}" style="background:var(${sw.v})"></span><span>${esc(name)}${sub ? `<small>${esc(sub)}</small>` : ""}</span><b>${val}</b></div>`;
+  const book = loadBook(mat.region), c = costed(mat, book.prices, book.rates, avgFor(mat.region)), cur = mat.currency;
+  const anyPrice = c.priced || c.labour.length - c.unratedTrades;
+  panel.innerHTML = `<h4>Takeoff</h4><p class="note">Whole house${levels.length > 1 ? `, ${levels.length} floors` : ""}${hasAddition(shown) ? (phase === "existing" ? ", as it is" : ", with the addition") : ""}. Totals follow every change as you make it.</p>
+    <div class="to-h">Conditions</div><div class="to-list">
+    ${row({ v: "--to-ext", line: 1 }, "Outside walls", area(sum("extOuterArea")) + " of face", len(sum("extLen")))}
+    ${row({ v: "--to-int", line: 1 }, "Inside walls", area(sum("partArea")) + " of face", len(sum("partLen")))}
+    ${[...fins].map(([f, e]) => row({ v: FIN_VAR[f] || "--to-laminate" }, `Floor: ${f}`, `${e.n} room${e.n === 1 ? "" : "s"}`, area(e.a))).join("")}
+    ${row({ v: "--to-door" }, "Doors", "", String(ops.filter((o) => o.isDoor).length))}
+    ${row({ v: "--to-win" }, "Windows", "", String(ops.filter((o) => !o.isDoor).length))}
+    ${roof ? row({ v: "--to-roof" }, "Roof", "slope area", area(roof)) : ""}
+    </div>
+    <div class="to-h">Cost so far</div>
+    <div class="to-money"><span>Materials <small class="note">${c.priced} of ${c.count} priced${c.avgItems ? `, ${c.avgItems} avg` : ""}</small></span><b>${c.priced ? money(c.materialTotal, cur) : "-"}</b><span>Labour <small class="note">${c.labour.length - c.unratedTrades} of ${c.labour.length} trades</small></span><b>${c.labour.length - c.unratedTrades ? money(c.labourTotal, cur) : "-"}</b><span class="tot">${c.avgItems || c.avgTrades ? "Instant estimate" : "Total"}</span><b class="tot">${anyPrice ? money(c.materialTotal + c.labourTotal, cur) : "-"}</b></div>
+    ${c.avgItems || c.avgTrades ? `<p class="note">Blank prices use industry averages, a ballpark rather than a quote. Your own prices in the material list replace them.</p>` : anyPrice ? "" : `<p class="note">No prices yet. Type them in the material list or import a CSV, or turn on Instant estimate there.</p>`}
+    <div class="to-btns"><button class="btn" id="to-list"><svg class="i"><use href="#i-list"/></svg>Material list</button><button class="btn" id="to-quote">Print quote</button></div>
+    <p class="note" style="margin-top:12px">Click a room, door or window to change it. ${Math.round((M.S.waste ?? 0.1) * 100)}% waste is added in the material list, not here.</p>`;
+  panel.querySelector("#to-list").onclick = () => document.querySelector('.tabbar button[data-p="materials"]').click();
+  panel.querySelector("#to-quote").onclick = () => printQuote(mat, c);
+}
+
+let propsGen = 0;
+async function showProps() {
+  const gen = ++propsGen, M = out.model, n = (M.levels || [M]).length;
+  const g = await buildProps(current, M, base.props, { maxLevel: view === "full" ? Infinity : Math.min(level ?? n - 1, n - 1) });
+  if (gen === propsGen) viewer.setProps(g);
+}
+$("edtools").innerHTML = TOOLS.map((t) => `<button data-tool="${t.id}" class="${t.id === "select" ? "on" : ""}" title="${t.hint} (${t.key})"><svg class="i"><use href="#i-t-${t.id}"/></svg>${t.label}</button>`).join("");
+document.querySelectorAll("#edtools button").forEach((b) => b.onclick = () => editor.setTool(b.dataset.tool));
+function doUndo() {
+  if (!undo.length) return;
+  base = JSON.parse(undo.pop()); store.set(undoKey(), undo);
+  myPlans[current] = base; store.set("fpl-plans", myPlans);
+  $("ed-undo").disabled = !undo.length;
+  editor.clearSelection(); rebuild();
+}
+$("ed-undo").onclick = doUndo;
+$("ed-reset").onclick = async () => {
+  if (!confirm("Go back to the plan as first read from the sketch? Your edits to this plan are cleared.")) return;
+  if (SAMPLES.some(([s]) => s === current)) { delete myPlans[current]; store.set("fpl-plans", myPlans); }
+  undo = []; store.set(undoKey(), undo); $("ed-undo").disabled = true;
+  editor.clearSelection(); await loadPlan(current);
+};
+document.addEventListener("keydown", (e) => {
+  if ($("p-edit").classList.contains("hide")) {
+    // in the 3D view: Ctrl+Z puts back a moved tree or roof item, Delete removes the picked one
+    if ($("p-3d").classList.contains("hide") || /input|select|textarea/i.test(document.activeElement?.tagName || "")) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); doUndo(); }
+    else if ((e.key === "Delete" || e.key === "Backspace") && picked) { e.preventDefault(); removePicked(); }
+    else if (e.key === "Escape" && picked) pickNone();
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !/input|select|textarea/i.test(document.activeElement?.tagName || "")) { e.preventDefault(); doUndo(); return; }
+  if (editor.onKey(e)) e.preventDefault();
+});
+function renderEdLevels() {
+  const lv = out.model.levels || [out.model];
+  $("edlevel").classList.toggle("hide", lv.length < 2);
+  $("edlevel").innerHTML = lv.map((L, i) => `<button data-l="${i}" class="${i === editLevel ? "on" : ""}">${esc(L.name || "Ground floor")}</button>`).join("");
+  document.querySelectorAll("#edlevel button").forEach((b) => b.onclick = () => { editLevel = +b.dataset.l; editor.clearSelection(); renderEdLevels(); editor.draw(); });
+}
+// blueprint sheets: one per floor, then elevations, then the section
+function sheetSVG(i) {
+  const n = (out.model.levels || [out.model]).length;
+  return i < n ? blueprintSVG(out.model, { level: i }) : i === n ? elevationsSVG(out.model) : sectionSVG(out.model);
+}
+function allSheets() { const n = (out.model.levels || [out.model]).length; return Array.from({ length: n + 2 }, (_, i) => sheetSVG(i)); }
+function rebuild(reframe = false) {
+  // an addition: show the house as it is, or with the addition (3D, drawings and material list all follow)
+  const addn = hasAddition(base);
+  $("phaseseg").classList.toggle("hide", !addn);
+  if (!addn) phase = "new";
+  out = buildAll(phase === "existing" ? { ...existingOnly(base), answers } : { ...(addn ? withAddition(base) : base), answers });
+  const lv = out.model.levels || [out.model];
+  if (level === null || level >= lv.length) level = lv.length - 1;
+  if (sheet >= lv.length + 2) sheet = 0;
+  // floor switchers: hidden for a one-storey plan
+  const segHTML = (cur) => lv.map((L, i) => `<button data-l="${i}" class="${i === cur ? "on" : ""}" title="${esc(L.name || "Ground floor")}"><span class="lf">${esc(L.name || "Ground floor")}</span><span class="ls">${i === 0 ? "G" : i}</span></button>`).join("");
+  $("levelseg").classList.toggle("hide", lv.length < 2);
+  $("levelseg").innerHTML = segHTML(level);
+  $("levelpick").classList.toggle("hide", lv.length < 2);
+  $("levelsel").innerHTML = lv.map((L, i) => `<option value="${i}">${esc(L.name || "Ground floor")}</option>`).join("");
+  syncLevelPick();
+  const sheetBtns = segHTML(sheet) + `<button data-l="${lv.length}" class="${sheet === lv.length ? "on" : ""}">Elevations</button><button data-l="${lv.length + 1}" class="${sheet === lv.length + 1 ? "on" : ""}">Section</button>`;
+  $("p-blueprint").innerHTML = `<div class="sheetbar"><div class="seg" id="sheetseg">${sheetBtns}</div></div>` + sheetSVG(sheet);
+  document.querySelectorAll("#sheetseg button").forEach((b) => b.onclick = () => { sheet = +b.dataset.l; rebuild(); });
+  document.querySelectorAll("#levelseg button").forEach((b) => b.onclick = () => { level = +b.dataset.l; if (view === "full") setView("open"); else { document.querySelectorAll("#levelseg button").forEach((x) => x.classList.toggle("on", x === b)); show3d(); } });
+  viewer.setGarden(out.model);
+  if (editLevel >= lv.length) editLevel = 0;
+  renderEdLevels();
+  if (!$("p-edit").classList.contains("hide")) editor.draw();
+  $("code").textContent = out.code;
+  setFurn(out.model.S.furnish);
+  show3d(reframe);
+  renderMaterials();
+  renderQ();
+}
+function show3d(reframe) {
+  const M = out.model;
+  viewer.show(buildScene(M, { view, cutH, furnish: furnOn, level }), { facade: M.envEdges, floors: (M.levels || [M]).map((L) => ({ env: L.env, z0: L.z || 0, z1: (L.z || 0) + (L.wallH ?? M.S.ceiling) })), region: M.S.region, looks: M.S.looks || {} });
+  const FL = (M.levels || [M])[Math.min(level ?? 0, (M.levels || [M]).length - 1)];
+  const us = M.S.region === "us";
+  const area = (a) => (us ? `${Math.round(a * 10.7639)} sq ft` : `${a.toFixed(1)} m²`);
+  viewer.setLabels(view === "full" ? [] : FL.rooms.map((rm) => {
+    const r = [...rm.rects].sort((a, b) => (b[2] - b[0]) * (b[3] - b[1]) - (a[2] - a[0]) * (a[3] - a[1]))[0];
+    return { text: rm.name, sub: area(rm.area), x: (r[0] + r[2]) / 2, y: (r[1] + r[3]) / 2, z: FL.z + (view === "cut" ? Math.min(cutH, M.S.ceiling) + 0.35 : M.S.ceiling + 0.45) };
+  }));
+  const allR = (M.levels || [M]).flatMap((L) => L.rooms);
+  const beds = allR.filter((r) => /bed/i.test(r.name)).length, baths = allR.filter((r) => /bath|shower/i.test(r.name)).length;
+  $("summary").innerHTML = `<b>${area(M.totalFloorArea ?? M.floorArea)}</b>${(M.levels || []).length > 1 ? `<span>${M.levels.length} floors</span>` : ""}<span>${beds} bed</span><span>${baths} bath</span>${(M.plan.decks || []).length ? "<span>deck</span>" : ""}`;
+  showProps();
+  $("roofwrap").classList.toggle("hide", !canRoof());
+  if (reframe) viewer.frame();
+}
+
+// prices and day rates are typed in by the user, kept per region in this browser; nothing is guessed
+const priceKey = (r) => `fpl-prices:${r}`;
+const loadBook = (r) => { try { return { prices: {}, rates: {}, ...JSON.parse(localStorage.getItem(priceKey(r)) || "{}") }; } catch { return { prices: {}, rates: {} }; } };
+const saveBook = (r, b) => localStorage.setItem(priceKey(r), JSON.stringify(b));
+// Instant estimate: industry average prices and day rates fill whatever the user has not priced (on unless switched off)
+let instant = store.get("fpl-instant", true);
+const avgFor = (r) => (instant ? AVERAGES[r] || null : null);
+const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+const avgTag = (a) => a ? `<span class="avgtag" title="Industry average${a.src ? `, from ${esc(hostOf(a.src))}` : ""}. Type your own price to replace it.">avg</span>` : "";
+const money = (v, cur) => v == null ? "" : new Intl.NumberFormat(undefined, { style: "currency", currency: cur, maximumFractionDigits: 2 }).format(v);
+
+function renderMaterials() {
+  const m = out.materials, book = loadBook(m.region), c = costed(m, book.prices, book.rates, avgFor(m.region));
+  const avgReady = !!AVERAGES[m.region];
+  const srcs = new Map();
+  for (const x of [...c.groups.flatMap((g) => g.items), ...c.labour]) if (x.avg?.src) { const h = hostOf(x.avg.src); srcs.set(h, [...(srcs.get(h) || []), x.avg.src]); }
+  const regionQ = out.questions.find((q) => q.id === "region");
+  const num = (v) => v == null ? "" : String(v);
+  $("p-materials").innerHTML =
+    `<div class="mathead">Parts library <select class="btn" id="region">${regionQ ? regionQ.options.map((o, i) => `<option value="${i}" ${o.set["settings.region"] === m.region ? "selected" : ""}>${esc(o.label)}</option>`).join("") : ""}</select>
+     <span>${Math.round((out.plan.settings.waste ?? 0.1) * 100)}% waste included, whole packs. Check before ordering.</span>
+     <span class="sp"></span>
+     <label class="btn" title="CSV with id,price columns, or a material list CSV with Unit price filled in">Import prices<input type="file" id="price-csv" accept=".csv,text/csv" hidden></label>
+     ${avgReady ? `<label class="btn instant" title="Fill every blank price and day rate with an industry average, so the totals show a ballpark at once"><input type="checkbox" id="instant" ${instant ? "checked" : ""}> Instant estimate</label>` : ""}
+     <button class="btn" id="quote-btn" title="A printable estimate with your prices and rates">Print quote</button></div>
+     ${instant && (c.avgItems || c.avgTrades) ? `<p class="note instant-note">Instant estimate: ${c.avgItems} price${c.avgItems === 1 ? "" : "s"} and ${c.avgTrades} day rate${c.avgTrades === 1 ? "" : "s"} are industry averages${c.asOf ? ` (${esc(c.asOf)})` : ""}, marked <span class="avgtag">avg</span>. Type your own to replace any of them. Sources are at the bottom.</p>` : ""}
+     <div class="totals"><div><small>Materials</small><b>${c.priced ? money(c.materialTotal, m.currency) : "-"}</b><span>${c.priced} of ${c.count} priced${c.avgItems ? `, ${c.avgItems} at averages` : ""}</span></div><div><small>Labour</small><b>${c.labour.length - c.unratedTrades ? money(c.labourTotal, m.currency) : "-"}</b><span>${c.labour.length - c.unratedTrades} of ${c.labour.length} trades rated${c.avgTrades ? `, ${c.avgTrades} at averages` : ""}</span></div><div><small>${c.avgItems || c.avgTrades ? "Instant estimate" : "Total so far"}</small><b>${c.priced || c.labour.length - c.unratedTrades ? money(c.materialTotal + c.labourTotal, m.currency) : "-"}</b><span>${c.unpriced || c.unratedTrades ? "Incomplete: blank prices count as nothing" : c.avgItems || c.avgTrades ? "Ballpark: averages, not quotes" : "Everything priced"}</span></div></div>` +
+    c.groups.filter((g) => g.items.length).map((g) => `<h3>${esc(g.group)}</h3><table><tr><th>Item</th><th style="text-align:right">Qty</th><th>Unit</th><th>Note</th><th class="pc">Unit price</th><th class="pc">Cost</th></tr>${
+      g.items.map((i) => `<tr><td>${esc(i.item)}</td><td class="q">${i.qty}</td><td>${esc(i.unit)}</td><td class="n">${esc(i.note)}</td><td class="pc"><input class="price" type="number" min="0" step="0.01" inputmode="decimal" data-id="${esc(i.id)}" value="${i.avg ? "" : num(book.prices[i.id] ?? i.price)}" placeholder="${i.avg ? `avg ${i.price}` : "price"}" aria-label="Unit price for ${esc(i.item)}"></td><td class="q">${money(i.cost, m.currency)}${avgTag(i.avg)}</td></tr>`).join("")}</table>`).join("") +
+    `<h3>Labour</h3><p class="note">Days come from typical output rates (the basis is shown). Type your own day rate per trade.</p><table><tr><th>Trade</th><th style="text-align:right">Days</th><th>Basis</th><th class="pc">Day rate</th><th class="pc">Cost</th></tr>${
+      c.labour.map((t) => `<tr><td>${esc(t.trade)}</td><td class="q">${t.days}</td><td class="n">${esc(t.basis)}</td><td class="pc"><input class="rate" type="number" min="0" step="1" inputmode="decimal" data-t="${esc(t.trade)}" value="${t.avg ? "" : num(t.rate)}" placeholder="${t.avg ? `avg ${t.rate}` : "rate"}" aria-label="Day rate for ${esc(t.trade)}"></td><td class="q">${money(t.cost, m.currency)}${avgTag(t.avg)}</td></tr>`).join("")}</table>` +
+    `<h3>Not included</h3><ul>${m.excluded.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>` +
+    (srcs.size ? `<h3>Where the averages come from</h3><p class="note">Typical mid-market prices${c.asOf ? ` checked ${esc(c.asOf)}` : ""}, materials only, from these merchants and cost guides. Local prices vary: check with your supplier before ordering.</p><ul class="srcs">${[...srcs].sort((a, b) => b[1].length - a[1].length).map(([h, us]) => `<li><a href="${esc(us[0])}" target="_blank" rel="noopener">${esc(h)}</a> <span class="note">${us.length} item${us.length === 1 ? "" : "s"}</span></li>`).join("")}</ul>` : "");
+  if ($("instant")) $("instant").onchange = (e) => { instant = e.target.checked; store.set("fpl-instant", instant); keep(); if (!$("p-edit").classList.contains("hide")) editor.draw(); };
+  const sel = $("region");
+  if (sel) sel.onchange = () => { answers.region = +sel.value; save(); rebuild(); };
+  const keep = () => { const y = $("p-materials").scrollTop; renderMaterials(); $("p-materials").scrollTop = y; };
+  document.querySelectorAll("#p-materials input.price").forEach((el) => el.onchange = () => {
+    const v = parseFloat(el.value); if (Number.isFinite(v) && v >= 0) book.prices[el.dataset.id] = v; else delete book.prices[el.dataset.id];
+    saveBook(m.region, book); keep();
+  });
+  document.querySelectorAll("#p-materials input.rate").forEach((el) => el.onchange = () => {
+    const v = parseFloat(el.value); if (Number.isFinite(v) && v >= 0) book.rates[el.dataset.t] = v; else delete book.rates[el.dataset.t];
+    saveBook(m.region, book); keep();
+  });
+  $("price-csv").onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const got = parsePriceCSV(await f.text()), known = new Set(c.groups.flatMap((g) => g.items.map((i) => i.id)));
+    const used = Object.keys(got).filter((k) => known.has(k));
+    Object.assign(book.prices, got); saveBook(m.region, book); keep();
+    toast(`${used.length} price${used.length === 1 ? "" : "s"} matched products on this list${Object.keys(got).length > used.length ? `, ${Object.keys(got).length - used.length} kept for other plans` : ""}`);
+  };
+  $("quote-btn").onclick = () => printQuote(m, c);
+}
+
+function printQuote(m, c) {
+  const w = window.open("", "_blank");
+  if (!w) return toast("Allow pop-ups to print the quote");
+  const row = (cells) => `<tr>${cells.map((x, i) => `<td${i && typeof x === "number" ? ' class="r"' : ""}>${typeof x === "number" ? x : esc(x ?? "")}</td>`).join("")}</tr>`;
+  const today = new Date().toLocaleDateString();
+  w.document.write(`<!doctype html><title>Estimate - ${esc(base.name || "House")}</title><style>
+    @page{size:A4;margin:16mm} body{font:12px/1.45 Arial,Helvetica,sans-serif;color:#111;margin:0}
+    h1{font-size:20px;margin:0} h2{font-size:13px;margin:18px 0 4px;border-bottom:1.5px solid #111;padding-bottom:2px}
+    .meta{color:#555;margin:2px 0 12px} table{width:100%;border-collapse:collapse} td,th{padding:3px 6px;border-bottom:1px solid #ddd;text-align:left;vertical-align:top}
+    th{font-weight:600;color:#444} .r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums} .n{color:#666}
+    .tot{margin-top:14px;width:auto;margin-left:auto} .tot td{border:0;padding:2px 8px} .tot tr:last-child td{font-weight:bold;font-size:14px;border-top:1.5px solid #111}
+    .warn{border:1px solid #c80;background:#fff8e6;padding:8px 10px;margin:10px 0}
+  </style><h1>Estimate: ${esc(base.name || "House")}</h1><div class="meta">${esc(m.regionName)}. ${esc(today)}. Quantities from Napfold, ${Math.round((out.plan.settings.waste ?? 0.1) * 100)}% waste included.</div>
+  ${c.unpriced || c.unratedTrades ? `<div class="warn">Incomplete: ${c.unpriced} item${c.unpriced === 1 ? "" : "s"} without a price and ${c.unratedTrades} trade${c.unratedTrades === 1 ? "" : "s"} without a day rate are left out of the totals.</div>` : ""}
+  ${c.groups.filter((g) => g.items.length).map((g) => `<h2>${esc(g.group)}</h2><table><tr><th>Item</th><th class="r">Qty</th><th>Unit</th><th class="r">Unit price</th><th class="r">Cost</th></tr>${g.items.map((i) => `<tr><td>${esc(i.item)}<div class="n">${esc(i.note)}</div></td><td class="r">${i.qty}</td><td>${esc(i.unit)}</td><td class="r">${money(i.price, m.currency)}${i.avg ? " *" : ""}</td><td class="r">${money(i.cost, m.currency)}</td></tr>`).join("")}</table>`).join("")}
+  <h2>Labour</h2><table><tr><th>Trade</th><th class="r">Days</th><th class="r">Day rate</th><th class="r">Cost</th></tr>${c.labour.map((t) => `<tr><td>${esc(t.trade)}<div class="n">${esc(t.basis)}</div></td><td class="r">${t.days}</td><td class="r">${money(t.rate, m.currency)}${t.avg ? " *" : ""}</td><td class="r">${money(t.cost, m.currency)}</td></tr>`).join("")}</table>
+  <table class="tot"><tr><td>Materials</td><td class="r">${money(c.materialTotal, m.currency)}</td></tr><tr><td>Labour</td><td class="r">${money(c.labourTotal, m.currency)}</td></tr><tr><td>Total</td><td class="r">${money(c.materialTotal + c.labourTotal, m.currency)}</td></tr></table>
+  <h2>Not included</h2><ul>${m.excluded.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>
+  <p class="n">Draft from a hand sketch. Quantities are an estimate for budgeting, not for ordering without a check on site. ${c.avgItems || c.avgTrades ? `* Industry average price or day rate${c.asOf ? ` (${esc(c.asOf)})` : ""}, not a supplier quote. Other prices and rates were entered by the user.` : "Prices and rates were entered by the user."}</p>
+  <script>onload=()=>setTimeout(()=>print(),300)<\/script>`);
+  w.document.close();
+}
+
+function renderQ() {
+  const qs = out.questions;
+  const box = $("q");
+  const n = qs.filter((q) => answers[q.id] !== undefined).length;
+  if (idx >= qs.length) {
+    box.innerHTML = `<div class="progress"><i style="width:100%"></i></div>${qs.length ? `<p class="done">All ${qs.length} questions answered.</p><p class="why">Click any answer below to change it. Everything on the right already reflects your answers.</p>` : `<p class="done">Nothing to ask on this plan.</p><p class="why">Every size and choice is already settled. Use Edit to change rooms, doors and windows.</p>`}`;
+  } else {
+    const q = qs[idx];
+    box.innerHTML = `<div class="progress"><i style="width:${(n / qs.length) * 100}%"></i></div>
+      <div class="topic ${q.auto ? "warn" : ""}">${esc(q.topic)}  ·  ${idx + 1} of ${qs.length}</div>
+      <p class="ask">${esc(q.ask)}</p><p class="why">${esc(q.why)}</p>
+      <div class="opts">${q.options.map((o, i) => `<button data-i="${i}" class="${answers[q.id] === i ? "on" : ""}"><span>${esc(o.label)}</span>${isStd(o) ? '<span class="std" title="The usual choice when the drawing does not say">Standard</span>' : ""}</button>`).join("")}</div>
+      ${stdLeft() ? `<div class="stdbar">Not sure? An architect would go with industry standards.<button class="btn" id="use-std">Use standards for the rest (${stdLeft()})</button></div>` : ""}
+      <div class="nav"><button class="btn" id="back" ${idx === 0 ? "disabled" : ""}>Back</button><button class="btn" id="skip">Skip</button></div>`;
+    box.querySelectorAll(".opts button").forEach((b) => b.onclick = () => { answers[q.id] = +b.dataset.i; save(); idx++; rebuild(); });
+    $("back").onclick = () => { idx--; renderQ(); };
+    if ($("use-std")) $("use-std").onclick = () => {
+      for (const q of out.questions) {
+        if (answers[q.id] !== undefined) continue;
+        const i = q.options.findIndex(isStd);
+        if (i >= 0) answers[q.id] = i;
+      }
+      save();
+      const next = out.questions.findIndex((q) => answers[q.id] === undefined);
+      idx = next < 0 ? out.questions.length : next;
+      rebuild();
+    };
+    $("skip").onclick = () => { idx++; renderQ(); };
+  }
+  const red = Object.entries(out.plan.redraw || {});
+  $("answered").innerHTML = qs.filter((q) => answers[q.id] !== undefined)
+    .map((q) => `<div data-id="${q.id}"><span>${esc(q.ask.length > 46 ? q.ask.slice(0, 44) + "..." : q.ask)}</span><span>${esc(q.options[answers[q.id]].label)}</span></div>`).join("")
+    + red.map(([k, v]) => `<div class="redraw">${esc(typeof v === "string" && v.startsWith("could not") ? `Couldn't resize (${k}): ${v.replace(/^could not apply /, "")}` : `${k}: ${v === "measure" ? "waiting for your measurement" : v}`)}</div>`).join("");
+  document.querySelectorAll("#answered div[data-id]").forEach((d) => d.onclick = () => { idx = qs.findIndex((q) => q.id === d.dataset.id); renderQ(); });
+}
+function save() { store.set("fpl-answers:" + current, answers); }
+// an option is "standard" when the plan marks it std: true, or std: "uk" / "us" for the region chosen
+function isStd(o) { return o.std === true || o.std === out?.model?.S?.region; }
+function stdLeft() { return out.questions.filter((q) => answers[q.id] === undefined && q.options.some(isStd)).length; }
+
+// ---------- 3D controls ----------
+function setView(v) {
+  view = v;
+  document.querySelectorAll("#viewseg button").forEach((x) => x.classList.toggle("on", x.dataset.v === v));
+  $("cutchip").classList.toggle("hide", view !== "cut");
+  document.querySelectorAll("#levelseg button").forEach((x) => x.classList.toggle("on", +x.dataset.l === level && view !== "full"));
+  syncLevelPick();
+  show3d();
+}
+document.querySelectorAll("#viewseg button").forEach((b) => b.onclick = () => setView(b.dataset.v));
+document.querySelectorAll("#phaseseg button").forEach((b) => b.onclick = () => {
+  phase = b.dataset.p; document.querySelectorAll("#phaseseg button").forEach((x) => x.classList.toggle("on", x === b));
+  rebuild(); toast(phase === "existing" ? "The house as it is today" : "With the addition");
+});
+// the phone floor picker: same as tapping a floor button
+function syncLevelPick() { const sel = $("levelsel"); if (!sel.options.length) return; sel.value = String(level); $("levelpick-v").textContent = level === 0 ? "G" : String(level); }
+$("levelsel").onchange = (e) => { level = +e.target.value; if (view === "full") setView("open"); else { document.querySelectorAll("#levelseg button").forEach((x) => x.classList.toggle("on", +x.dataset.l === level)); syncLevelPick(); show3d(); } };
+$("cuth").oninput = (e) => { cutH = +e.target.value; $("cutv").textContent = cutH.toFixed(2) + " m"; show3d(); };
+let furnOn = true;
+function setFurn(on) { furnOn = on; $("furn").classList.toggle("on", on); $("furn").setAttribute("aria-pressed", on); }
+$("furn").onclick = () => {
+  const fq = out.questions.find((q) => q.id === "furnish");
+  if (fq) { answers.furnish = furnOn ? 1 : 0; save(); rebuild(); } else { setFurn(!furnOn); show3d(); }
+};
+$("sun").oninput = (e) => viewer.setSun(+e.target.value);
+const stem = () => (base.name || "plan").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+const download = (name, blob) => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); };
+// looks: outside wall and roof finish, kept in the plan's settings (so undo and saved plans carry it)
+const looksMenu = $("looks-menu"), looksBtn = $("looks-btn");
+function renderLooks() {
+  const cur = base.settings?.looks || {}, region = out?.model?.S?.region || "uk";
+  const pick = (part, def) => Object.entries(LOOKS[part]).map(([k, L]) => `<button role="menuitemradio" aria-checked="${(cur[part] || def) === k}" data-part="${part}" data-k="${k}" class="sw ${(cur[part] || def) === k ? "on" : ""}"><i style="background:${L.color}"></i>${esc(L.label)}</button>`).join("");
+  looksMenu.innerHTML = `<h4>Outside walls</h4><div class="swatches">${pick("wall", "red")}</div><h4>Roof</h4><div class="swatches">${pick("roof", region === "us" ? "charcoal" : "clay")}</div><p class="note" style="margin:8px 4px 2px">Changes the look only. The material list follows the wall build-up question.</p>`;
+}
+looksBtn.onclick = (e) => { e.stopPropagation(); const on = looksMenu.classList.contains("hide"); if (on) renderLooks(); looksMenu.classList.toggle("hide", !on); looksBtn.setAttribute("aria-expanded", on); };
+looksMenu.onclick = (e) => {
+  e.stopPropagation();
+  const b = e.target.closest("button[data-part]"); if (!b) return;
+  const plan = JSON.parse(JSON.stringify(base));
+  plan.settings = { ...(plan.settings || {}), looks: { ...(plan.settings?.looks || {}), [b.dataset.part]: b.dataset.k } };
+  commitEdit(plan); renderLooks();
+};
+document.addEventListener("click", () => { looksMenu.classList.add("hide"); looksBtn.setAttribute("aria-expanded", false); });
+// ---------- moving things in the 3D view: the trees, and what stands on the roof terrace ----------
+const ROOF_ITEMS = { umbrella: "Umbrella", grill: "Grill", firepit: "Fire pit", planter: "Planter", turf: "Lawn patch", pavilion: "Pavilion" };
+const r2 = (v) => Math.round(v * 20) / 20;
+const clonePlan = (p) => JSON.parse(JSON.stringify(p));
+// a flat top roof can carry a terrace (it shows with the roof on)
+function canRoof() {
+  const M = out.model, n = (M.levels || [M]).length;
+  return view === "full" && (M.roofs || []).some((r) => r.level === n - 1 && r.flat?.length);
+}
+function roofOf(plan) {
+  const X = (plan.extras ||= {}), o = out.model.outer;
+  if (!X.roof) X.roof = { rail: true, deck: [r2(o[0] + 0.1), r2(o[1] + 0.1), r2(o[2] - 0.1), r2(o[3] - 0.1)], items: [] };
+  X.roof.items ||= [];
+  return X.roof;
+}
+// keep a roof item on the roof: a point 0.4 m in from the edge, a rect wholly inside
+function keepOnRoof(it) {
+  const o = out.model.outer, m = 0.2;
+  if (it.at) { it.at = [r2(Math.min(o[2] - 0.4, Math.max(o[0] + 0.4, it.at[0]))), r2(Math.min(o[3] - 0.4, Math.max(o[1] + 0.4, it.at[1])))]; return; }
+  const r = it.rect, w = r[2] - r[0], d = r[3] - r[1];
+  const x0 = Math.min(o[2] - m - w, Math.max(o[0] + m, r[0])), y0 = Math.min(o[3] - m - d, Math.max(o[1] + m, r[1]));
+  it.rect = [r2(x0), r2(y0), r2(x0 + w), r2(y0 + d)];
+}
+// the garden's own trees become the plan's the first time one is moved or removed, so the rest stay where they are
+function treesOf(plan, info) {
+  if (info.src === "site") return plan.extras.site.trees;
+  const g = ((plan.extras ||= {}).garden ||= {});
+  if (!Array.isArray(g.trees)) g.trees = viewer.autoTrees().map((t) => [...t]);
+  return g.trees;
+}
+let picked = null;
+function pickNone() { picked = null; $("pickchip").classList.add("hide"); viewer.select(null); }
+function removePicked() {
+  if (!picked) return;
+  const plan = clonePlan(base), info = picked;
+  if (info.kind === "tree") treesOf(plan, info).splice(info.i, 1);
+  else roofOf(plan).items.splice(info.k, 1);
+  pickNone();
+  commitEdit(plan, `${info.kind === "tree" ? "Tree" : ROOF_ITEMS[info.type]} removed. Ctrl+Z brings it back.`);
+}
+viewer.setPicker({
+  onMove(info, dx, dy) {
+    const plan = clonePlan(base);
+    if (info.kind === "tree") { const t = treesOf(plan, info)[info.i]; if (!t) return; t[0] = r2(t[0] + dx); t[1] = r2(t[1] + dy); }
+    else {
+      const it = roofOf(plan).items[info.k]; if (!it) return;
+      if (it.at) it.at = [it.at[0] + dx, it.at[1] + dy]; else it.rect = [it.rect[0] + dx, it.rect[1] + dy, it.rect[2] + dx, it.rect[3] + dy];
+      keepOnRoof(it);
+    }
+    pickNone();
+    commitEdit(plan, `${info.kind === "tree" ? "Tree" : ROOF_ITEMS[info.type]} moved. Ctrl+Z puts it back.`);
+  },
+  onSelect(info) {
+    picked = info;
+    if (!info) { $("pickchip").classList.add("hide"); return; }
+    $("pick-n").textContent = info.kind === "tree" ? "Tree" : ROOF_ITEMS[info.type];
+    $("pick-s").textContent = info.kind === "tree" ? "Drag it to move it" : "On the roof. Drag it to move it";
+    $("pickchip").classList.remove("hide");
+  },
+});
+$("pick-del").onclick = removePicked;
+$("pick-x").onclick = pickNone;
+// the rooftop menu: deck and railing on or off, and things to add
+const roofMenu = $("roof-menu"), roofBtn = $("roof-btn");
+const tickSVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m5 12 5 5 9-10"/></svg>';
+function renderRoofMenu() {
+  const R = base.extras?.roof, deck = !!R?.deck, rail = R ? R.rail !== false : false, items = R?.items || [];
+  const tick = (on) => `<span class="tick ${on ? "on" : ""}">${on ? tickSVG : ""}</span>`;
+  const add = Object.entries(ROOF_ITEMS).filter(([t]) => t !== "pavilion" || !items.some((i) => i.type === "pavilion"))
+    .map(([t, n]) => `<button role="menuitem" data-add="${t}" class="sw"><i style="background:${{ umbrella: "#1f4fd8", grill: "#3a3f47", firepit: "#c2643a", planter: "#7a6a52", turf: "#6fae4f", pavilion: "#bcd6ee" }[t]}"></i>${n}</button>`).join("");
+  roofMenu.innerHTML = `<h4>Roof terrace</h4>
+    <button role="menuitemcheckbox" aria-checked="${deck}" data-tog="deck">${tick(deck)}<span><b>Timber deck</b></span></button>
+    <button role="menuitemcheckbox" aria-checked="${rail}" data-tog="rail">${tick(rail)}<span><b>Glass railing</b></span></button>
+    <h4>Add</h4><div class="swatches">${add}</div>
+    <p class="note" style="margin:8px 4px 2px">Drag anything on the roof to move it, or the trees round the house. Click one to remove it.</p>`;
+}
+roofBtn.onclick = (e) => {
+  e.stopPropagation(); const on = roofMenu.classList.contains("hide"); if (on) renderRoofMenu(); roofMenu.classList.toggle("hide", !on); roofBtn.setAttribute("aria-expanded", on);
+  // open towards the side with room
+  if (on) { const pane = $("p-3d").getBoundingClientRect(), b = roofBtn.getBoundingClientRect(); roofMenu.classList.toggle("flip", b.left + 300 > pane.right - 8); }
+};
+roofMenu.onclick = (e) => {
+  e.stopPropagation();
+  const b = e.target.closest("button"); if (!b) return;
+  const plan = clonePlan(base), R = roofOf(plan), o = out.model.outer;
+  if (b.dataset.tog === "deck") { if (R.deck) delete R.deck; else R.deck = [r2(o[0] + 0.1), r2(o[1] + 0.1), r2(o[2] - 0.1), r2(o[3] - 0.1)]; commitEdit(plan); }
+  else if (b.dataset.tog === "rail") { R.rail = R.rail === false; commitEdit(plan); }
+  else if (b.dataset.add) {
+    const t = b.dataset.add, size = { planter: [0.5, 2.5], turf: [3, 3], pavilion: [3, 3.5] }[t];
+    // the free spot: the point on a 1 m grid furthest from everything already up there
+    const taken = R.items.map((i) => i.at || [(i.rect[0] + i.rect[2]) / 2, (i.rect[1] + i.rect[3]) / 2]);
+    let best = [(o[0] + o[2]) / 2, (o[1] + o[3]) / 2], bestD = -1;
+    for (let x = o[0] + 1; x <= o[2] - 1; x += 1) for (let y = o[1] + 1; y <= o[3] - 1; y += 1) {
+      const d = taken.length ? Math.min(...taken.map(([a, c]) => Math.hypot(a - x, c - y))) : -Math.hypot(x - best[0], y - best[1]);
+      if (d > bestD) { bestD = d; best = [x, y]; }
+    }
+    const it = size ? { type: t, rect: [best[0] - size[0] / 2, best[1] - size[1] / 2, best[0] + size[0] / 2, best[1] + size[1] / 2], ...(t === "pavilion" ? { h: 2.7 } : {}) } : { type: t, at: best };
+    keepOnRoof(it); R.items.push(it);
+    commitEdit(plan, `${ROOF_ITEMS[t]} added. Drag it where you want it.`);
+  }
+  renderRoofMenu();
+};
+document.addEventListener("click", () => { roofMenu.classList.add("hide"); roofBtn.setAttribute("aria-expanded", false); });
+function toast(t, bad = false) { const d = Object.assign(document.createElement("div"), { className: "toast" + (bad ? " bad" : ""), textContent: t }); document.body.append(d); setTimeout(() => d.remove(), bad ? 3500 : 2400); }
+const EXPORTS = {
+  png: async () => download(`${stem()}-${view}.png`, await (await fetch(viewer.snapshot(2))).blob()),
+  glb: async () => download(`${stem()}.glb`, new Blob([await viewer.exportGLB()], { type: "model/gltf-binary" })),
+  // Blender pack: the house GLB, the plan file and each prop's own GLB, for tools/blender_napkin.py --plan
+  blender: async () => {
+    const s = stem(), files = [[`${s}/house-full.glb`, new Uint8Array(await viewer.exportGLB({ withProps: false }))], [`${s}/${s}.plan.json`, new TextEncoder().encode(JSON.stringify({ ...base, answers, ...(base.props ? { props: propsForExport(out.model, base.props) } : {}) }, null, 2))]];
+    for (const p of base.props || []) { const b = await loadGLBBlob(current, p.id); if (b) files.push([`${s}/${p.file || `props/${p.id}.glb`}`, new Uint8Array(await b.arrayBuffer())]); }
+    files.push([`${s}/README.txt`, new TextEncoder().encode(`Napfold Blender pack: ${base.name || s}
+
+blender -b --factory-startup --python tools/blender_napkin.py -- house-full.glb --plan ${s}.plan.json --still render.jpg
+
+The script places, turns and sizes each model in props/ from the plan. By hand: import house-full.glb, then each prop GLB, and scale it to the size in the plan file.
+`)]);
+    download(`${s}-blender.zip`, new Blob([zipStored(files)], { type: "application/zip" }));
+  },
+  svg: () => download(`${stem()}-sheet${sheet + 1}.svg`, new Blob([sheetSVG(sheet)], { type: "image/svg+xml" })),
+  pdf: () => {
+    // the whole sheet set in a print window: Save as PDF from the print dialog, one A3 sheet per page
+    const w = window.open("", "_blank");
+    if (!w) return toast("Allow pop-ups to print the drawing set");
+    w.document.write(`<!doctype html><title>${esc(base.name || "Drawings")}</title><style>@page{size:A3 landscape;margin:0}html,body{margin:0;background:#0f3461}svg{display:block;width:420mm;height:297mm;page-break-after:always;-webkit-print-color-adjust:exact;print-color-adjust:exact}</style>${allSheets().join("")}<script>onload=()=>setTimeout(()=>print(),300)<\/script>`);
+    w.document.close();
+  },
+  dxf: () => download(`${stem()}-plans.dxf`, new Blob([planDXF(out.model)], { type: "application/dxf" })),
+  ifc: () => download(`${stem()}.ifc`, new Blob([houseIFC(out.model, { name: base.name })], { type: "application/x-step" })),
+  gbxml: () => download(`${stem()}-energy.xml`, new Blob([gbXML(out.model, { name: base.name })], { type: "application/xml" })),
+  cobie: () => download(`${stem()}-COBie.xlsx`, cobieXLSX(out.model, { name: base.name })),
+  print: () => openPrint(),
+  dae: () => download(`${stem()}.dae`, new Blob([sketchupDAE(out.model, { name: base.name })], { type: "model/vnd.collada+xml" })),
+  csv: () => { const m = out.materials, b = loadBook(m.region); return download(`${stem()}-materials.csv`, new Blob([materialsCSV({ ...m, groups: costed(m, b.prices, b.rates).groups })], { type: "text/csv" })); },
+  brep: () => download(`${stem()}.brep.js`, new Blob([out.code], { type: "text/javascript" })),
+  plan: () => download(`${stem()}.plan.json`, new Blob([JSON.stringify({ ...base, answers, ...(base.props ? { props: propsForExport(out.model, base.props) } : {}) }, null, 2)], { type: "application/json" })),
+};
+const menu = $("export-menu"), xbtn = $("export-btn");
+const openMenu = (on) => { menu.classList.toggle("hide", !on); xbtn.setAttribute("aria-expanded", on); if (on) menu.querySelector("button").focus(); };
+xbtn.onclick = (e) => { e.stopPropagation(); openMenu(menu.classList.contains("hide")); };
+menu.onclick = async (e) => {
+  const b = e.target.closest("button[data-x]"); if (!b) return;
+  openMenu(false);
+  await EXPORTS[b.dataset.x]();
+  toast(`Saved ${b.querySelector(".ext").textContent}`);
+};
+document.addEventListener("click", (e) => { if (!e.target.closest(".menuwrap")) openMenu(false); });
+document.addEventListener("keydown", (e) => {
+  if (menu.classList.contains("hide")) return;
+  const items = [...menu.querySelectorAll("button")], i = items.indexOf(document.activeElement);
+  if (e.key === "Escape") { openMenu(false); xbtn.focus(); }
+  if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+  if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+});
+
+// ---------- tabs and downloads ----------
+document.querySelectorAll(".tabbar button[data-p]").forEach((b) => b.onclick = () => {
+  document.querySelectorAll(".tabbar button[data-p]").forEach((x) => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("hide", p.id !== "p-" + b.dataset.p));
+  if (b.dataset.p === "edit") editor.draw();
+});
+$("copy-code").onclick = async () => { await navigator.clipboard.writeText(out.code); toast("Code copied"); };
+
+// ---------- API key ----------
+const KEY = "fpl-anthropic-key", GKEY = "fpl-gemini-key";
+const LURL = "fpl-local-url", LMODEL = "fpl-local-model";
+const localModel = () => { const baseURL = localStorage.getItem(LURL) || "", model = localStorage.getItem(LMODEL) || ""; return baseURL && model ? { baseURL, model } : null; };
+$("key-btn").onclick = () => { $("key-in").value = localStorage.getItem(KEY) || ""; $("gkey-in").value = localStorage.getItem(GKEY) || ""; $("lurl-in").value = localStorage.getItem(LURL) || ""; $("lmodel-in").value = localStorage.getItem(LMODEL) || ""; $("key-dlg").showModal(); };
+$("key-cancel").onclick = () => $("key-dlg").close();
+// ---------- demo lock: the site's own keys work only with an unlock pass from api.napfold.com ----------
+const PASS = "fpl-pass";
+const getPass = () => { try { const p = JSON.parse(localStorage.getItem(PASS) || "null"); return p && p.exp > Date.now() ? p.token : ""; } catch { return ""; } };
+const proxyURL = () => document.querySelector('meta[name="fpl-proxy"]')?.content || "";
+function showLock() {
+  const on = !!getPass(), exp = on ? new Date(JSON.parse(localStorage.getItem(PASS)).exp) : null;
+  $("lock-btn").classList.toggle("on", on);
+  $("lock-btn").querySelector("use").setAttribute("href", on ? "#i-unlock" : "#i-lock");
+  $("lock-label").textContent = on ? "Unlocked" : "Demo · Unlock";
+  $("lock-title").textContent = on ? "Unlocked" : "This is the demo";
+  $("lock-note").textContent = on ? `Reading sketches and making pictures are on in this browser until ${exp.toLocaleDateString()}.` : "Try the samples: edit them, turn them in 3D, print the drawings, price the materials, make a few pictures. To read your own sketches, enter the access code.";
+  $("lock-form").hidden = on; $("lock-off").hidden = !on;
+}
+function askUnlock(msg = "") { showLock(); $("lock-status").className = "note"; $("lock-status").textContent = msg; $("lock-dlg").showModal(); if (!getPass()) $("lock-in").focus(); }
+$("lock-btn").onclick = () => askUnlock();
+$("lock-close").onclick = () => $("lock-dlg").close();
+$("lock-off").onclick = () => { localStorage.removeItem(PASS); showLock(); $("lock-status").textContent = "Locked. This browser is back to the demo."; };
+$("lock-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const code = $("lock-in").value.trim(), st = $("lock-status"); if (!code) return;
+  if (!proxyURL()) { st.className = "note err"; st.textContent = "Unlocking works on napfold.com. Here, add your own API key instead."; return; }
+  $("lock-go").disabled = true; st.className = "note"; st.textContent = "Checking...";
+  try {
+    const r = await fetch(proxyURL().replace(/\/$/, "") + "/unlock", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d?.error?.message || "That did not work.");
+    localStorage.setItem(PASS, JSON.stringify({ token: d.token, exp: d.exp })); $("lock-in").value = "";
+    showLock(); st.className = "note ok"; st.textContent = "Unlocked. You can read your own sketches now.";
+  } catch (err) { st.className = "note err"; st.textContent = err.message; }
+  finally { $("lock-go").disabled = false; }
+};
+showLock();
+
+// ---------- Photo studio: Gemini pictures of the current view, and parallax versions for websites ----------
+const photo = { src: null, depth: null, shots: [], cur: -1, par: null, aspect: "16:9", mod: null };
+const renderMod = () => (photo.mod ??= import("./src/render.js"));
+// demo (no access code, no own Gemini key): ready-made examples of the napkin building, the demo video, and how to get access
+const photoDemo = () => !localStorage.getItem(GKEY) && !getPass();
+let demoPhotos = null;
+$("photo-btn").onclick = async () => {
+  const R = await renderMod(), demo = photoDemo();
+  $("ph-presets").innerHTML = R.PRESETS.map((p, i) => `<button data-i="${i}">${esc(p.label)}</button>`).join("");
+  $("ph-move").innerHTML = R.MOVES.map((m, i) => `<option value="${i}">${esc(m.label)}</option>`).join("");
+  $("ph-demo").hidden = !demo; $("ph-demovid").hidden = !demo;
+  $("ph-go").lastChild.textContent = demo ? "Show the example" : "Make the picture";
+  $("ph-aspect").disabled = demo; $("ph-keep").disabled = demo; $("ph-edit").hidden = demo;
+  $("ph-video").disabled = demo; $("ph-move").disabled = demo;
+  $("ph-video").title = demo ? "Videos need an access code: email RandoTechNerd@gmail.com" : "Make an 8-second video from this picture";
+  if (demo) {
+    demoPhotos ??= await fetch("demo/photos.json").then((r) => r.json()).catch(() => []);
+    photo.src = "demo/view.jpg"; photo.depth = "demo/depth.png"; photo.aspect = "16:9"; $("ph-aspect").value = "16:9";
+    $("ph-src").src = photo.src; photo.demoSel = photo.demoSel ?? 0;
+    if (!$("ph-prompt").value) $("ph-prompt").value = demoPhotos[photo.demoSel]?.prompt || "";
+  } else {
+    photo.view = viewer.snapshot(1.5); photo.viewDepth = viewer.depthSnapshot(1);
+    photo.viewer = viewer;   // the turn view's depth pair is taken per crop, from the same camera (see photoCrop)
+    await photoCrop();
+  }
+  $("ph-status").textContent = ""; $("ph-status").className = "note";
+  $("photo-dlg").showModal();
+};
+$("ph-code").onclick = () => { $("photo-dlg").close(); askUnlock("Enter the access code to make your own pictures and videos."); };
+let demoTurn = null;
+async function showDemoShot(n) {
+  const d = (demoPhotos || []).find((x) => x.n === n); if (!d) return;
+  photo.demoSel = n; $("ph-prompt").value = d.prompt;
+  const k = photo.shots.findIndex((x) => x.demo === n);
+  if (k >= 0) showShot(k);
+  else {
+    demoTurn ??= await fetch("demo/depth.json").then((r) => r.json()).catch(() => null);
+    const turn = demoTurn && { depth: "demo/depth-turn.png", depthBg: "demo/depth-bg.png", info: demoTurn, align: d.align || null, view: "demo/view.jpg", layers: d.layers || null };
+    photo.shots.push({ img: d.file, depth: "demo/depth.png", turn, prompt: d.prompt, demo: n }); showShot(photo.shots.length - 1);
+  }
+  $("ph-status").className = "note"; $("ph-status").textContent = `Example: "${d.label}", made by Gemini from the view on the left.`;
+}
+async function photoCrop() {
+  const R = await renderMod(); photo.aspect = $("ph-aspect").value;
+  photo.src = await R.cropTo(photo.view, photo.aspect, 1600, { type: "image/jpeg" });   // JPEG keeps the upload small
+  photo.depth = await R.cropTo(photo.viewDepth, photo.aspect, 1200, { blur: 2 });
+  try { photo.turn = { ...(await R.turnDepth(viewer, photo.aspect)), view: photo.src }; } catch { photo.turn = null; }
+  $("ph-src").src = photo.src;
+}
+$("ph-aspect").onchange = photoCrop;
+$("ph-close").onclick = () => { photo.par?.stop(); $("photo-dlg").close(); };
+$("ph-presets").onclick = async (e) => { const b = e.target.closest("button"); if (!b) return; if (photoDemo()) return showDemoShot(+b.dataset.i); $("ph-prompt").value = (await renderMod()).PRESETS[+b.dataset.i].prompt; $("ph-prompt").focus(); };
+async function photoMake(fromShot = null) {
+  const R = await renderMod(), st = $("ph-status"), prompt = $("ph-prompt").value.trim();
+  if (!prompt) { st.className = "note err"; st.textContent = "Say what you want first, or pick one of the ideas above."; return; }
+  const key = localStorage.getItem(GKEY) || "", proxy = document.querySelector('meta[name="fpl-proxy"]')?.content || "";
+  if (!key && !proxy) { st.className = "note err"; st.textContent = "Add a Gemini key first (API keys button, top right)."; return; }
+  $("ph-go").disabled = $("ph-edit").disabled = true; st.className = "note"; st.textContent = "Gemini is painting it. This takes 10 to 40 seconds.";
+  try {
+    const input = fromShot ? fromShot.img : photo.src;
+    const img = await R.geminiImage({ image: input, mime: input.startsWith("data:image/jpeg") ? "image/jpeg" : "image/png", prompt, aspect: photo.aspect, key, proxy, pass: getPass(), keepBuilding: $("ph-keep").checked,
+      depth: fromShot ? fromShot.depth : photo.depth, facts: R.buildingFacts(out?.model) });
+    // a copy of the turn per picture: its own alignment and its own layers, made later with "Make it 3D"
+    const turn = fromShot ? fromShot.turn && { ...fromShot.turn, align: null, layers: null, view: fromShot.img } : photo.turn && { ...photo.turn };
+    photo.shots.push({ img, depth: fromShot ? fromShot.depth : photo.depth, turn, prompt, aspect: fromShot ? fromShot.aspect : photo.aspect });
+    showShot(photo.shots.length - 1); st.textContent = key ? "Done." : getPass() ? "Done." : "Done. The demo makes a few pictures a day; the access code allows more.";
+  } catch (err) { st.className = "note err"; st.textContent = err.message || String(err); }
+  finally { $("ph-go").disabled = $("ph-edit").disabled = false; }
+}
+$("ph-go").onclick = () => (photoDemo() ? showDemoShot(photo.demoSel ?? 0) : photoMake());
+$("ph-edit").onclick = () => { if (photo.cur >= 0) photoMake(photo.shots[photo.cur]); };
+function showShot(i) {
+  photo.cur = i; const sh = photo.shots[i];
+  $("ph-out").src = sh.img; $("ph-empty").classList.add("hide"); $("ph-actions").hidden = false; hideVideo();
+  $("ph-layers").hidden = !sh.turn || !!sh.turn.layers || sh.demo !== undefined;
+  $("ph-hist").innerHTML = photo.shots.map((x, k) => `<img src="${x.img}" data-k="${k}" class="${k === i ? "on" : ""}" alt="${esc(x.prompt)}" title="${esc(x.prompt)}">`).join("");
+  photoMode(document.querySelector("#ph-3d.on") ? "3d" : "flat");
+}
+$("ph-hist").onclick = (e) => { const im = e.target.closest("img"); if (im) showShot(+im.dataset.k); };
+async function photoMode(m) {
+  $("ph-flat").classList.toggle("on", m === "flat"); $("ph-3d").classList.toggle("on", m === "3d");
+  photo.par?.stop(); photo.par = null; hideVideo();
+  const sh = photo.shots[photo.cur]; if (!sh) return;
+  $("ph-out").classList.toggle("hide", m === "3d"); $("ph-par").classList.toggle("hide", m !== "3d");
+  if (m === "3d") {
+    const R = await renderMod(); const fresh = $("ph-par").cloneNode(); $("ph-par").replaceWith(fresh);
+    // the turn view (picture on the model's own depth) when this picture has it, else the plain parallax
+    const t = sh.turn;
+    photo.par = (t && R.turnView(fresh, { color: sh.img, depth: t.depth, depthBg: t.depthBg, info: t.info }, { align: t.align || undefined, view: t.view, layers: t.layers || undefined, onAlign: (A) => { t.align = A.m; } }))
+      || R.parallaxView(fresh, sh.img, sh.depth, { amount: 0.035 });
+  }
+}
+// "Make it 3D": three more Gemini pictures become the turn's layers (src/layers.js)
+$("ph-layers").onclick = async () => {
+  const sh = photo.shots[photo.cur], st = $("ph-status"); if (!sh?.turn) return;
+  const key = localStorage.getItem(GKEY) || "", proxy = document.querySelector('meta[name="fpl-proxy"]')?.content || "";
+  if (!key && !getPass()) { $("photo-dlg").close(); askUnlock("Making a picture 3D asks Gemini for three more pictures. Enter the access code, or add your own Gemini key."); return; }
+  const b = $("ph-layers"); b.disabled = $("ph-go").disabled = $("ph-edit").disabled = true; st.className = "note";
+  try {
+    const L = await import("./src/layers.js");
+    const layers = await L.makeLayers({ image: sh.img, aspect: sh.aspect || photo.aspect, key, proxy, pass: getPass(), onStep: (t) => { st.textContent = t; } });
+    sh.turn.layers = layers; b.hidden = true;
+    st.textContent = "Done. It turns in layers now: the building, the background behind it and what stands in front.";
+    if (photo.shots[photo.cur] === sh) photoMode("3d");
+  } catch (err) { st.className = "note err"; st.textContent = err.message || String(err); }
+  finally { b.disabled = $("ph-go").disabled = $("ph-edit").disabled = false; }
+};
+$("ph-flat").onclick = () => photoMode("flat");
+$("ph-3d").onclick = () => photoMode("3d");
+$("ph-png").onclick = async () => { const sh = photo.shots[photo.cur]; if (!sh) return; const b = await (await fetch(sh.img)).blob(); download(`${stem()}-photo.${b.type === "image/jpeg" ? "jpg" : "png"}`, b); };
+const asDataURL = async (u) => (u.startsWith("data:") ? u : await new Promise(async (ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(await (await fetch(u)).blob()); }));
+$("ph-html").onclick = async () => {
+  const R = await renderMod(), sh = photo.shots[photo.cur]; if (!sh) return;
+  const title = sh.demo !== undefined ? "Napkin building" : base.name || "Napfold", caption = sh.demo !== undefined ? "Napkin building" : base.name || "";
+  const t = sh.turn;
+  const html = t
+    ? R.turnHTML({ colorURL: await R.asJpeg(sh.img), depthURL: await asDataURL(t.depth), depthBgURL: await asDataURL(t.depthBg), info: t.info, align: t.align || null, title, caption,
+        layers: t.layers && { back: await asDataURL(t.layers.back), bld: await asDataURL(t.layers.bld), fore: t.layers.fore ? await asDataURL(t.layers.fore) : null } })
+    : R.parallaxHTML({ colorURL: await R.asJpeg(sh.img), depthURL: await asDataURL(sh.depth), title, caption });
+  download(`${stem()}-parallax.html`, new Blob([html], { type: "text/html" }));
+};
+// ---------- video: unlocked (or own Gemini key) makes one from the current picture; the demo shows its example
+function hideVideo() { const v = $("ph-vidout"); v.pause(); v.classList.add("hide"); $("ph-mp4").hidden = true; }
+function showVideo(url) {
+  photo.par?.stop(); photo.par = null;
+  $("ph-out").classList.add("hide"); $("ph-par").classList.add("hide"); $("ph-empty").classList.add("hide");
+  const v = $("ph-vidout"); v.src = url; v.classList.remove("hide"); v.play().catch(() => {});
+  photo.videoURL = url; $("ph-mp4").hidden = false;
+}
+$("ph-demovid").onclick = () => {
+  const sh = photo.shots[photo.cur], d = (demoPhotos || []).find((x) => x.n === (sh?.demo ?? photo.demoSel ?? 1)) || (demoPhotos || []).find((x) => x.video);
+  if (!d?.video) return;
+  if (sh?.demo !== d.n) showDemoShot(d.n);
+  showVideo(d.video); $("ph-status").className = "note"; $("ph-status").textContent = `Example video: 8 seconds, made by Gemini from the "${d.label}" picture.`;
+};
+$("ph-mp4").onclick = async () => { if (photo.videoURL) download(`${stem()}-video.mp4`, await (await fetch(photo.videoURL)).blob()); };
+$("ph-video").onclick = async () => {
+  if (photoDemo()) return;
+  const sh = photo.shots[photo.cur], st = $("ph-status");
+  if (!sh) { st.className = "note err"; st.textContent = "Make a picture first; the video starts from it."; return; }
+  const R = await renderMod(), mv = R.MOVES[+$("ph-move").value] || R.MOVES[0];
+  $("ph-video").disabled = true; st.className = "note"; st.textContent = "Gemini is filming it. This takes about 30 to 60 seconds.";
+  try {
+    const img = await R.asJpeg(sh.img, 0.9, 1600);
+    const url = await R.geminiVideo({ image: img, mime: "image/jpeg", prompt: mv.prompt, seconds: 8, aspect: photo.aspect === "9:16" ? "9:16" : "16:9", key: localStorage.getItem(GKEY) || "", proxy: proxyURL(), pass: getPass() });
+    showVideo(url); st.textContent = "Done. Save it as .mp4 below.";
+  } catch (err) { st.className = "note err"; st.textContent = err.message || String(err); }
+  finally { $("ph-video").disabled = photoDemo(); }
+};
+
+$("key-save").onclick = () => { localStorage.setItem(KEY, $("key-in").value.trim()); localStorage.setItem(GKEY, $("gkey-in").value.trim()); localStorage.setItem(LURL, $("lurl-in").value.trim()); localStorage.setItem(LMODEL, $("lmodel-in").value.trim()); $("key-dlg").close(); };
+$("key-clear").onclick = () => { for (const k of [KEY, GKEY, LURL, LMODEL]) localStorage.removeItem(k); for (const id of ["key-in", "gkey-in", "lurl-in", "lmodel-in"]) $(id).value = ""; };
+
+// ---------- new plan from a sketch ----------
+let picks = [];          // up to 4: { dataUrl } for pictures, { pdf: true, data, name } for a PDF
+const MAX_PICKS = 4;
+function renderPicks() {
+  $("np-preview").classList.add("hide");
+  $("np-thumbs").innerHTML = picks.map((p, i) => `<figure>${p.pdf ? `<span>PDF<br>${esc(p.name || "")}</span>` : `<img src="${p.dataUrl}" alt="">`}<button type="button" data-i="${i}" aria-label="Remove">&times;</button></figure>`).join("");
+  $("np-go").disabled = !picks.length;
+  $("np-go").textContent = picks.length > 1 ? `Read ${picks.length} pictures` : "Read the sketch";
+}
+$("np-thumbs").onclick = (e) => { const b = e.target.closest("button[data-i]"); if (!b) return; picks.splice(+b.dataset.i, 1); renderPicks(); };
+$("new-btn").onclick = () => { picks = []; renderPicks(); $("np-file").value = ""; $("np-status").textContent = ""; $("new-dlg").showModal(); };
+$("np-cancel").onclick = () => $("new-dlg").close();
+// a sketch can arrive from the file picker, the phone camera, a drag onto the page, or the clipboard
+async function takeFile(f) {
+  if (!f) return;
+  const st = $("np-status"); st.className = ""; st.textContent = "";
+  if (!$("new-dlg").open) { picks = []; renderPicks(); $("new-dlg").showModal(); }
+  if (picks.length >= MAX_PICKS) { st.className = "err"; st.textContent = `Up to ${MAX_PICKS} pictures. Remove one to add another.`; return; }
+  const pdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name || "");
+  if (pdf) {
+    if (f.size > 9 * 1024 * 1024) { st.className = "err"; st.textContent = "That PDF is over 9 MB. Export just the plan page, or send a photo of it."; return; }
+    const b64 = await new Promise((res) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.readAsDataURL(f); });
+    picks.push({ pdf: true, data: b64, dataUrl: null, name: f.name });
+    st.textContent = `PDF ready: ${f.name} (${Math.round(f.size / 1024)} KB)`;
+  } else {
+    try { picks.push(await shrink(f, picks.length ? 1280 : 1600)); }
+    catch { st.className = "err"; st.textContent = /hei[cf]/i.test(f.type + f.name) ? "This browser cannot open HEIC photos. Send it as a JPEG (on iPhone: Settings > Camera > Formats > Most Compatible), or open this page on the phone." : "That file could not be opened as a picture."; return; }
+  }
+  if (!$("np-name").value && f.name && !/^image\.\w+$/i.test(f.name)) $("np-name").value = f.name.replace(/\.[^.]+$/, "");
+  renderPicks();
+}
+$("np-file").onchange = async (e) => { for (const f of [...e.target.files]) await takeFile(f); e.target.value = ""; };
+$("np-cam").onchange = (e) => takeFile(e.target.files[0]);
+$("np-cam-btn").onclick = (e) => { e.preventDefault(); e.stopPropagation(); $("np-cam").click(); };
+const isFileDrag = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
+let dragDepth = 0;
+addEventListener("dragenter", (e) => { if (!isFileDrag(e)) return; e.preventDefault(); if (++dragDepth === 1) document.body.classList.add("dragging"); });
+addEventListener("dragleave", (e) => { if (!isFileDrag(e)) return; if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove("dragging"); } });
+addEventListener("dragover", (e) => { if (isFileDrag(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } });
+addEventListener("drop", (e) => {
+  if (!isFileDrag(e)) return;
+  e.preventDefault(); dragDepth = 0; document.body.classList.remove("dragging");
+  const fs = [...e.dataTransfer.files].filter((x) => /^image\/|pdf/.test(x.type) || /\.(heic|heif|pdf)$/i.test(x.name));
+  (async () => { for (const f of fs) await takeFile(f); })();
+});
+addEventListener("paste", (e) => {
+  // a paste into a text box stays there; anywhere else an image becomes the sketch
+  if (document.activeElement?.matches?.("textarea, input:not([type=file]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button])") && !$("new-dlg").open) return;
+  const f = [...(e.clipboardData?.files || [])].find((x) => /^image\//.test(x.type));
+  if (f) { e.preventDefault(); takeFile(f); }
+});
+$("np-go").onclick = async () => {
+  const key = localStorage.getItem(KEY), proxy = document.querySelector('meta[name="fpl-proxy"]')?.content || "";
+  const st = $("np-status");
+  st.className = "";
+  const local = localModel();
+  if (!local && !key && !proxy) { st.className = "err"; st.textContent = "Add an API key or a local model first (API key button, top right)."; return; }
+  if (!local && !key && !getPass()) { askUnlock("Reading your own sketch needs the access code (or your own Claude key or a local model under API keys)."); return; }
+  $("np-go").disabled = true;
+  try {
+    const [{ default: Anthropic }, { readSketch }] = await Promise.all([local ? {} : import("@anthropic-ai/sdk"), import("./src/read.js")]);
+    // a local model (API keys dialog) reads on this computer; your own key goes straight to Anthropic; with neither,
+    // the site's reader proxy is used (daily limits apply)
+    const client = local ? (await import("./src/local.js")).localClient(local)
+      : key ? new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true })
+      : new Anthropic({ apiKey: "via-proxy", baseURL: proxy, dangerouslyAllowBrowser: true, defaultHeaders: { "x-fpl-read": crypto.randomUUID(), "x-napfold-token": getPass() } });
+    const [guide, example] = await Promise.all([fetch("prompts/read-sketch.md").then((r) => r.text()), fetch(SAMPLE).then((r) => r.json())]);
+    const addr = $("np-addr").value.trim();
+    const { plan, notes } = await readSketch(client, {
+      images: picks.map((p) => (p.pdf ? { data: p.data, mediaType: "application/pdf" } : { data: p.dataUrl.split(",")[1], mediaType: "image/jpeg" })), guide, example,
+      notes: [$("np-notes").value.trim(), addr ? `The property is at or near: ${addr} (for region, climate and style only; do not put it in the plan).` : ""].filter(Boolean).join("\n"),
+      name: $("np-name").value.trim() || "New sketch",
+      onStatus: (t) => (st.textContent = t),
+    });
+    plan.source = picks.find((p) => p.dataUrl)?.dataUrl || "";
+    // the real ground slope, when asked for (the address is sent once to find the place; only heights are kept)
+    if ($("np-ground").checked && addr) {
+      if (!proxy || !getPass()) plan.reading = [...(plan.reading || []), "The ground slope lookup needs the access code, so the slope is from your notes only."];
+      else {
+        st.textContent = "Looking up the ground at the address (this can take up to a minute)...";
+        try { const G = await import("./src/ground.js"), { sides, res } = await G.lookupGround(plan, addr, { proxy, pass: getPass() }); G.applyGround(plan, sides, res); }
+        catch (err) { plan.reading = [...(plan.reading || []), `The ground slope lookup did not work (${err.message}), so the slope is from your notes only.`]; }
+      }
+    }
+    if (notes) plan.reading = [...(plan.reading || []), `Reader notes: ${notes}`];
+    const id = "local:" + Date.now();
+    myPlans[id] = plan; store.set("fpl-plans", myPlans);
+    $("new-dlg").close();
+    await loadPlan(id);
+  } catch (e) {
+    st.className = "err";
+    if (e?.status === 401 && !key) { localStorage.removeItem(PASS); showLock(); askUnlock("The unlock has run out. Enter the access code again."); }
+    st.textContent = e?.status === 401 ? (key ? "That API key was refused." : "Needs the access code.") : e?.status === 429 ? (e?.error?.error?.message || "Daily limit reached. Add your own API key, or try tomorrow.") : (e.message || String(e));
+  } finally { $("np-go").disabled = false; }
+};
+async function shrink(file, max) {
+  const img = await createImageBitmap(file);
+  const s = Math.min(1, max / Math.max(img.width, img.height));
+  const c = Object.assign(document.createElement("canvas"), { width: Math.round(img.width * s), height: Math.round(img.height * s) });
+  const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+  return { dataUrl: c.toDataURL("image/jpeg", 0.88) };
+}
+
+// ---------- 3D print: the building on a base that follows the ground, 3MF (coloured parts) or STL ----------
+async function printBuild() {
+  const P = await import("./src/print3d.js");
+  const [kind, v] = $("pr-size").value.split(":");
+  const parts = viewer.printMesh({ trees: $("pr-trees").checked, furniture: $("pr-furn").checked });
+  const model = P.printModel(out.model, parts, { size: kind === "fit" ? { fit: +v } : { scale: +v }, base: $("pr-base").checked });
+  return { P, model };
+}
+async function printInfo() {
+  const { model } = await printBuild(), [w, d, h] = model.sizeMM;
+  $("pr-info").textContent = `About ${w} x ${d} x ${h} mm at 1:${model.scale}.${h > 250 ? " Taller than most printers: pick a smaller size." : ""}${model.scale > 300 ? " Thin parts like rails may be too fine to print at this size." : ""}`;
+}
+function openPrint() { if (view !== "full") setView("full"); $("print-dlg").showModal(); printInfo(); }
+for (const id of ["pr-size", "pr-trees", "pr-base", "pr-furn"]) $(id).onchange = printInfo;
+$("pr-cancel").onclick = () => $("print-dlg").close();
+$("pr-go").onclick = async () => {
+  const { P, model } = await printBuild(), fmt = document.querySelector('input[name="pr-fmt"]:checked').value;
+  download(`${stem()}-print-1to${model.scale}.${fmt}`, fmt === "stl" ? P.toSTL(model) : P.to3MF(model, { title: base.name || "Napfold model" }));
+  $("print-dlg").close();
+};
+
+// ---------- for agents: drive the page from the console or a browser tool ----------
+window.floorplan = {
+  get plan() { return structuredClone({ ...base, answers }); },
+  get questions() { return out.questions.map((q) => ({ id: q.id, ask: q.ask, options: q.options.map((o) => o.label), answer: answers[q.id] ?? null })); },
+  get materials() { return out.materials; },
+  answer(id, option) { answers[id] = option; save(); rebuild(); return this.questions.find((q) => q.id === id); },
+  set(path, value) { setPath(base, path, value); if (myPlans[current]) { myPlans[current] = base; store.set("fpl-plans", myPlans); } rebuild(); return true; },
+  // run any editing operation from src/editops.js, e.g. edit("moveWall", 0, "y", 3.26, 0.5); it lands on the undo stack
+  edit(op, ...args) { const r = editops[op](structuredClone(base), ...args); if (r.error) return { error: r.error }; commitEdit(r.plan, r.note); return { ok: true, note: r.note || null }; },
+  view(v, h, lv) { if (h) cutH = h; if (lv !== undefined) level = lv; setView(v); },
+  // the real ground slope from an address (opt-in; needs the access code): lands on the undo stack like any edit
+  async ground(address) {
+    const proxy = document.querySelector('meta[name="fpl-proxy"]')?.content || "https://api.napfold.com", G = await import("./src/ground.js");
+    const plan = structuredClone(base), { sides, res } = await G.lookupGround(plan, address, { proxy, pass: getPass() });
+    G.applyGround(plan, sides, res); commitEdit(plan, "Ground slope from the address"); return plan.extras.site.ground;
+  },
+  snapshot: () => viewer.snapshot(2),
+  exportGLB: () => viewer.exportGLB(),
+  get props() { return structuredClone(base.props || []); },
+  // add a prop from GLB bytes (ArrayBuffer) without the dialog, e.g. addProp(bytes, { name: "Couch", at: [2, 3], level: 0, size: { w: 2.1 } })
+  async addProp(bytes, { at = [0, 0], level: lv = 0, ...f } = {}) { props.open({ at, level: lv }); $("prop-dlg").querySelector("#pr-name").value = f.name || "Prop"; for (const k of ["w", "d", "h"]) $("prop-dlg").querySelector(`#pr-${k}`).value = f.size?.[k] ?? ""; await props.place(bytes, f.src || { kind: "file" }, f.name || "Prop"); return base.props.at(-1); },
+  camera(dir) { viewer.frame(dir); },   // e.g. [0, 0.3, 1] = front, low; [0, 1, 0.01] = straight down
+  viewer,
+};
+
+// ---------- start screen: napfold.com/app/?start=new opens on "upload your sketch", with the examples a click away ----------
+const startMode = new URLSearchParams(location.search).get("start") === "new" && !location.hash.startsWith("#s=");
+let booted = false;
+function endStart() { $("start").hidden = true; document.body.classList.remove("starting"); $("ex-pick").hidden = true; history.replaceState(null, "", location.pathname); }
+if (startMode) {
+  $("start").hidden = false; document.body.classList.add("starting");
+  const fitHdr = () => document.documentElement.style.setProperty("--hdr", document.querySelector("header").getBoundingClientRect().height + "px");
+  fitHdr(); addEventListener("resize", fitHdr);
+  $("ex-pick").hidden = false; $("ex-pick").innerHTML += SAMPLES.map(([id, n]) => `<option value="${esc(id)}">${esc(n.replace(/^Sample: /, ""))}</option>`).join("");
+  $("ex-pick").onchange = (e) => { if (e.target.value) { endStart(); loadPlan(e.target.value); } };
+  $("start-ex").onclick = () => { endStart(); loadPlan(BUILDING); };
+  const openPicker = (input) => { $("new-btn").click(); $(input).click(); };
+  $("start-file").onclick = () => openPicker("np-file");
+  $("start-cam").onclick = () => openPicker("np-cam");
+  const dz = $("start-drop");
+  dz.addEventListener("dragover", () => dz.classList.add("over")); dz.addEventListener("dragleave", () => dz.classList.remove("over")); dz.addEventListener("drop", () => dz.classList.remove("over"));
+}
+setMode(edMode, { jump: false });
+if (!(await openSharedFromHash())) await loadPlan(current);
+booted = true;
+window.addEventListener("hashchange", openSharedFromHash);
+</script>
+</body>
+</html>

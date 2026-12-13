@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Napfold social card</title>
+<!-- Not linked from the site. Open at 1200x630 and screenshot to make og.png (tools/og.mjs does it headless). -->
+<script type="importmap">{ "imports": { "three": "/node_modules/three/build/three.module.js", "three/addons/": "/node_modules/three/examples/jsm/" } }</script>
+<style>
+  html, body { margin:0; width:1200px; height:630px; overflow:hidden; }
+  body { font-family:"Segoe UI", system-ui, -apple-system, Arial, sans-serif; color:#0b1d3f; position:relative;
+    background:#fff; background-image:linear-gradient(#eef2fa 1px, transparent 1px), linear-gradient(90deg, #eef2fa 1px, transparent 1px); background-size:32px 32px; }
+  /* everything that matters sits in the middle: LinkedIn and others often show a small, cropped thumbnail */
+  body::after { content:""; position:absolute; inset:0; background:radial-gradient(ellipse 52% 60% at 50% 46%, rgba(255,255,255,0) 40%, #fff 100%); pointer-events:none; }
+  .copy { position:absolute; left:0; right:0; top:0; bottom:0; z-index:2; pointer-events:none; }
+  .brand { position:absolute; top:30px; left:0; right:0; display:flex; justify-content:center; align-items:center; gap:12px; font-weight:700; font-size:32px; letter-spacing:-.01em; }
+  .brand svg { width:46px; height:46px; }
+  h1 { position:absolute; left:0; right:0; bottom:34px; text-align:center; font-size:52px; line-height:1.04; letter-spacing:-.03em; margin:0; font-weight:800; }
+  h1 span { color:#1f4fd8; display:block; }
+  p, .url { display:none; }
+  #stage { position:absolute; left:50%; top:62px; width:860px; height:780px; z-index:1; transform:translateX(-50%) scale(.52); transform-origin:top center; }
+  #stage canvas { width:100%; height:100%; display:block; }
+  .dimtag { font:600 12px/1 "Segoe UI", system-ui, sans-serif; color:#1b2a4a; background:rgba(255,255,255,.55); border:1px solid rgba(31,79,216,.18); border-radius:999px; padding:4px 8px; white-space:nowrap; transition:opacity .3s; }
+  .dimtag.small { font-size:10px; color:#3c55a0; }
+  .dimtag.hid { opacity:0 !important; }
+</style>
+</head>
+<body>
+<div class="copy">
+  <div class="brand"><svg viewBox="6 6 52 52" aria-hidden="true"><clipPath id="lg"><rect x="8" y="8" width="48" height="48" rx="7"/></clipPath><g clip-path="url(#lg)"><rect x="8" y="8" width="48" height="48" fill="#a9c0f5"/><path d="M8 8V56H56Z" fill="#1f4fd8"/></g><path d="M17 47V17H24L40 38V17H47V47H40L24 26V47Z" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round"/><path d="M40 30A8 8 0 0 1 47 38" fill="none" stroke="#cfe0ff" stroke-width="1.8"/></svg>Napfold</div>
+  <h1>Draw it on a napkin. <span>Fold it into a building.</span></h1>
+  <p>A hand sketch becomes drawings, a 3D model and a material list.</p>
+  <div class="url">napfold.com</div>
+</div>
+<div id="stage"></div>
+<script type="module">
+import { mountHero } from "./hero.js";
+// let it fold, take it further, then back to paper with dimensions on
+const hero = mountHero(document.getElementById("stage"), { onPhase: (p) => {
+  if (p === "folded") setTimeout(() => hero.further(), 300);
+  if (p === "further-done") { hero.setMode("paper"); setTimeout(() => (document.title = "ready"), 2500); }
+} });
+</script>
+</body>
+</html>

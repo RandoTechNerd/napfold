@@ -1,0 +1,207 @@
+// "Make it 3D" for a picture made in the Photo studio: Gemini paints three edits of the same picture, and they become
+// the turn view's layers, so what a turn reveals was painted rather than guessed. The browser twin of
+// tools/demo-layers.mjs + tools/demo-layers.py (same prompts, same steps, minus the sub-pixel alignment, which came out
+// at a tenth of a pixel on every demo picture).
+//   matte  the building alone (things in front removed, the wall behind them finished), the rest flat green
+//   plate  the picture with the building and everything in front of it removed
+//   fore   only what stands in front of the building, the rest flat green
+// Returns { back, bld, fore } as data URLs: back is the picture with the plate where the building stood, bld the
+// building cut out (PNG with alpha), fore what stands in front (PNG with alpha) or null.
+import { geminiImage } from "./render.js";
+
+const SAME = " This is an edit of the given image: keep the exact same framing, camera, size and position of everything you keep. Do not move, resize, crop, tilt or redraw anything you keep.";
+export const LAYER_PROMPTS = {
+  matte: "Keep only the building in this image: every wall, window, door, balcony, railing, awning, sign and everything standing on its roof (pavilion, umbrellas, furniture, plants, railings), exactly as it is. Where something in front of the building hides part of it (a tree, a person, a lamp post, a car), remove that thing and finish the building behind it as it would look. Replace everything that is not the building (sky, ground, pavement, street, grass, trees, people, cars, water, hills, other buildings) with flat pure green, #00FF00, with no shading or texture." + SAME,
+  plate: "Remove the building from this image completely, including everything on its roof, its balconies, awnings and the paving right at its base. Also remove the trees, shrubs, people, cars, lamp posts and anything else standing in front of where the building was. Fill those places with what would be behind them: continue the ground, garden, street, water, hills, far trees, other buildings and sky naturally, in the same light, season, weather and style as the rest of the picture. Keep everything else exactly as it is." + SAME,
+  fore: "Keep only the things in this image that stand on the ground in front of the building, between the camera and the building: trees, shrubs, people, cars, bicycles, lamp posts, benches, signs. Keep them exactly as they are. Replace everything else (the building itself, the ground, pavement, road, grass, sky, water, hills, far trees and other buildings) with flat pure green, #00FF00, with no shading or texture. If nothing stands in front of the building, return the whole image as flat pure green.",
+};
+LAYER_PROMPTS.fore += SAME;
+
+/** Ask Gemini for the three edits (at once) and make the layers. onStep(text) reports progress. */
+export async function makeLayers({ image, aspect = "16:9", key = "", proxy = "", pass = "", onStep = () => {} }) {
+  const mime = image.startsWith("data:image/jpeg") ? "image/jpeg" : "image/png";
+  let done = 0;
+  onStep("Gemini is painting the three layers (building, background, what stands in front). This takes 20 to 60 seconds.");
+  const ask = async (kind) => {
+    let last;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const out = await geminiImage({ image, mime, prompt: LAYER_PROMPTS[kind], aspect, key, proxy, pass, keepBuilding: false });
+        onStep(`Gemini is painting the layers: ${++done} of 3 done.`);
+        return out;
+      } catch (e) { last = e; }
+    }
+    throw last;
+  };
+  const [matte, plate, fore] = await Promise.all([ask("matte"), ask("plate"), ask("fore")]);
+  onStep("Cutting the layers out.");
+  await new Promise((r) => setTimeout(r, 30));
+  return composeLayers(image, { matte, plate, fore });
+}
+
+const loadImg = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+function rgbOf(img, W, H) {
+  const c = Object.assign(document.createElement("canvas"), { width: W, height: H }), g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(img, 0, 0, W, H);
+  const d = g.getImageData(0, 0, W, H).data, out = new Float32Array(W * H * 3);
+  for (let k = 0; k < W * H; k++) { out[k * 3] = d[k * 4]; out[k * 3 + 1] = d[k * 4 + 1]; out[k * 3 + 2] = d[k * 4 + 2]; }
+  return out;
+}
+
+/** The processing alone (also used by tests): picture + three raw edits (URLs) -> { back, bld, fore } data URLs. */
+export async function composeLayers(image, raw) {
+  const o = await loadImg(image), s = Math.min(1, 1600 / Math.max(o.naturalWidth, o.naturalHeight));
+  const W = Math.round(o.naturalWidth * s), H = Math.round(o.naturalHeight * s), N = W * H, area = N / (1600 * 900);
+  const orig = rgbOf(o, W, H);
+  const [matte, plate0, fore] = await Promise.all([raw.matte, raw.plate, raw.fore].map(async (u) => rgbOf(await loadImg(u), W, H)));
+  const M = mask(W, H);
+
+  // 1 where an edit kept something, 0 on its flat green
+  const keyed = (im) => { const a = new Float32Array(N); for (let k = 0; k < N; k++) { const r = im[k * 3], g = im[k * 3 + 1], b = im[k * 3 + 2]; a[k] = Math.min(1, Math.max(0, (110 - (g - Math.max(r, b))) / 60)); } return a; };
+  const above = (a, t) => { const m = new Uint8Array(N); for (let k = 0; k < N; k++) m[k] = a[k] > t ? 1 : 0; return m; };
+
+  // the building, with glass railings and see-through windows (green in the cut-out) closed and filled
+  const mAlpha = keyed(matte);
+  let bld = M.clean(M.fillHoles(M.close(above(mAlpha, 0.5), 4)), 4000 * area);
+  // what stands in front
+  let fa = M.clean(above(keyed(fore), 0.5), 120 * area);
+  const hasFore = M.count(fa) > 600 * area;
+  if (!hasFore) fa = new Uint8Array(N);
+
+  // the outline of the building is its convex hull (glass rails against the sky come back green)
+  const hull = M.dilate(M.hull(bld), 3), fa2 = M.dilate(fa, 2), hullIn = new Uint8Array(N);
+  for (let k = 0; k < N; k++) { hullIn[k] = hull[k] && !fa2[k] ? 1 : 0; if (hullIn[k]) bld[k] = 1; }
+
+  // Gemini repaints the whole plate, so its light drifts: match it to the picture locally, using the difference
+  // measured all round the building, carried smoothly into its place
+  const plate = matchColour(orig, plate0, M.not(M.dilate(M.or(bld, fa), 6)), W, H);
+
+  // what is really building inside that outline: where the picture differs from the empty background (glass tints
+  // the sky and stays; open sky matches the plate and drops out)
+  const diff = new Float32Array(N);
+  for (let k = 0; k < N; k++) diff[k] = Math.max(Math.abs(orig[k * 3] - plate[k * 3]), Math.abs(orig[k * 3 + 1] - plate[k * 3 + 1]), Math.abs(orig[k * 3 + 2] - plate[k * 3 + 2]));
+  const dB = M.blur(diff, 1.2), solidF = M.blur(M.float(M.erode(above(mAlpha, 0.5), 1)), 0.8), faF = M.blur(M.float(fa2), 0.8);
+  let soft = new Float32Array(N);
+  for (let k = 0; k < N; k++) { const dm = Math.min(1, Math.max(0, (dB[k] - 14) / 22)); soft[k] = Math.max(solidF[k], dm * hullIn[k]) * (1 - faF[k]); }
+  const keep = M.blur(M.float(M.dilate(M.clean(above(soft, 0.35), 60 * area), 2)), 1.0);
+  for (let k = 0; k < N; k++) soft[k] = Math.min(1, soft[k] * keep[k]);
+
+  // the back: the picture, the plate where the building stood, and under the things in front the ground beside them
+  const holeB = M.dilate(M.or(hullIn, bld), 2), wb = M.blur(M.float(holeB), 1.2), back = new Float32Array(N * 3);
+  for (let k = 0; k < N; k++) for (let c = 0; c < 3; c++) back[k * 3 + c] = orig[k * 3 + c] * (1 - wb[k]) + plate[k * 3 + c] * wb[k];
+  const d4 = M.dilate(fa, 4), holeF = new Uint8Array(N); for (let k = 0; k < N; k++) holeF[k] = d4[k] && !holeB[k] ? 1 : 0;
+  mirrorFill(back, holeF, W, H);
+
+  // the building's colour is the picture's own, except where something in front hid it: there, Gemini's wall
+  const bldRGB = new Float32Array(N * 3);
+  for (let k = 0; k < N; k++) for (let c = 0; c < 3; c++) bldRGB[k * 3 + c] = fa2[k] ? matte[k * 3 + c] : orig[k * 3 + c];
+  const out = { back: toURL(back, null, W, H, "image/jpeg"), bld: toURL(bldRGB, soft, W, H, "image/png"), fore: null };
+  if (hasFore) out.fore = toURL(orig, M.blur(M.float(fa), 0.8), W, H, "image/png");
+  return out;
+}
+
+function toURL(rgb, alpha, W, H, type) {
+  const c = Object.assign(document.createElement("canvas"), { width: W, height: H }), g = c.getContext("2d"), im = g.createImageData(W, H), d = im.data;
+  for (let k = 0; k < W * H; k++) { d[k * 4] = rgb[k * 3]; d[k * 4 + 1] = rgb[k * 3 + 1]; d[k * 4 + 2] = rgb[k * 3 + 2]; d[k * 4 + 3] = alpha ? Math.round(Math.min(1, Math.max(0, alpha[k])) * 255) : 255; }
+  g.putImageData(im, 0, 0);
+  return c.toDataURL(type, 0.88);
+}
+
+// each row's hidden run takes the visible pixels beside it, mirrored (left half from the left, right from the right)
+function mirrorFill(img, hole, W, H) {
+  const src = new Float32Array(img);
+  for (let y = 0; y < H; y++) {
+    let x = 0; const r = y * W;
+    while (x < W) {
+      if (!hole[r + x]) { x++; continue; }
+      const a = x; while (x < W && hole[r + x]) x++; const b = x - 1;
+      for (let xx = a; xx <= b; xx++) {
+        const left = xx - a < b - xx;
+        let s = left ? a - 1 - (xx - a) : b + 1 + (b - xx);
+        if (s < 0 || s >= W || hole[r + s]) { s = left ? b + 1 + (b - xx) : a - 1 - (xx - a); if (s < 0 || s >= W || hole[r + s]) continue; }
+        for (let c = 0; c < 3; c++) img[(r + xx) * 3 + c] = src[(r + s) * 3 + c];
+      }
+    }
+  }
+}
+
+// the plate's colour drift, measured where the plate shows the same place as the picture (Mk = 1), at low resolution
+function matchColour(orig, plate, Mk, W, H) {
+  const f = 8, w = Math.ceil(W / f), h = Math.ceil(H / f), num = [0, 1, 2].map(() => new Float32Array(w * h)), den = new Float32Array(w * h);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = y * W + x; if (!Mk[k]) continue; const q = ((y / f) | 0) * w + ((x / f) | 0);
+    den[q]++; for (let c = 0; c < 3; c++) num[c][q] += orig[k * 3 + c] - plate[k * 3 + c]; }
+  const B = mask(w, h).blur;
+  // near: what the edge right round the building says; far: the same carried well into a big hole
+  const nN = num.map((a) => B(a, 28 / f)), nD = B(den, 28 / f);
+  let fN = nN, fD = nD; for (let i = 0; i < 4; i++) { fN = fN.map((a) => B(a, 40 / f)); fD = B(fD, 40 / f); }
+  const out = new Float32Array(plate);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    // bilinear from the small grid
+    const gx = Math.min(w - 1.001, Math.max(0, x / f - 0.5)), gy = Math.min(h - 1.001, Math.max(0, y / f - 0.5)), x0 = gx | 0, y0 = gy | 0, tx = gx - x0, ty = gy - y0;
+    const at = (a) => { const i = y0 * w + x0; return (a[i] * (1 - tx) + a[i + 1] * tx) * (1 - ty) + (a[i + w] * (1 - tx) + a[i + w + 1] * tx) * ty; };
+    const dn = at(nD), df = at(fD), wn = Math.min(1, (dn / (f * f)) * 3), k = y * W + x;
+    for (let c = 0; c < 3; c++) {
+      const near = at(nN[c]) / Math.max(dn, 1e-4), far = at(fN[c]) / Math.max(df, 1e-4);
+      out[k * 3 + c] = Math.min(255, Math.max(0, plate[k * 3 + c] + wn * near + (1 - wn) * far));
+    }
+  }
+  return out;
+}
+
+// binary and float image helpers on W x H grids (masks are Uint8Array of 0/1)
+function mask(W, H) {
+  const N = W * H;
+  // 3x3 cross, as scipy's binary_dilation / erosion with iterations
+  const grow = (m, it, on) => { let a = m; for (let i = 0; i < it; i++) { const b = new Uint8Array(a);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = y * W + x; if (a[k] === on) continue;
+      if ((x > 0 && a[k - 1] === on) || (x < W - 1 && a[k + 1] === on) || (y > 0 && a[k - W] === on) || (y < H - 1 && a[k + W] === on)) b[k] = on; }
+    a = b; } return a; };
+  // square r: separable running max / min
+  const sq = (m, r, on) => { const t = new Uint8Array(N), o = new Uint8Array(N);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let v = 1 - on; for (let d = -r; d <= r; d++) { const xx = x + d; if (xx >= 0 && xx < W && m[y * W + xx] === on) { v = on; break; } } t[y * W + x] = v; }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let v = 1 - on; for (let d = -r; d <= r; d++) { const yy = y + d; if (yy >= 0 && yy < H && t[yy * W + x] === on) { v = on; break; } } o[y * W + x] = v; }
+    return o; };
+  const M = {
+    dilate: (m, it) => grow(m, it, 1),
+    erode: (m, it) => grow(m, it, 0),
+    close: (m, r) => sq(sq(m, r, 1), r, 0),
+    or: (a, b) => { const o = new Uint8Array(N); for (let k = 0; k < N; k++) o[k] = a[k] || b[k] ? 1 : 0; return o; },
+    not: (a) => { const o = new Uint8Array(N); for (let k = 0; k < N; k++) o[k] = a[k] ? 0 : 1; return o; },
+    count: (a) => { let n = 0; for (let k = 0; k < N; k++) n += a[k]; return n; },
+    float: (a) => Float32Array.from(a),
+    // everything the outside cannot reach is inside
+    fillHoles: (m) => { const out = new Uint8Array(N).fill(1), st = [];
+      const push = (k) => { if (!m[k] && out[k]) { out[k] = 0; st.push(k); } };
+      for (let x = 0; x < W; x++) { push(x); push((H - 1) * W + x); } for (let y = 0; y < H; y++) { push(y * W); push(y * W + W - 1); }
+      while (st.length) { const k = st.pop(), x = k % W, y = (k / W) | 0; if (x > 0) push(k - 1); if (x < W - 1) push(k + 1); if (y > 0) push(k - W); if (y < H - 1) push(k + W); }
+      return out; },
+    // pieces smaller than min pixels go
+    clean: (m, min) => { const lab = new Int32Array(N).fill(-1), out = new Uint8Array(N), st = [];
+      for (let k0 = 0; k0 < N; k0++) { if (!m[k0] || lab[k0] >= 0) continue; const cells = []; lab[k0] = k0; st.push(k0);
+        while (st.length) { const k = st.pop(); cells.push(k); const x = k % W, y = (k / W) | 0;
+          for (const n of [x > 0 ? k - 1 : -1, x < W - 1 ? k + 1 : -1, y > 0 ? k - W : -1, y < H - 1 ? k + W : -1]) if (n >= 0 && m[n] && lab[n] < 0) { lab[n] = k0; st.push(n); } }
+        if (cells.length >= min) for (const c of cells) out[c] = 1; }
+      return out; },
+    // convex hull of the mask (each row's two ends are enough), filled
+    hull: (m) => { const pts = [];
+      for (let y = 0; y < H; y++) { let a = -1, b = -1; for (let x = 0; x < W; x++) if (m[y * W + x]) { if (a < 0) a = x; b = x; } if (a >= 0) { pts.push([a, y]); if (b !== a) pts.push([b, y]); } }
+      const out = new Uint8Array(N); if (pts.length < 3) return out;
+      pts.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+      const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];
+      for (const p of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+      for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+      const poly = lo.slice(0, -1).concat(up.slice(0, -1));
+      const c = Object.assign(document.createElement("canvas"), { width: W, height: H }), g = c.getContext("2d", { willReadFrequently: true });
+      g.fillStyle = "#fff"; g.beginPath(); poly.forEach((p, i) => (i ? g.lineTo(p[0] + 0.5, p[1] + 0.5) : g.moveTo(p[0] + 0.5, p[1] + 0.5))); g.closePath(); g.fill();
+      const d = g.getImageData(0, 0, W, H).data; for (let k = 0; k < N; k++) out[k] = d[k * 4 + 3] > 127 ? 1 : 0;
+      return out; },
+    // separable gaussian
+    blur: (a, sig) => { if (sig <= 0) return Float32Array.from(a); const r = Math.max(1, Math.ceil(sig * 3)), w = [];
+      let sw = 0; for (let i = -r; i <= r; i++) { const v = Math.exp(-(i * i) / (2 * sig * sig)); w.push(v); sw += v; } for (let i = 0; i < w.length; i++) w[i] /= sw;
+      const t = new Float32Array(N), o = new Float32Array(N);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let s = 0; for (let i = -r; i <= r; i++) { const xx = Math.min(W - 1, Math.max(0, x + i)); s += a[y * W + xx] * w[i + r]; } t[y * W + x] = s; }
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let s = 0; for (let i = -r; i <= r; i++) { const yy = Math.min(H - 1, Math.max(0, y + i)); s += t[yy * W + x] * w[i + r]; } o[y * W + x] = s; }
+      return o; },
+  };
+  return M;
+}

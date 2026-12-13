@@ -1,0 +1,16 @@
+{
+  "name": "Sketch 01 (ground floor)",
+  "sketch": "sketches/sketch-01.png",
+  "plan": "plans/sketch-01.plan.json",
+  "note": "Measured by hand from the sketch's written sizes. Ground floor only; the first floor was added later and is not on the sketch.",
+  "groundOnly": true,
+  "floorArea": 62.3,
+  "rooms": [
+    { "name": "Bedroom 2", "w": 2.70, "d": 5.24 },
+    { "name": "Cupboard", "w": 0.75, "d": 3.16 },
+    { "name": "Bathroom", "w": 1.97, "d": 2.14 },
+    { "name": "Hall", "w": 2.47, "d": 1.27 },
+    { "name": "Bedroom 1", "w": 2.37, "d": 3.64 },
+    { "name": "Reception", "w": 3.24, "d": 9.28 }
+  ]
+}

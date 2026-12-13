@@ -1,0 +1,11 @@
+{
+  // napfold.com: static site only. Build dist/ with `node tools/site.mjs`, then `npx wrangler@4 deploy`.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "napfold",
+  "compatibility_date": "2026-12-08",
+  "assets": { "directory": "./dist", "html_handling": "auto-trailing-slash", "not_found_handling": "404-page" },
+  "routes": [
+    { "pattern": "napfold.com", "custom_domain": true },
+    { "pattern": "www.napfold.com", "custom_domain": true }
+  ]
+}
