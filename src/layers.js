@@ -18,7 +18,7 @@ export const LAYER_PROMPTS = {
 LAYER_PROMPTS.fore += SAME;
 
 /** Ask Gemini for the three edits (at once) and make the layers. onStep(text) reports progress. */
-export async function makeLayers({ image, aspect = "16:9", key = "", proxy = "", pass = "", onStep = () => {} }) {
+export async function makeLayers({ image, aspect = "16:9", key = "", proxy = "", pass = "", turn = null, onStep = () => {} }) {
   const mime = image.startsWith("data:image/jpeg") ? "image/jpeg" : "image/png";
   let done = 0;
   onStep("Gemini is painting the three layers (building, background, what stands in front). This takes 20 to 60 seconds.");
@@ -36,7 +36,7 @@ export async function makeLayers({ image, aspect = "16:9", key = "", proxy = "",
   const [matte, plate, fore] = await Promise.all([ask("matte"), ask("plate"), ask("fore")]);
   onStep("Cutting the layers out.");
   await new Promise((r) => setTimeout(r, 30));
-  return composeLayers(image, { matte, plate, fore });
+  return composeLayers(image, { matte, plate, fore }, turn);
 }
 
 const loadImg = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
@@ -49,7 +49,7 @@ function rgbOf(img, W, H) {
 }
 
 /** The processing alone (also used by tests): picture + three raw edits (URLs) -> { back, bld, fore } data URLs. */
-export async function composeLayers(image, raw) {
+export async function composeLayers(image, raw, turn = null) {
   const o = await loadImg(image), s = Math.min(1, 1600 / Math.max(o.naturalWidth, o.naturalHeight));
   const W = Math.round(o.naturalWidth * s), H = Math.round(o.naturalHeight * s), N = W * H, area = N / (1600 * 900);
   const orig = rgbOf(o, W, H);
@@ -62,7 +62,11 @@ export async function composeLayers(image, raw) {
 
   // the building, with glass railings and see-through windows (green in the cut-out) closed and filled
   const mAlpha = keyed(matte);
-  let bld = M.clean(M.fillHoles(M.close(above(mAlpha, 0.5), 4)), 4000 * area);
+  // only near where the model has the building (with turn = { depth, depthBg, info, align }): Gemini's cut-out
+  // sometimes keeps a ramp railing or a strip of paving, which would swing with the house and tear off the ground
+  const nearb = turn ? await nearBuilding(turn, W, H, M) : new Uint8Array(N).fill(1);
+  const and = (a, b) => { const o = new Uint8Array(N); for (let k = 0; k < N; k++) o[k] = a[k] && b[k] ? 1 : 0; return o; };
+  let bld = M.clean(and(M.fillHoles(M.close(above(mAlpha, 0.5), 4)), nearb), 4000 * area);
   // what stands in front
   let fa = M.clean(above(keyed(fore), 0.5), 120 * area);
   const hasFore = M.count(fa) > 600 * area;
@@ -70,7 +74,7 @@ export async function composeLayers(image, raw) {
 
   // the outline of the building is its convex hull (glass rails against the sky come back green)
   const hull = M.dilate(M.hull(bld), 3), fa2 = M.dilate(fa, 2), hullIn = new Uint8Array(N);
-  for (let k = 0; k < N; k++) { hullIn[k] = hull[k] && !fa2[k] ? 1 : 0; if (hullIn[k]) bld[k] = 1; }
+  for (let k = 0; k < N; k++) { hullIn[k] = hull[k] && !fa2[k] && nearb[k] ? 1 : 0; if (hullIn[k]) bld[k] = 1; }
 
   // Gemini repaints the whole plate, so its light drifts: match it to the picture locally, using the difference
   // measured all round the building, carried smoothly into its place
@@ -80,15 +84,18 @@ export async function composeLayers(image, raw) {
   // the sky and stays; open sky matches the plate and drops out)
   const diff = new Float32Array(N);
   for (let k = 0; k < N; k++) diff[k] = Math.max(Math.abs(orig[k * 3] - plate[k * 3]), Math.abs(orig[k * 3 + 1] - plate[k * 3 + 1]), Math.abs(orig[k * 3 + 2] - plate[k * 3 + 2]));
-  const dB = M.blur(diff, 1.2), solidF = M.blur(M.float(M.erode(above(mAlpha, 0.5), 1)), 0.8), faF = M.blur(M.float(fa2), 0.8);
+  const dB = M.blur(diff, 1.2), solidF = M.blur(M.float(and(M.erode(above(mAlpha, 0.5), 1), nearb)), 0.8), faF = M.blur(M.float(fa2), 0.8);
   let soft = new Float32Array(N);
   for (let k = 0; k < N; k++) { const dm = Math.min(1, Math.max(0, (dB[k] - 14) / 22)); soft[k] = Math.max(solidF[k], dm * hullIn[k]) * (1 - faF[k]); }
   const keep = M.blur(M.float(M.dilate(M.clean(above(soft, 0.35), 60 * area), 2)), 1.0);
   for (let k = 0; k < N; k++) soft[k] = Math.min(1, soft[k] * keep[k]);
 
-  // the back: the picture, the plate where the building stood, and under the things in front the ground beside them
-  const holeB = M.dilate(M.or(hullIn, bld), 2), wb = M.blur(M.float(holeB), 1.2), back = new Float32Array(N * 3);
-  for (let k = 0; k < N; k++) for (let c = 0; c < 3; c++) back[k * 3 + c] = orig[k * 3 + c] * (1 - wb[k]) + plate[k * 3 + c] * wb[k];
+  // the back: the picture, and behind the building only what it really covers (open sky between the things on the
+  // roof stays as painted), filled row by row from the picture just left and right of it, so a turn uncovers the
+  // ground and sky carrying on from beside the building (Gemini's plate painted its own things there, a planter or a
+  // wall that showed as a sliver); under the things in front, the ground beside them the same way
+  const holeB = M.dilate(above(soft, 0.05), 3), back = new Float32Array(orig);
+  mirrorFill(back, holeB, W, H);
   const d4 = M.dilate(fa, 4), holeF = new Uint8Array(N); for (let k = 0; k < N; k++) holeF[k] = d4[k] && !holeB[k] ? 1 : 0;
   mirrorFill(back, holeF, W, H);
 
@@ -98,6 +105,23 @@ export async function composeLayers(image, raw) {
   const out = { back: toURL(back, null, W, H, "image/jpeg"), bld: toURL(bldRGB, soft, W, H, "image/png"), fore: null };
   if (hasFore) out.fore = toURL(orig, M.blur(M.float(fa), 0.8), W, H, "image/png");
   return out;
+}
+
+// where the model has the building, in picture pixels, reaching up about 3 m (umbrellas and rails are not in the
+// model's depth) and 14 px round, never down onto the ground
+async function nearBuilding(turn, W, H, M) {
+  const { info } = turn, m = turn.align && turn.align.length === 6 ? turn.align : [1, 0, 0, 0, 1, 0];
+  const read = async (u) => { const im = await loadImg(u), w = im.naturalWidth, h = im.naturalHeight, c = Object.assign(document.createElement("canvas"), { width: w, height: h }), g = c.getContext("2d", { willReadFrequently: true });
+    g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, w, h).data, z = new Float32Array(w * h);
+    for (let k = 0; k < w * h; k++) { const v = info.precise ? (d[k * 4] + d[k * 4 + 1] / 255) / 255 : d[k * 4] / 255; z[k] = v <= 0.004 ? 1e9 : info.near + (1 - v) * (info.far - info.near); }
+    return { z, w, h }; };
+  const [T, B] = await Promise.all([read(turn.depth), read(turn.depthBg)]), hm = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const u = x / (W - 1), v = y / (H - 1);
+    const dx = Math.min(T.w - 1, Math.max(0, Math.round((m[0] * u + m[1] * v + m[2]) * (T.w - 1)))), dy = Math.min(T.h - 1, Math.max(0, Math.round((m[3] * u + m[4] * v + m[5]) * (T.h - 1))));
+    const k = dy * T.w + dx; hm[y * W + x] = T.z[k] < B.z[k] - 0.2 ? 1 : 0; }   // absolute margin: at the foot of a wall the ground is only cm behind
+  const up = new Uint8Array(hm), reach = Math.round(130 * H / 900);
+  for (let x = 0; x < W; x++) { let last = -1e9; for (let y = H - 1; y >= 0; y--) { if (hm[y * W + x]) last = y; if (last - y <= reach && last >= y) up[y * W + x] = 1; } }
+  return M.dilate(up, Math.max(4, Math.round(14 * W / 1600)));
 }
 
 function toURL(rgb, alpha, W, H, type) {

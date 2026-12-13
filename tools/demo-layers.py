@@ -67,6 +67,24 @@ def mirror_fill(img, hole):
                 out[y, xx] = img[y, s]
     return out
 
+INFO = json.load(open("demo/depth.json", encoding="utf-8"))
+def depth_z(f):
+    a = np.asarray(Image.open(f).convert("RGBA")).astype(np.float32)
+    g = (a[..., 0] + a[..., 1] / 255) / 255 if INFO.get("precise") else a[..., 0] / 255
+    z = INFO["near"] + (1 - g) * (INFO["far"] - INFO["near"]); z[g <= 0.004] = 1e9
+    return z
+ZT, ZB = depth_z("demo/depth-turn.png"), depth_z("demo/depth-bg.png")
+
+def house_mask(m):
+    # where the model has the building (in front of the ground behind it), in picture pixels, through the same
+    # picture -> depth affine the turn view uses (photos.json "align")
+    h, w = ZT.shape
+    u, v = np.meshgrid(np.arange(W) / (W - 1), np.arange(H) / (H - 1))
+    x = np.clip(np.round((m[0] * u + m[1] * v + m[2]) * (w - 1)), 0, w - 1).astype(int)
+    y = np.clip(np.round((m[3] * u + m[4] * v + m[5]) * (h - 1)), 0, h - 1).astype(int)
+    # an absolute margin: at the foot of a wall the ground behind it is only centimetres further away
+    return ZT[y, x] < ZB[y, x] - 0.2
+
 def feather(m, r):
     return cv2.GaussianBlur(m.astype(np.float32), (0, 0), r)
 
@@ -86,7 +104,15 @@ for p in photos:
     # glass railings and see-through windows come back green: close small gaps, fill what the outline encloses
     bld = ndimage.binary_closing(bld, structure=np.ones((9, 9)), iterations=1)
     bld = ndimage.binary_fill_holes(bld)
-    bld = clean(bld, 4000)
+    # only near where the model has the building: Gemini's cut-out sometimes keeps a ramp railing or a strip of paving
+    # by the walls, which would then swing with the house and tear off the ground
+    hm = house_mask(p["align"])
+    # umbrellas, rails and the like are left out of the model's depth, so the building reaches up past it (130 px is
+    # about 3 m at this size), but never down or far sideways, where the ground is
+    up = hm.copy()
+    for k in range(1, 131): up[:-k] |= hm[k:]
+    nearb = ndimage.binary_dilation(up, iterations=14)
+    bld = clean(bld & nearb, 4000)
 
     # what stands in front
     fa = keep_alpha(fore) > 0.5
@@ -106,7 +132,7 @@ for p in photos:
     # faint glass against the sky barely differs from it, so the whole outline goes with the building: a little open
     # sky inside it turns with the house, which you cannot see, instead of a railing showing twice
     hull = ndimage.binary_dilation(hull.astype(bool), iterations=3)
-    hull_in = hull & ~ndimage.binary_dilation(fa, iterations=2)
+    hull_in = hull & ~ndimage.binary_dilation(fa, iterations=2) & nearb
     bld = bld | hull_in
     # the plate shows where the building stood (grown a little, blended in); under the things in front the ground
     # comes from right beside them (the plate sometimes keeps a front tree, which would show twice)
@@ -130,14 +156,17 @@ for p in photos:
     diff = cv2.GaussianBlur(diff, (0, 0), 1.2)
     dmat = np.clip((diff - 14) / 22.0, 0, 1)
     solid = ndimage.binary_erosion(keep_alpha(matte) > 0.5, iterations=1)
-    soft = np.maximum(feather(solid, 0.8), dmat * hull_in)
+    soft = np.maximum(feather(solid & nearb, 0.8), dmat * hull_in)
     soft = soft * (1 - feather(ndimage.binary_dilation(fa, iterations=2), 0.8))
     # specks of noise out in the open sky go; anything touching the solid building stays
     keep = clean(soft > 0.35, 60)
     soft = soft * feather(ndimage.binary_dilation(keep, iterations=2), 1.0)
-    hole_b = ndimage.binary_dilation(hull_in | bld, iterations=2)
-    wb = np.clip(feather(hole_b, 1.2), 0, 1)[..., None]
-    back = orig * (1 - wb) + plate * wb
+    # behind the building: only what it really covers (open sky between the things on the roof stays as painted),
+    # filled row by row from the picture just left and right of it, so a turn uncovers the ground and sky carrying on
+    # from beside the building. (Gemini's empty plate painted its own things there: a planter or a wall that showed
+    # as a sliver beside the building.)
+    hole_b = ndimage.binary_dilation(soft > 0.05, iterations=3)
+    back = mirror_fill(orig, hole_b)
     hole_f = ndimage.binary_dilation(fa, iterations=4) & ~hole_b
     back = mirror_fill(back, hole_f)
     Image.fromarray(np.clip(back, 0, 255).astype(np.uint8)).save(f"demo/layers/back-{n}.jpg", quality=86)

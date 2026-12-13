@@ -5,7 +5,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 import { fillHouse } from "./meshes.js";
-import { dressHouse, grassMaterial } from "./textures.js";
+import { dressHouse, grassMaterial, leafTexture } from "./textures.js";
 import { buildGarden } from "./garden.js";
 import { heightFn } from "./terrain.js";
 
@@ -147,7 +147,7 @@ export function createViewer(el) {
   const clock = new THREE.Clock();
   function setGarden(M) {
     if (garden) { scene.remove(garden); garden.traverse((o) => { o.geometry?.dispose?.(); }); }
-    garden = M ? buildGarden(M) : null;
+    garden = M ? buildGarden(M, { leafTexture }) : null;
     if (garden) scene.add(garden);
     // a ramp down to a garage needs a hole in the grass
     const holes = garden?.userData.holes || [];
@@ -199,7 +199,9 @@ export function createViewer(el) {
     // bare: no trees or grass, and no thin rooftop clutter (umbrellas, grills, rails): a painted picture puts its own
     // somewhere slightly different, and a thin thing in the wrong place tears the picture round it
     if (opts.bare) scene.traverse((o) => { if (o.visible && /^(Tree|Grass|Roof_(umbrella|grill|firepit|planter|rail))/.test(o.name || "")) { o.visible = false; off.push(o); } });
-    if (opts.noHouse && house.visible) { house.visible = false; off.push(house); }
+    // the site (pavement, curb, garage ramp and its walls) is ground, not building: it stays, so the ground behind the
+    // house has the ramp in it instead of a hole the picture of the ramp would be stretched over
+    if (opts.noHouse && house.visible) house.traverse((o) => { if (o.isMesh && o.visible && o.userData.group !== "site") { o.visible = false; off.push(o); } });
     const bg = scene.background, env = scene.environment, fog = scene.fog, tm = renderer.toneMapping, cs = renderer.outputColorSpace;
     scene.background = new THREE.Color(0x000000); scene.environment = null; scene.fog = null; scene.overrideMaterial = depthMat;
     renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace;

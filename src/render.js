@@ -413,7 +413,20 @@ const TURN_RUNTIME = `function napfoldTurn(cv, colSrc, depSrc, bgSrc, info, o) {
       if (Zb[kr] > info.far * 1.2 && prev !== null && prev >= info.far * 0.85) Zb[kr] = Math.min(Zb[kr], prev * 1.025); prev = Zb[kr]; } }
     // the building: the model's depth where the model is, and the nearest of it wherever Gemini painted a little more
     var Zh = new Float32Array(N), seed = new Uint8Array(N);
-    for (var j3 = 0; j3 < GY; j3++) for (var i3 = 0; i3 < GX; i3++) { var k3 = j3 * GX + i3, d3 = at(i3, j3), zf = zOf(rd(d3[0], d3[1])); if (zf < Zb[k3] * 0.97) { Zh[k3] = zf; seed[k3] = 1; } }
+    for (var j3 = 0; j3 < GY; j3++) for (var i3 = 0; i3 < GX; i3++) { var k3 = j3 * GX + i3, d3 = at(i3, j3), zf = zOf(rd(d3[0], d3[1])); if (zf < Zb[k3] - 0.2) { Zh[k3] = zf; seed[k3] = 1; } }
+    // doors and windows: the model's depth looks into them (a door opening shows the room behind it), so their pixels
+    // would sit metres behind the wall and slide off it as the picture turns (the door handle floating, the jambs
+    // smeared). A cell with nearer wall on both sides of it, within about 1.4 m either way, is a recess: it drops out
+    // and takes the wall's own depth from the smoothing below. Sloping side walls are nearer on one side only, so stay.
+    var tanX0 = tanY * ia, rec = new Uint8Array(N);
+    for (var y6 = 0; y6 < GY; y6++) for (var x6 = 1; x6 < GX - 1; x6++) { var k9 = y6 * GX + x6; if (!seed[k9]) continue;
+      var z9 = Zh[k9], R6 = Math.min(60, Math.ceil(1.4 / (2 * tanX0 * z9 / (GX - 1)))), nl = false, nr = false;
+      for (var r6 = 1; r6 <= R6 && !(nl && nr); r6++) {
+        if (!nl && x6 - r6 >= 0 && seed[k9 - r6] && Zh[k9 - r6] < z9 - 0.12) nl = true;
+        if (!nr && x6 + r6 < GX && seed[k9 + r6] && Zh[k9 + r6] < z9 - 0.12) nr = true;
+      }
+      if (nl && nr) rec[k9] = 1; }
+    for (var k10 = 0; k10 < N; k10++) if (rec[k10]) seed[k10] = 0;
     // the depth map is soft at the model's outline, so the last cells sit partway to the ground and would slide with
     // it (a wavy wall edge): drop a band of 2 cells there and let the wall's own depth carry out to the edge
     for (var pass = 0; pass < 2; pass++) { var er = new Uint8Array(seed);

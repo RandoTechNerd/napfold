@@ -4,11 +4,36 @@
 import { heightFn } from "./terrain.js";
 import * as THREE from "three";
 import { siteFootprint } from "./extras.js";
+import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
+
+// a few lumpy crown shapes, made once and shared by every tree (smooth, leaf-textured; leafTexture comes from the
+// browser-only textures.js, so the Node GLB export keeps plain crowns)
+let CROWNS = null;
+function crownShapes() {
+  if (CROWNS) return CROWNS;
+  CROWNS = [11, 23, 37, 53].map((seed) => {
+    let geo = mergeVertices(new THREE.IcosahedronGeometry(1, 3).deleteAttribute("normal").deleteAttribute("uv"));
+    const p = geo.attributes.position, v = new THREE.Vector3(), r = (n) => Math.sin(n * 12.9898 + seed * 78.233) * 43758.5453 % 1;
+    const bumps = Array.from({ length: 9 }, (_, i) => new THREE.Vector3(r(i * 3 + 1), r(i * 3 + 2), r(i * 3 + 3)).normalize());
+    const uv = new Float32Array(p.count * 2);
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).normalize();
+      let k = 0.82; for (const b of bumps) k += Math.max(0, v.dot(b) - 0.55) * 0.55;   // clumps of leaves
+      k += Math.sin(v.x * 9 + seed) * Math.sin(v.y * 8) * Math.sin(v.z * 7) * 0.05;
+      p.setXYZ(i, v.x * k, v.y * k * 0.92, v.z * k);
+      uv[i * 2] = (Math.atan2(v.z, v.x) / Math.PI + 1) * 2; uv[i * 2 + 1] = v.y * 2;
+    }
+    geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    geo.computeVertexNormals();
+    return geo;
+  });
+  return CROWNS;
+}
 
 const GROUND = -0.25;
 const rnd = (seed) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
-export function buildGarden(M) {
+export function buildGarden(M, opts = {}) {
   const g = new THREE.Group();
   g.name = "Garden";
   const r = rnd(42);
@@ -21,6 +46,9 @@ export function buildGarden(M) {
   const site = siteFootprint(M);
   keepOut.push(...site.keepOut);
   g.userData.holes = site.holes;
+  // the rule: where the ground has a hole (nothing below it, as over a ramp down to a garage) nothing grows, so
+  // grass blades, beds and trees keep out of every hole, with a hand's width to spare round its walls
+  keepOut.push(...site.holes.map((h) => grow(h, 0.15)));
 
   // ---- path from the front door ----
   const entry = M.plan.extras?.site && (M.plan.extras.site.paving ?? (M.plan.extras.site.ramp ? 3 : 0)) ? null : M.openings.find((op) => op.type === "entry");
@@ -84,7 +112,10 @@ export function buildGarden(M) {
 
   // ---- trees, kept well clear of the house ----
   const trunkMat = new THREE.MeshStandardMaterial({ name: "Bark", color: "#5b4232", roughness: 1 });
-  const crownMats = ["#3f6b2e", "#4f7f37", "#5d8a3c"].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95, flatShading: true }));
+  const leaves = opts.leafTexture ? opts.leafTexture() : null;
+  const crownMats = leaves
+    ? ["#ffffff", "#e6efd6", "#f2ecd2"].map((c) => new THREE.MeshStandardMaterial({ name: "Leaves", color: c, map: leaves.map, bumpMap: leaves.bump, bumpScale: 3, roughness: 0.9 }))
+    : ["#3f6b2e", "#4f7f37", "#5d8a3c"].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95, flatShading: true }));
   const diag = Math.hypot(o[2] - o[0], o[3] - o[1]) / 2;
   let placed = 0;
   // one tree: crown size/spread in metres; rr = its own random numbers, so a tree looks the same wherever it is moved to
@@ -93,7 +124,9 @@ export function buildGarden(M) {
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, h * 0.55, 8), trunkMat);
     trunk.position.y = h * 0.275; trunk.castShadow = true; t.add(trunk);
     for (let k = 0; k < 4; k++) {
-      const c = new THREE.Mesh(new THREE.IcosahedronGeometry(crown + rr() * var_, 1), crownMats[Math.floor(rr() * 3)]);
+      const rad = crown + rr() * var_, shape = Math.floor(rr() * 4), mat = crownMats[Math.floor(rr() * 3)];
+      const c = leaves ? new THREE.Mesh(crownShapes()[shape], mat) : new THREE.Mesh(new THREE.IcosahedronGeometry(rad, 1), mat);
+      if (leaves) { c.scale.setScalar(rad * 1.05); c.rotation.set(rr() * 6, rr() * 6, rr() * 6); }
       c.position.set((rr() - 0.5) * spread, h * lo + rr() * h * hi, (rr() - 0.5) * spread); c.castShadow = c.receiveShadow = true; t.add(c);
     }
     t.position.copy(W(tx, ty)); t.rotation.y = rr() * 6; g.add(t);

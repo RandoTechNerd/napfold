@@ -64,6 +64,10 @@ function grass() {
   return canvasPair(512, (g, h, S) => {
     const r = rnd(3);
     g.fillStyle = "#6f8f4e"; g.fillRect(0, 0, S, S);
+    // mowing stripes: half the tile a shade lighter, with soft edges (0.6 m bands)
+    const st = g.createLinearGradient(0, 0, S, 0);
+    st.addColorStop(0, "rgba(255,255,230,0)"); st.addColorStop(0.08, "rgba(255,255,230,0.07)"); st.addColorStop(0.42, "rgba(255,255,230,0.07)"); st.addColorStop(0.5, "rgba(255,255,230,0)"); st.addColorStop(1, "rgba(255,255,230,0)");
+    g.fillStyle = st; g.fillRect(0, 0, S, S);
     h.fillStyle = "#808080"; h.fillRect(0, 0, S, S);
     for (let k = 0; k < 9000; k++) {
       const x = r() * S, y = r() * S, l = 3 + r() * 7;
@@ -108,14 +112,67 @@ function tiles(color) {
   });
 }
 
-// smooth painted render: fine speckle only
+// painted render in large facade panels (1.5 m x 1 m) with fine joints, each panel a touch different and a
+// little weathered at the joints; one canvas = 2 x 2 panels
 function render(color) {
-  return canvasPair(256, (g, h, S) => {
-    const r = rnd(17);
+  return canvasPair(512, (g, h, S) => {
+    const r = rnd(17), pw = S / 2, ph = S / 2;
     g.fillStyle = color; g.fillRect(0, 0, S, S); h.fillStyle = "#808080"; h.fillRect(0, 0, S, S);
-    for (let k = 0; k < 9000; k++) { const x = r() * S, y = r() * S, v = r(); g.fillStyle = `rgba(${v < 0.5 ? "0,0,0" : "255,255,255"},${0.03 + r() * 0.04})`; g.fillRect(x, y, 2, 2); h.fillStyle = `rgb(${110 + v * 60 | 0},0,0)`; h.fillRect(x, y, 2, 2); }
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
+      g.fillStyle = shade(color, 0.035, r); g.fillRect(i * pw, j * ph, pw, ph);
+      // soft streaks down from the panel's top joint
+      for (let k = 0; k < 6; k++) { const x = i * pw + r() * pw, w = 2 + r() * 6, gr = g.createLinearGradient(0, j * ph, 0, j * ph + ph * (0.3 + r() * 0.6));
+        gr.addColorStop(0, `rgba(90,85,75,${0.015 + r() * 0.02})`); gr.addColorStop(1, "rgba(90,85,75,0)"); g.fillStyle = gr; g.fillRect(x, j * ph, w, ph); }
+    }
+    for (let k = 0; k < 14000; k++) { const x = r() * S, y = r() * S, v = r(); g.fillStyle = `rgba(${v < 0.5 ? "0,0,0" : "255,255,255"},${0.02 + r() * 0.035})`; g.fillRect(x, y, 2, 2); h.fillStyle = `rgb(${110 + v * 60 | 0},0,0)`; h.fillRect(x, y, 2, 2); }
+    // the joints: a fine shadow line and a groove in the bump
+    g.fillStyle = "rgba(60,58,52,0.22)"; h.fillStyle = "#202020";
+    for (let i = 0; i <= 2; i++) { g.fillRect(i * pw - 1.5, 0, 3, S); h.fillRect(i * pw - 2, 0, 4, S); }
+    for (let j = 0; j <= 2; j++) { g.fillRect(0, j * ph - 1.5, S, 3); h.fillRect(0, j * ph - 2, S, 4); }
   });
 }
+
+// concrete paving slabs 0.6 m square, laid in a grid; one canvas = 1.2 m x 1.2 m
+function paving(color) {
+  return canvasPair(512, (g, h, S) => {
+    const r = rnd(23), n = 2, t = S / n;
+    g.fillStyle = "#8d8880"; g.fillRect(0, 0, S, S); h.fillStyle = "#303030"; h.fillRect(0, 0, S, S);
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      g.fillStyle = shade(color, 0.08, r); g.fillRect(i * t + 2, j * t + 2, t - 4, t - 4);
+      h.fillStyle = "#c8c8c8"; h.fillRect(i * t + 2, j * t + 2, t - 4, t - 4);
+      for (let k = 0; k < 2500; k++) { const x = i * t + 2 + r() * (t - 4), y = j * t + 2 + r() * (t - 4), v = r(); g.fillStyle = `rgba(${v < 0.5 ? "0,0,0" : "255,255,255"},${0.03 + r() * 0.05})`; g.fillRect(x, y, 1 + r() * 2, 1 + r() * 2); }
+    }
+  });
+}
+
+// fine grit for tarmac and bare concrete; one canvas = 1 m x 1 m
+function grit(color, amount = 1) {
+  return canvasPair(256, (g, h, S) => {
+    const r = rnd(29);
+    g.fillStyle = color; g.fillRect(0, 0, S, S); h.fillStyle = "#808080"; h.fillRect(0, 0, S, S);
+    for (let k = 0; k < 16000 * amount; k++) { const x = r() * S, y = r() * S, v = r(); g.fillStyle = `rgba(${v < 0.5 ? "0,0,0" : "255,255,255"},${0.04 + r() * 0.07})`; g.fillRect(x, y, 1.5, 1.5); h.fillStyle = `rgb(${90 + v * 100 | 0},0,0)`; h.fillRect(x, y, 1.5, 1.5); }
+    // a few darker patches, as on real paving
+    for (let k = 0; k < 6; k++) { const gr = g.createRadialGradient(r() * S, r() * S, 0, r() * S, r() * S, 30 + r() * 60); gr.addColorStop(0, "rgba(0,0,0,0.05)"); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.fillRect(0, 0, S, S); }
+  });
+}
+
+// leaves: small overlapping leaf dabs in several greens, light above and dark below; for tree crowns
+export function leafTexture() {
+  if (LEAF) return LEAF;
+  LEAF = canvasPair(256, (g, h, S) => {
+    const r = rnd(31), greens = ["#3e6a2b", "#4b7a33", "#5a8a3b", "#6b9a45", "#355d26"];
+    g.fillStyle = "#3a6128"; g.fillRect(0, 0, S, S); h.fillStyle = "#404040"; h.fillRect(0, 0, S, S);
+    for (let k = 0; k < 2600; k++) {
+      const x = r() * S, y = r() * S, a = r() * Math.PI, l = 4 + r() * 6;
+      g.fillStyle = shade(greens[k % greens.length], 0.25, r); g.beginPath(); g.ellipse(x, y, l, l * 0.45, a, 0, Math.PI * 2); g.fill();
+      h.fillStyle = `rgb(${120 + r() * 135 | 0},0,0)`; h.beginPath(); h.ellipse(x, y, l, l * 0.45, a, 0, Math.PI * 2); h.fill();
+      // wrap across the edges so it tiles
+      if (x < l || y < l || x > S - l || y > S - l) for (const [dx, dy] of [[S, 0], [-S, 0], [0, S], [0, -S]]) { g.beginPath(); g.ellipse(x + dx, y + dy, l, l * 0.45, a, 0, Math.PI * 2); g.fill(); }
+    }
+  });
+  return LEAF;
+}
+let LEAF = null;
 
 // horizontal shiplap boards 0.15 m; one canvas = 1.2 m x 1.2 m
 function cladding(color) {
@@ -147,20 +204,24 @@ export const LOOKS = {
     brown: { label: "Brown shingles", kind: "shingles", color: "#5d4636" },
     charcoal: { label: "Charcoal shingles", kind: "shingles", color: "#4a4c50" },
   },
+  frame: {
+    white: { label: "White frames", color: "#f7f7f5" },
+    dark: { label: "Dark frames", color: "#33383d" },
+  },
 };
 const DYN = {};
 function lookTex(part, key) {
   const L = LOOKS[part][key], id = `${part}:${key}`;
   if (DYN[id]) return id;
   const t = L.kind === "brick" ? { ...brick(L.color), size: [0.9, 0.6], bumpScale: 2.5, rough: 0.9 }
-    : L.kind === "render" ? { ...render(L.color), size: [1, 1], bumpScale: 0.6, rough: 0.95 }
+    : L.kind === "render" ? { ...render(L.color), size: [3, 2], bumpScale: 1.2, rough: 0.92 }
     : L.kind === "cladding" ? { ...cladding(L.color), size: [1.2, 1.2], bumpScale: 2, rough: 0.8 }
     : { ...roofing(L.kind, L.color), size: [1, 1], bumpScale: L.kind === "tiles" ? 4 : 3, rough: L.kind === "tiles" ? 0.75 : 0.95 };
   DYN[id] = t;
   return id;
 }
 
-let LIB = null;
+let LIB = null, GLASS = null, FRAME_DARK = null;
 function library() {
   if (LIB) return LIB;
   LIB = {
@@ -172,6 +233,9 @@ function library() {
     walnut: { ...planks("#a8784c"), size: [1.52, 1.52], bumpScale: 1, rough: 0.55 },
     carpet: { ...carpet("#b8a68e"), size: [0.5, 0.5], bumpScale: 1, rough: 1 },
     vinyl: { ...tiles("#dfe3e5"), size: [1.2, 1.2], bumpScale: 0.8, rough: 0.4 },
+    paving: { ...paving("#cbc6bc"), size: [1.2, 1.2], bumpScale: 2, rough: 0.9 },
+    tarmac: { ...grit("#55585c", 1.3), size: [1, 1], bumpScale: 1.5, rough: 0.95 },
+    concrete: { ...grit("#97928a", 0.8), size: [1.5, 1.5], bumpScale: 0.8, rough: 0.95 },
   };
   return LIB;
 }
@@ -262,6 +326,15 @@ export function dressHouse(house, { facade = [], floors = null, region = "uk", l
       planarUV(mesh.geometry, wallKey, "wall"); mesh.material = texturedMaterial(wallKey, wallName);
     } else if (mat === "Roof_Tile") {
       planarUV(mesh.geometry, roofKey, "roof"); mesh.material = texturedMaterial(roofKey, "Roof_" + (LOOKS.roof[looks.roof]?.label.replace(/ /g, "_") || "Tiles"));
+    } else if (mat === "Paving" || mat === "Tarmac" || (mat === "Concrete" && mesh.userData.group === "site")) {
+      const key = mat.toLowerCase();
+      planarUV(mesh.geometry, key, "floor"); mesh.material = texturedMaterial(key, mat);
+    } else if (mat === "Frame_White" && looks.frame === "dark") {
+      // dark window and door frames (anthracite aluminium), a choice in the Looks menu
+      mesh.material = FRAME_DARK ??= new THREE.MeshStandardMaterial({ name: "Frame_Dark", color: LOOKS.frame.dark.color, roughness: 0.45, metalness: 0.4 });
+    } else if (mat === "Glass") {
+      // real windows in daylight read darker than the sky and mirror it: a deeper tint, more reflection
+      mesh.material = GLASS ??= new THREE.MeshStandardMaterial({ name: "Glass", color: "#566d7b", roughness: 0.03, metalness: 0.2, transparent: true, opacity: 0.72, envMapIntensity: 2 });
     } else if (/^Floor_/.test(mat || "")) {
       const key = { Floor_Laminate: "oak", Floor_Wood: "walnut", Floor_Carpet: "carpet", Floor_Vinyl: "vinyl" }[mat];
       if (!key) continue;

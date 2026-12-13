@@ -14,7 +14,8 @@
  "settings": {
   "use": "commercial",
   "looks": {
-   "wall": "render"
+   "wall": "render",
+   "frame": "dark"
   },
   "ceiling": 3.2,
   "extWall": 0.3,

@@ -1016,7 +1016,7 @@ const looksMenu = $("looks-menu"), looksBtn = $("looks-btn");
 function renderLooks() {
   const cur = base.settings?.looks || {}, region = out?.model?.S?.region || "uk";
   const pick = (part, def) => Object.entries(LOOKS[part]).map(([k, L]) => `<button role="menuitemradio" aria-checked="${(cur[part] || def) === k}" data-part="${part}" data-k="${k}" class="sw ${(cur[part] || def) === k ? "on" : ""}"><i style="background:${L.color}"></i>${esc(L.label)}</button>`).join("");
-  looksMenu.innerHTML = `<h4>Outside walls</h4><div class="swatches">${pick("wall", "red")}</div><h4>Roof</h4><div class="swatches">${pick("roof", region === "us" ? "charcoal" : "clay")}</div><p class="note" style="margin:8px 4px 2px">Changes the look only. The material list follows the wall build-up question.</p>`;
+  looksMenu.innerHTML = `<h4>Outside walls</h4><div class="swatches">${pick("wall", "red")}</div><h4>Roof</h4><div class="swatches">${pick("roof", region === "us" ? "charcoal" : "clay")}</div><h4>Window frames</h4><div class="swatches">${pick("frame", "white")}</div><p class="note" style="margin:8px 4px 2px">Changes the look only. The material list follows the wall build-up question.</p>`;
 }
 looksBtn.onclick = (e) => { e.stopPropagation(); const on = looksMenu.classList.contains("hide"); if (on) renderLooks(); looksMenu.classList.toggle("hide", !on); looksBtn.setAttribute("aria-expanded", on); };
 looksMenu.onclick = (e) => {
@@ -1329,7 +1329,7 @@ $("ph-layers").onclick = async () => {
   const b = $("ph-layers"); b.disabled = $("ph-go").disabled = $("ph-edit").disabled = true; st.className = "note";
   try {
     const L = await import("./src/layers.js");
-    const layers = await L.makeLayers({ image: sh.img, aspect: sh.aspect || photo.aspect, key, proxy, pass: getPass(), onStep: (t) => { st.textContent = t; } });
+    const layers = await L.makeLayers({ image: sh.img, aspect: sh.aspect || photo.aspect, key, proxy, pass: getPass(), turn: sh.turn, onStep: (t) => { st.textContent = t; } });
     sh.turn.layers = layers; b.hidden = true;
     st.textContent = "Done. It turns in layers now: the building, the background behind it and what stands in front.";
     if (photo.shots[photo.cur] === sh) photoMode("3d");
