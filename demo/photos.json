@@ -15,9 +15,9 @@
    -0.00047
   ],
   "layers": {
-   "back": "demo/layers/back-0.jpg?v=202612122213",
-   "bld": "demo/layers/bld-0.webp?v=202612122213",
-   "fore": "demo/layers/fore-0.webp?v=202612122213"
+   "back": "demo/layers/back-0.jpg?v=202612131200",
+   "bld": "demo/layers/bld-0.webp?v=202612131200",
+   "fore": "demo/layers/fore-0.webp?v=202612131200"
   }
  },
  {
@@ -36,9 +36,9 @@
    -0.0018
   ],
   "layers": {
-   "back": "demo/layers/back-1.jpg?v=202612122213",
-   "bld": "demo/layers/bld-1.webp?v=202612122213",
-   "fore": "demo/layers/fore-1.webp?v=202612122213"
+   "back": "demo/layers/back-1.jpg?v=202612131200",
+   "bld": "demo/layers/bld-1.webp?v=202612131200",
+   "fore": "demo/layers/fore-1.webp?v=202612131200"
   }
  },
  {
@@ -57,8 +57,8 @@
    0.0012
   ],
   "layers": {
-   "back": "demo/layers/back-2.jpg?v=202612122213",
-   "bld": "demo/layers/bld-2.webp?v=202612122213",
+   "back": "demo/layers/back-2.jpg?v=202612131200",
+   "bld": "demo/layers/bld-2.webp?v=202612131200",
    "fore": null
   }
  },
@@ -78,9 +78,9 @@
    -0.00358
   ],
   "layers": {
-   "back": "demo/layers/back-3.jpg?v=202612122213",
-   "bld": "demo/layers/bld-3.webp?v=202612122213",
-   "fore": "demo/layers/fore-3.webp?v=202612122213"
+   "back": "demo/layers/back-3.jpg?v=202612131200",
+   "bld": "demo/layers/bld-3.webp?v=202612131200",
+   "fore": "demo/layers/fore-3.webp?v=202612131200"
   }
  },
  {
@@ -99,9 +99,9 @@
    -0.00585
   ],
   "layers": {
-   "back": "demo/layers/back-4.jpg?v=202612122213",
-   "bld": "demo/layers/bld-4.webp?v=202612122213",
-   "fore": "demo/layers/fore-4.webp?v=202612122213"
+   "back": "demo/layers/back-4.jpg?v=202612131200",
+   "bld": "demo/layers/bld-4.webp?v=202612131200",
+   "fore": "demo/layers/fore-4.webp?v=202612131200"
   }
  },
  {
@@ -120,9 +120,9 @@
    -0.00567
   ],
   "layers": {
-   "back": "demo/layers/back-5.jpg?v=202612122213",
-   "bld": "demo/layers/bld-5.webp?v=202612122213",
-   "fore": "demo/layers/fore-5.webp?v=202612122213"
+   "back": "demo/layers/back-5.jpg?v=202612131200",
+   "bld": "demo/layers/bld-5.webp?v=202612131200",
+   "fore": "demo/layers/fore-5.webp?v=202612131200"
   }
  }
 ]

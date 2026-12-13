@@ -47,7 +47,8 @@ def clean(binary, min_px):
     return keep
 
 def mirror_fill(img, hole):
-    # each row's hidden run takes the visible pixels beside it, mirrored (left half from the left, right from the right)
+    # each row's hidden run takes the visible pixels beside it, mirrored from both sides and crossfaded across the run
+    # (left edge all left, right edge all right), so a wide run has no seam where the two sides' light differs
     out = img.copy()
     for y in range(H):
         row = hole[y]
@@ -58,14 +59,37 @@ def mirror_fill(img, hole):
             a = x
             while x < W and row[x]: x += 1
             b = x - 1
-            for xx in range(a, b + 1):
-                left = xx - a < b - xx
-                s = a - 1 - (xx - a) if left else b + 1 + (b - xx)
-                if s < 0 or s >= W or row[s]:
-                    s = b + 1 + (b - xx) if left else a - 1 - (xx - a)
-                    if s < 0 or s >= W or row[s]: continue
-                out[y, xx] = img[y, s]
+            xs = np.arange(a, b + 1)
+            # a mirror that runs off the picture stops at its edge (no sudden switch to one side partway across)
+            sl, sr = np.clip(a - 1 - (xs - a), 0, W - 1), np.clip(b + 1 + (b - xs), 0, W - 1)
+            okl = (a > 0) & ~row[sl]; okr = (b < W - 1) & ~row[sr]
+            t = ((xs - a + 1) / (b - a + 2))[:, None]
+            L = img[y, sl]; R = img[y, sr]
+            mix = np.where((okl & okr)[:, None], L * (1 - t) + R * t, np.where(okl[:, None], L, R))
+            any_ = okl | okr
+            out[y, xs[any_]] = mix[any_]
     return out
+
+def edge_fill(img, hole, ground, reach=48):
+    # the first few dozen pixels inside a hole (all a turn ever uncovers) grow in from its edge ring by ring, each
+    # pixel the mean of the filled pixels round it: the ground carries on without a mirrored copy of whatever stands
+    # beside the building (a ramp wall reflected into a second wall). Deeper in, the row crossfade takes over.
+    out = mirror_fill(img, hole)
+    have = (~hole).astype(np.float32); val = img * have[..., None]
+    # wider than tall, rows weighted to the middle: a horizon or a kerb carries on level instead of bending
+    k = np.outer([0.15, 0.4, 1, 0.4, 0.15], np.ones(5)).astype(np.float32)
+    for _ in range(reach):
+        s = np.dstack([cv2.filter2D(val[..., c], -1, k, borderType=cv2.BORDER_CONSTANT) for c in range(3)])
+        n = cv2.filter2D(have, -1, k, borderType=cv2.BORDER_CONSTANT)
+        ring = (n > 0) & (have == 0)
+        if not ring.any(): break
+        val[ring] = s[ring] / n[ring][:, None]; have[ring] = 1
+    d = cv2.distanceTransform(hole.astype(np.uint8), cv2.DIST_L2, 5)
+    # only on the model's ground (a ramp wall, a kerb); sky and sea past it keep the row crossfade, so a horizon
+    # stays straight instead of bending into chevrons at the building's edge
+    w = (np.clip((reach - d) / (reach * 0.4), 0, 1) * cv2.GaussianBlur(ground.astype(np.float32), (0, 0), 6))[..., None]
+    grown = have[..., None] > 0
+    return np.where(grown, w * val + (1 - w) * out, out)
 
 INFO = json.load(open("demo/depth.json", encoding="utf-8"))
 def depth_z(f):
@@ -83,7 +107,7 @@ def house_mask(m):
     x = np.clip(np.round((m[0] * u + m[1] * v + m[2]) * (w - 1)), 0, w - 1).astype(int)
     y = np.clip(np.round((m[3] * u + m[4] * v + m[5]) * (h - 1)), 0, h - 1).astype(int)
     # an absolute margin: at the foot of a wall the ground behind it is only centimetres further away
-    return ZT[y, x] < ZB[y, x] - 0.2
+    return ZT[y, x] < ZB[y, x] - 0.2, ZB[y, x] < 1e8
 
 def feather(m, r):
     return cv2.GaussianBlur(m.astype(np.float32), (0, 0), r)
@@ -106,7 +130,7 @@ for p in photos:
     bld = ndimage.binary_fill_holes(bld)
     # only near where the model has the building: Gemini's cut-out sometimes keeps a ramp railing or a strip of paving
     # by the walls, which would then swing with the house and tear off the ground
-    hm = house_mask(p["align"])
+    hm, ground = house_mask(p["align"])
     # umbrellas, rails and the like are left out of the model's depth, so the building reaches up past it (130 px is
     # about 3 m at this size), but never down or far sideways, where the ground is
     up = hm.copy()
@@ -161,12 +185,12 @@ for p in photos:
     # specks of noise out in the open sky go; anything touching the solid building stays
     keep = clean(soft > 0.35, 60)
     soft = soft * feather(ndimage.binary_dilation(keep, iterations=2), 1.0)
-    # behind the building: only what it really covers (open sky between the things on the roof stays as painted),
-    # filled row by row from the picture just left and right of it, so a turn uncovers the ground and sky carrying on
-    # from beside the building. (Gemini's empty plate painted its own things there: a planter or a wall that showed
-    # as a sliver beside the building.)
-    hole_b = ndimage.binary_dilation(soft > 0.05, iterations=3)
-    back = mirror_fill(orig, hole_b)
+    # behind the building: its whole outline (the glass rails, the umbrellas and the open sky between them too: left in
+    # the back they showed twice, a second railing and bits of umbrella smeared across the sky), filled row by row
+    # from the picture just left and right of it, so a turn uncovers the ground and sky carrying on from beside the
+    # building. (Gemini's empty plate painted its own things there: a planter or a wall that showed as a sliver.)
+    hole_b = ndimage.binary_dilation((soft > 0.05) | hull_in, iterations=3)
+    back = edge_fill(orig, hole_b, ground)
     hole_f = ndimage.binary_dilation(fa, iterations=4) & ~hole_b
     back = mirror_fill(back, hole_f)
     Image.fromarray(np.clip(back, 0, 255).astype(np.uint8)).save(f"demo/layers/back-{n}.jpg", quality=86)

@@ -268,7 +268,7 @@ function planarUV(geo, key, mode) {
  * Dress the house group after it is built: outside wall faces in brick (the rooms stay plastered), the roof in
  * tiles or shingles, floors in planks / carpet / tiles. `facade` = the plan's outside wall outline segments.
  */
-export function dressHouse(house, { facade = [], floors = null, region = "uk", looks = {} } = {}) {
+export function dressHouse(house, { facade = [], floors = null, region = "us", looks = {} } = {}) {
   const wallKey = lookTex("wall", LOOKS.wall[looks.wall] ? looks.wall : "red");
   const roofKey = lookTex("roof", LOOKS.roof[looks.roof] ? looks.roof : region === "us" ? "charcoal" : "clay");
   const wallName = LOOKS.wall[looks.wall]?.label.replace(/ /g, "_") || "Brick";

@@ -57,7 +57,7 @@ function deckMeasures(decks, outer) {
 
 export function materials(M) {
   const S = M.S;
-  const region = REGIONS[S.region] ? S.region : "uk";
+  const region = REGIONS[S.region] ? S.region : "us";
   const waste = 1 + (S.waste ?? 0.1);
   // measure each floor, then add the floors up (roof and deck only come with the ground-floor model)
   const levels = M.levels || [M];

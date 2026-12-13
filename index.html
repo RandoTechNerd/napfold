@@ -96,6 +96,7 @@
   .chip input[type=range] { width:110px; }
   .chip span { color:var(--text); font-variant-numeric:tabular-nums; min-width:44px; }
   .sheetbar { position:sticky; top:0; z-index:2; padding:10px; display:flex; justify-content:center; background:linear-gradient(var(--panel), transparent); }
+  .sheetbar .nbtog { display:flex; align-items:center; gap:6px; margin-left:12px; font-size:13px; color:var(--muted, #555); background:var(--panel); padding:4px 10px; border-radius:8px; cursor:pointer; }
   .summary b { color:var(--text); font-weight:600; }
   .summary span { color:var(--dim); min-width:0; padding-left:8px; border-left:1px solid var(--line); }
   .toggle.on { color:#fff; background:var(--acc); border-color:var(--acc); }
@@ -185,6 +186,11 @@
   .pr-row > b { width:64px; } .pr-row label { display:flex; gap:6px; align-items:center; } .pr-row small { color:var(--dim); }
   .np-ground { display:flex; gap:8px; align-items:flex-start; margin-top:8px; font-size:13px; line-height:1.4; }
   .np-ground input { margin-top:2px; flex:none; } .np-ground small { color:var(--dim); }
+  .np-site { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 0 12px; padding:10px 12px; border:1px solid var(--line2); border-radius:10px; font-size:13px; }
+  #site-dlg .row2 { display:flex; gap:8px; } #site-dlg .row2 input { flex:1; }
+  #site-prev { margin:12px 0 6px; } #site-prev svg { display:block; width:100%; height:auto; border-radius:8px; }
+  #site-pick { display:grid; gap:8px; margin-top:10px; } #site-pick .choice { display:flex; flex-direction:column; align-items:flex-start; gap:2px; text-align:left; padding:10px 12px; }
+  #site-pick .choice small { color:var(--dim); font-weight:normal; } #site-pick .inl { display:flex; gap:8px; align-items:center; }
   #np-status { margin-top:8px; font-size:13px; }
   #np-status.err { color:#c62828; }
   /* editor */
@@ -551,7 +557,7 @@
   <p class="note">The building on a solid base that follows the ground, ready for your slicer. Glass is left out (windows print as openings).</p>
   <div class="pr-row"><b>File</b><label><input type="radio" name="pr-fmt" value="3mf" checked> 3MF <small>(a coloured part per material)</small></label><label><input type="radio" name="pr-fmt" value="stl"> STL</label></div>
   <div class="pr-row"><b>Size</b><select id="pr-size"><option value="fit:170">Fit a small bed (170 mm)</option><option value="fit:240" selected>Fit a standard bed (240 mm)</option><option value="scale:100">1:100</option><option value="scale:200">1:200</option><option value="scale:500">1:500</option></select></div>
-  <div class="pr-row"><b>Include</b><label><input type="checkbox" id="pr-trees" checked> Trees</label><label><input type="checkbox" id="pr-base" checked> Base and ground</label><label><input type="checkbox" id="pr-furn"> Furniture</label></div>
+  <div class="pr-row"><b>Include</b><label><input type="checkbox" id="pr-trees" checked> Trees</label><label><input type="checkbox" id="pr-base" checked> Base and ground</label><label><input type="checkbox" id="pr-furn"> Furniture</label><label id="pr-nb-l" class="hide"><input type="checkbox" id="pr-nb"> Neighbours</label></div>
   <p class="note" id="pr-info"></p>
   <div class="row"><button class="btn" id="pr-cancel">Cancel</button><button class="btn primary" id="pr-go">Download</button></div>
 </dialog>
@@ -572,8 +578,22 @@
   <div class="row"><button class="btn" id="key-clear">Forget key</button><button class="btn" id="key-cancel">Cancel</button><button class="btn primary" id="key-save">Save</button></div>
 </dialog>
 
+<dialog id="site-dlg">
+  <h3>Start from an address</h3>
+  <p class="note">Napfold looks the address up on OpenStreetMap once: the building's outline and storeys, the houses round it, and the ground's slope (USGS in the US). Only the shapes in metres are kept, never the address.</p>
+  <div class="row2"><input type="text" id="site-addr" placeholder="Street address and town" autocomplete="off"><button class="btn primary" id="site-go" type="button">Look up</button></div>
+  <div id="site-status" class="note"></div>
+  <div id="site-prev" class="hide"></div>
+  <div id="site-pick" class="hide">
+    <button class="btn choice" id="site-keep" type="button"><b>Keep it</b><small>The building there becomes your plan: one open space per floor, ready to add on to or draw rooms in.</small></button>
+    <div class="btn choice"><b>Clear it and build new</b><small>The old building is marked to be demolished, and a plan goes where it stood.</small>
+      <span class="inl"><select class="btn" id="site-plan"></select><button class="btn primary" id="site-place" type="button">Put it here</button></span></div>
+  </div>
+  <div class="row"><button class="btn" id="site-cancel" type="button">Close</button></div>
+</dialog>
 <dialog id="new-dlg">
   <h3>New plan</h3>
+  <div class="np-site"><span>Know the address? Start from the building that is there now (optional).</span><button class="btn" id="np-site-btn" type="button">Start from an address</button></div>
   <p class="note">Up to 4 pictures: a sketch of the plan, photos of the house, the backyard, or a map screenshot (a PDF works too). Designing an addition? Show the house as it is, and say what you want added below.</p>
   <label class="np-drop" id="np-drop" for="np-file">
     <svg class="i"><use href="#i-upload"/></svg>
@@ -815,8 +835,10 @@ function renderEdLevels() {
 // blueprint sheets: one per floor, then elevations, then the section
 function sheetSVG(i) {
   const n = (out.model.levels || [out.model]).length;
-  return i < n ? blueprintSVG(out.model, { level: i }) : i === n ? elevationsSVG(out.model) : sectionSVG(out.model);
+  return i < n ? blueprintSVG(out.model, { level: i }) : i === n ? elevationsSVG(out.model, { neighbours: showNeighbours }) : sectionSVG(out.model);
 }
+// neighbours' houses on the elevations: off by default (they are not part of the work), faint when shown
+let showNeighbours = false;
 function allSheets() { const n = (out.model.levels || [out.model]).length; return Array.from({ length: n + 2 }, (_, i) => sheetSVG(i)); }
 function rebuild(reframe = false) {
   // an addition: show the house as it is, or with the addition (3D, drawings and material list all follow)
@@ -835,7 +857,9 @@ function rebuild(reframe = false) {
   $("levelsel").innerHTML = lv.map((L, i) => `<option value="${i}">${esc(L.name || "Ground floor")}</option>`).join("");
   syncLevelPick();
   const sheetBtns = segHTML(sheet) + `<button data-l="${lv.length}" class="${sheet === lv.length ? "on" : ""}">Elevations</button><button data-l="${lv.length + 1}" class="${sheet === lv.length + 1 ? "on" : ""}">Section</button>`;
-  $("p-blueprint").innerHTML = `<div class="sheetbar"><div class="seg" id="sheetseg">${sheetBtns}</div></div>` + sheetSVG(sheet);
+  const nbBtn = sheet === lv.length && (base.extras?.site?.neighbours || []).length ? `<label class="nbtog"><input type="checkbox" id="nbtog"${showNeighbours ? " checked" : ""}> Show neighbours</label>` : "";
+  $("p-blueprint").innerHTML = `<div class="sheetbar"><div class="seg" id="sheetseg">${sheetBtns}</div>${nbBtn}</div>` + sheetSVG(sheet);
+  if ($("nbtog")) $("nbtog").onchange = (e) => { showNeighbours = e.target.checked; rebuild(); };
   document.querySelectorAll("#sheetseg button").forEach((b) => b.onclick = () => { sheet = +b.dataset.l; rebuild(); });
   document.querySelectorAll("#levelseg button").forEach((b) => b.onclick = () => { level = +b.dataset.l; if (view === "full") setView("open"); else { document.querySelectorAll("#levelseg button").forEach((x) => x.classList.toggle("on", x === b)); show3d(); } });
   viewer.setGarden(out.model);
@@ -1014,7 +1038,7 @@ const download = (name, blob) => { const a = document.createElement("a"); a.href
 // looks: outside wall and roof finish, kept in the plan's settings (so undo and saved plans carry it)
 const looksMenu = $("looks-menu"), looksBtn = $("looks-btn");
 function renderLooks() {
-  const cur = base.settings?.looks || {}, region = out?.model?.S?.region || "uk";
+  const cur = base.settings?.looks || {}, region = out?.model?.S?.region || "us";
   const pick = (part, def) => Object.entries(LOOKS[part]).map(([k, L]) => `<button role="menuitemradio" aria-checked="${(cur[part] || def) === k}" data-part="${part}" data-k="${k}" class="sw ${(cur[part] || def) === k ? "on" : ""}"><i style="background:${L.color}"></i>${esc(L.label)}</button>`).join("");
   looksMenu.innerHTML = `<h4>Outside walls</h4><div class="swatches">${pick("wall", "red")}</div><h4>Roof</h4><div class="swatches">${pick("roof", region === "us" ? "charcoal" : "clay")}</div><h4>Window frames</h4><div class="swatches">${pick("frame", "white")}</div><p class="note" style="margin:8px 4px 2px">Changes the look only. The material list follows the wall build-up question.</p>`;
 }
@@ -1467,6 +1491,8 @@ $("np-go").onclick = async () => {
       }
     }
     if (notes) plan.reading = [...(plan.reading || []), `Reader notes: ${notes}`];
+    // started from an address with "a sketch I read next": the new plan goes where the old building stood
+    if (pendingSite) { const S = await import("./src/site.js"); Object.assign(plan, S.placeOnSite(plan, pendingSite)); pendingSite = null; }
     const id = "local:" + Date.now();
     myPlans[id] = plan; store.set("fpl-plans", myPlans);
     $("new-dlg").close();
@@ -1476,6 +1502,51 @@ $("np-go").onclick = async () => {
     if (e?.status === 401 && !key) { localStorage.removeItem(PASS); showLock(); askUnlock("The unlock has run out. Enter the access code again."); }
     st.textContent = e?.status === 401 ? (key ? "That API key was refused." : "Needs the access code.") : e?.status === 429 ? (e?.error?.error?.message || "Daily limit reached. Add your own API key, or try tomorrow.") : (e.message || String(e));
   } finally { $("np-go").disabled = false; }
+};
+// ---------- start from an address: what is there now (OpenStreetMap), kept or cleared for a new plan ----------
+let siteRes = null, pendingSite = null;
+$("np-site-btn").onclick = () => { $("new-dlg").close(); openSite(); };
+function openSite() {
+  siteRes = null; $("site-status").textContent = ""; $("site-prev").classList.add("hide"); $("site-pick").classList.add("hide");
+  const plans = [["@here", `This plan (${base?.name || "open now"})`], ...SAMPLES.map(([id, n]) => [id, n]), ...Object.entries(myPlans).filter(([id]) => !SAMPLES.some(([x]) => x === id) && id !== current).map(([id, p]) => [id, p.name]), ["@sketch", "A sketch I read next"]];
+  $("site-plan").innerHTML = plans.map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join("");
+  $("site-dlg").showModal(); $("site-addr").focus();
+}
+$("site-cancel").onclick = () => $("site-dlg").close();
+$("site-addr").onkeydown = (e) => { if (e.key === "Enter") $("site-go").click(); };
+$("site-go").onclick = async () => {
+  const addr = $("site-addr").value.trim(), st = $("site-status");
+  if (addr.length < 4) { st.textContent = "Type the street address and town."; return; }
+  if (!getPass()) { $("site-dlg").close(); askUnlock("Looking up an address needs the access code."); return; }
+  $("site-go").disabled = true; st.className = "note"; st.textContent = "Looking it up on OpenStreetMap and asking for the ground heights (up to a minute)...";
+  try {
+    const S = await import("./src/site.js");
+    siteRes = await S.lookupSite(addr, { proxy: proxyURL() || "https://api.napfold.com", pass: getPass() });
+    $("site-prev").innerHTML = S.previewSVG(siteRes, 520, 300); $("site-prev").classList.remove("hide"); $("site-pick").classList.remove("hide");
+    const b = siteRes.building, g = siteRes.ground;
+    st.textContent = `Found it: the building in blue, ${siteRes.others.length} building${siteRes.others.length === 1 ? "" : "s"} round it in grey, ${b.storeys ? b.storeys + " storeys" : "storeys not mapped (2 assumed for a house)"}. ` +
+      (g ? `Ground from ${g.source}.` : "No ground heights came back, so it starts level.") + ` ${siteRes.attribution}`;
+  } catch (e) {
+    st.className = "err"; st.textContent = e.message || String(e);
+    if (/access code/.test(e.message || "")) { localStorage.removeItem(PASS); showLock(); }
+  } finally { $("site-go").disabled = false; }
+};
+async function addPlan(plan) { const id = "local:" + Date.now(); myPlans[id] = plan; store.set("fpl-plans", myPlans); $("site-dlg").close(); await loadPlan(id); }
+$("site-keep").onclick = async () => {
+  if (!siteRes) return;
+  try { const S = await import("./src/site.js"); await addPlan(S.existingPlan(siteRes)); toast("Started from the building that is there now"); }
+  catch (e) { $("site-status").className = "err"; $("site-status").textContent = e.message || String(e); }
+};
+$("site-place").onclick = async () => {
+  if (!siteRes) return;
+  const pick = $("site-plan").value;
+  if (pick === "@sketch") { pendingSite = siteRes; $("site-dlg").close(); $("new-btn").click(); toast("Read your sketch: it will go on this site"); return; }
+  try {
+    const S = await import("./src/site.js");
+    const src = pick === "@here" ? base : myPlans[pick] ? myPlans[pick] : await (await fetch(pick, { cache: "no-store" })).json();
+    const plan = S.placeOnSite(src, siteRes); plan.name = `${src.name || "Plan"} on the site`;
+    await addPlan(plan); toast(plan.extras.site.clash ? `Put on the site, but it runs into ${plan.extras.site.clash} neighbouring building${plan.extras.site.clash > 1 ? "s" : ""}: see the notes` : "Put on the site. The old building shows as to be demolished", !!plan.extras.site.clash);
+  } catch (e) { $("site-status").className = "err"; $("site-status").textContent = e.message || String(e); }
 };
 async function shrink(file, max) {
   const img = await createImageBitmap(file);
@@ -1489,7 +1560,7 @@ async function shrink(file, max) {
 async function printBuild() {
   const P = await import("./src/print3d.js");
   const [kind, v] = $("pr-size").value.split(":");
-  const parts = viewer.printMesh({ trees: $("pr-trees").checked, furniture: $("pr-furn").checked });
+  const parts = viewer.printMesh({ trees: $("pr-trees").checked, furniture: $("pr-furn").checked, neighbours: $("pr-nb").checked });
   const model = P.printModel(out.model, parts, { size: kind === "fit" ? { fit: +v } : { scale: +v }, base: $("pr-base").checked });
   return { P, model };
 }
@@ -1497,8 +1568,8 @@ async function printInfo() {
   const { model } = await printBuild(), [w, d, h] = model.sizeMM;
   $("pr-info").textContent = `About ${w} x ${d} x ${h} mm at 1:${model.scale}.${h > 250 ? " Taller than most printers: pick a smaller size." : ""}${model.scale > 300 ? " Thin parts like rails may be too fine to print at this size." : ""}`;
 }
-function openPrint() { if (view !== "full") setView("full"); $("print-dlg").showModal(); printInfo(); }
-for (const id of ["pr-size", "pr-trees", "pr-base", "pr-furn"]) $(id).onchange = printInfo;
+function openPrint() { if (view !== "full") setView("full"); $("pr-nb-l").classList.toggle("hide", !(base.extras?.site?.neighbours || []).length); $("print-dlg").showModal(); printInfo(); }
+for (const id of ["pr-size", "pr-trees", "pr-base", "pr-furn", "pr-nb"]) $(id).onchange = printInfo;
 $("pr-cancel").onclick = () => $("print-dlg").close();
 $("pr-go").onclick = async () => {
   const { P, model } = await printBuild(), fmt = document.querySelector('input[name="pr-fmt"]:checked').value;

@@ -20,12 +20,14 @@ function surfaces(parts, V) {
   const out = [];
   for (const p of parts) {
     if (["furniture", "floors", "fittings"].includes(p.group)) continue;
+    // a neighbour's house and the lot fence are context, not the design: drawn faint, never sized or dimensioned
+    const ctx = /^(Neighbour|Demolish)_/.test(p.name || "") ? "neighbour" : p.name === "Lot_fence" ? "fence" : null;
     const kind = p.group === "roof" ? (p.mat === "Roof_Tile" || p.mat === "Roof_Membrane" ? "roof" : "wall") : p.mat === "Glass" ? "glass" : p.group === "deck" ? "deck" : p.group === "structure" ? "slab" : "wall";
     if (p.kind === "box") {
       const [x0, y0, z0] = p.min, [x1, y1, z1] = p.max;
       const corners = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
       const us = corners.map(([x, y]) => V.u(x, y)), ds = corners.map(([x, y]) => V.depth(x, y));
-      out.push({ pts: [[Math.min(...us), z0], [Math.max(...us), z0], [Math.max(...us), z1], [Math.min(...us), z1]], depth: Math.min(...ds), kind, opening: p.group !== "walls", level: p.level || 0, isWall: p.group === "walls" });
+      out.push({ pts: [[Math.min(...us), z0], [Math.max(...us), z0], [Math.max(...us), z1], [Math.min(...us), z1]], depth: Math.min(...ds), kind, opening: p.group !== "walls", level: p.level || 0, isWall: p.group === "walls", ctx });
     } else if (p.kind === "poly") {
       const c = p.verts.reduce((a, v) => [a[0] + v[0] / p.verts.length, a[1] + v[1] / p.verts.length, a[2] + v[2] / p.verts.length], [0, 0, 0]);
       for (const f of p.faces) {
@@ -36,7 +38,7 @@ function surfaces(parts, V) {
         // keep faces turned toward the viewer: moving along the outward normal brings it closer
         const towards = V.depth(fc[0] + n[0], fc[1] + n[1]) - V.depth(fc[0], fc[1]);
         if (towards >= -1e-9) continue;
-        out.push({ pts: P.map(([x, y, z]) => [V.u(x, y), z]), depth: Math.min(...P.map(([x, y]) => V.depth(x, y))), kind });
+        out.push({ pts: P.map(([x, y, z]) => [V.u(x, y), z]), depth: Math.min(...P.map(([x, y]) => V.depth(x, y))), kind, ctx });
       }
     }
   }
@@ -67,10 +69,13 @@ function frame(title, sheet, M, body, notes = []) {
 }
 
 /** One elevation drawn into box [bx, by, bw, bh] (paper mm) at scale k (paper mm per metre). Returns svg text. */
-function elevation(parts, M, key, bx, by, bw, bh, k) {
-  const V = VIEWS[key], surf = surfaces(parts, V);
-  if (!surf.length) return "";
-  const us = surf.flatMap((s) => s.pts.map((p) => p[0])), zs = surf.flatMap((s) => s.pts.map((p) => p[1]));
+function elevation(parts, M, key, bx, by, bw, bh, k, { neighbours = false } = {}) {
+  const V = VIEWS[key], all = surfaces(parts, V).filter((f) => f.ctx !== "neighbour" || neighbours), house = all.filter((f) => !f.ctx);
+  if (!house.length) return "";
+  // placed and sized by the house alone; whatever reaches past the drawing's box (a neighbour, a long fence) is cut off
+  // at it, so nothing runs over the next drawing or the sheet's border
+  const surf = all;
+  const us = house.flatMap((s) => s.pts.map((p) => p[0])), zs = house.flatMap((s) => s.pts.map((p) => p[1]));
   const u0 = Math.min(...us), u1 = Math.max(...us), z0 = Math.min(...zs, -0.25), z1 = Math.max(...zs);
   const ox = bx + (bw - (u1 - u0) * k) / 2, oy = by + bh - 10;
   const X = (u) => ox + (u - u0) * k, Y = (z) => oy - (z - z0) * k;
@@ -78,8 +83,10 @@ function elevation(parts, M, key, bx, by, bw, bh, k) {
   // drawn in layers (data-layer 1..4): construction lines, the drawing proper, labels, dimensions.
   // A viewer can reveal them one after another; printed, they simply stack.
   const wire = [], s = [], txt = [], dim = [];
+  const CTX = "#4f77a6", ctxS = [];
   for (const f of surf) {
     const d = f.pts.map(([u, z], i) => `${i ? "L" : "M"}${X(u).toFixed(2)} ${Y(z).toFixed(2)}`).join("") + "Z";
+    if (f.ctx) { ctxS.push(`<path d="${d}" fill="${BG}" stroke="${CTX}" stroke-width="0.2" stroke-dasharray="${f.ctx === "neighbour" ? "1.2 0.8" : "none"}" stroke-linejoin="round"/>`); continue; }
     if (f.kind !== "wall" || f.opening) wire.push(`<path d="${d}" fill="none" stroke="${FAINT}" stroke-width="0.18"/>`);
     s.push(`<path d="${d}" fill="${BG}"/>`);
     // walls are built from many blocks: draw their joins as faint joints, everything else in full line
@@ -87,8 +94,8 @@ function elevation(parts, M, key, bx, by, bw, bh, k) {
     s.push(`<path d="${d}" fill="${fill[f.kind]}" ${st} stroke-linejoin="round"/>`);
   }
   // a firm outline round each storey's walls
-  for (const lv of [...new Set(surf.filter((f) => f.isWall).map((f) => f.level))]) {
-    const ws = surf.filter((f) => f.isWall && f.level === lv), uu = ws.flatMap((f) => f.pts.map((q) => q[0])), zz = ws.flatMap((f) => f.pts.map((q) => q[1]));
+  for (const lv of [...new Set(house.filter((f) => f.isWall).map((f) => f.level))]) {
+    const ws = house.filter((f) => f.isWall && f.level === lv), uu = ws.flatMap((f) => f.pts.map((q) => q[0])), zz = ws.flatMap((f) => f.pts.map((q) => q[1]));
     const r = `x="${X(Math.min(...uu))}" y="${Y(Math.max(...zz))}" width="${(Math.max(...uu) - Math.min(...uu)) * k}" height="${(Math.max(...zz) - Math.min(...zz)) * k}" fill="none"`;
     wire.push(`<rect ${r} stroke="${FAINT}" stroke-width="0.25"/>`);
     s.push(`<rect ${r} stroke="${LINE}" stroke-width="0.4"/>`);
@@ -107,7 +114,7 @@ function elevation(parts, M, key, bx, by, bw, bh, k) {
   txt.push(`<text x="${(X(u0) + X(u1)) / 2}" y="${oy + 10}" font-size="2.8" font-weight="bold" fill="${LINE}" text-anchor="middle" letter-spacing="0.3">${V.title}</text>`);
   // dimensions: overall width under the ground line, heights up the left (ground, each floor, eaves, ridge)
   const tick = (x, y) => `<path d="M${x - 0.8} ${y + 0.8}L${x + 0.8} ${y - 0.8}" stroke="${LINE}" stroke-width="0.3"/>`;
-  const walls = surf.filter((f) => f.isWall), wu = walls.flatMap((f) => f.pts.map((q) => q[0]));
+  const walls = house.filter((f) => f.isWall), wu = walls.flatMap((f) => f.pts.map((q) => q[0]));
   const w0 = Math.min(...wu), w1 = Math.max(...wu), dy = Y(-0.25) + 4.5;
   dim.push(`<line x1="${X(w0)}" y1="${dy}" x2="${X(w1)}" y2="${dy}" stroke="${LINE}" stroke-width="0.25"/>`, tick(X(w0), dy), tick(X(w1), dy),
     `<line x1="${X(w0)}" y1="${Y(-0.25) + 1}" x2="${X(w0)}" y2="${dy + 1}" stroke="${FAINT}" stroke-width="0.15"/><line x1="${X(w1)}" y1="${Y(-0.25) + 1}" x2="${X(w1)}" y2="${dy + 1}" stroke="${FAINT}" stroke-width="0.15"/>`,
@@ -120,11 +127,21 @@ function elevation(parts, M, key, bx, by, bw, bh, k) {
     dim.push(tick(dx, Y(z)), `<line x1="${dx - 1}" y1="${Y(z)}" x2="${X(w0) - 1}" y2="${Y(z)}" stroke="${FAINT}" stroke-width="0.12"/>`);
     if (i) { const ym = (Y(z) + Y(stops[i - 1])) / 2; dim.push(`<text x="${dx - 1.2}" y="${ym}" font-size="1.8" fill="${LINE}" text-anchor="middle" transform="rotate(-90 ${dx - 1.2} ${ym})">${Math.round((z - stops[i - 1]) * 1000)}</text>`); }
   });
-  return `<g data-layer="1">${wire.join("")}</g><g data-layer="2">${s.join("")}</g><g data-layer="3">${txt.join("")}</g><g data-layer="4">${dim.join("")}</g>`;
+  // a neighbour shown is named as one, so nobody takes it for part of the job
+  const nbs = surf.filter((f) => f.ctx === "neighbour");
+  if (nbs.length) {
+    const nu = nbs.flatMap((f) => f.pts.map((q) => q[0])), nz = nbs.flatMap((f) => f.pts.map((q) => q[1]));
+    const cx = Math.min(bx + bw - 12, Math.max(bx + 12, (X(Math.min(...nu)) + X(Math.max(...nu))) / 2)), cy = Math.max(by + 4, Y(Math.max(...nz)) - 1.5);
+    ctxS.push(`<text x="${cx}" y="${cy}" font-size="1.8" fill="${CTX}" text-anchor="middle">NEIGHBOUR (EXISTING, NOT IN THIS WORK)</text>`);
+  }
+  const id = `clip-${key}-${Math.round(bx)}-${Math.round(by)}`;
+  // context first and cut to the drawing's box, so the house is always drawn over it (a neighbour nearer the viewer
+  // never hides the design) and it never runs over the next drawing or the border
+  return `<defs><clipPath id="${id}"><rect x="${bx}" y="${by}" width="${bw}" height="${bh}"/></clipPath></defs><g data-layer="2" clip-path="url(#${id})">${ctxS.join("")}</g><g data-layer="1">${wire.join("")}</g><g data-layer="2">${s.join("")}</g><g data-layer="3">${txt.join("")}</g><g data-layer="4">${dim.join("")}</g>`;
 }
 
 /** Sheet A-201: the four elevations at one scale. */
-export function elevationsSVG(M) {
+export function elevationsSVG(M, { neighbours = false } = {}) {
   const parts = buildScene(M, { view: "full", furnish: false });
   const o = M.outer, span = Math.max(o[2] - o[0], o[3] - o[1]) + 1;
   const top = Math.max(...parts.filter((p) => p.group === "roof").flatMap((p) => (p.verts || [p.max]).map((v) => v[2])), (M.levels || [M]).at(-1).z + M.S.ceiling);
@@ -132,10 +149,12 @@ export function elevationsSVG(M) {
   const sc = [50, 75, 100, 125, 150, 200].find((s) => span * (1000 / s) <= cellW - 40 && (top + 0.6) * (1000 / s) <= cellH - 22) || 250;
   const k = 1000 / sc;
   const body = [
-    elevation(parts, M, "front", 14, 12, cellW, cellH, k), elevation(parts, M, "right", 14 + cellW + 8, 12, cellW, cellH, k),
-    elevation(parts, M, "back", 14, 12 + cellH + 6, cellW, cellH, k), elevation(parts, M, "left", 14 + cellW + 8, 12 + cellH + 6, cellW, cellH, k),
+    elevation(parts, M, "front", 14, 12, cellW, cellH, k, { neighbours }), elevation(parts, M, "right", 14 + cellW + 8, 12, cellW, cellH, k, { neighbours }),
+    elevation(parts, M, "back", 14, 12 + cellH + 6, cellW, cellH, k, { neighbours }), elevation(parts, M, "left", 14 + cellW + 8, 12 + cellH + 6, cellW, cellH, k, { neighbours }),
   ].join("");
-  return frame("ELEVATIONS", "A-201", M, body, [`Scale 1:${sc} @ A3. Front = the bottom of the floor plan. Brick and tiles shown as hatching. Dimensions in mm.`]);
+  const hasNb = (M.plan.extras?.site?.neighbours || []).length > 0;
+  return frame("ELEVATIONS", "A-201", M, body, [`Scale 1:${sc} @ A3. Front = the bottom of the floor plan. Brick and tiles shown as hatching. Dimensions in mm.`,
+    ...(hasNb && neighbours ? ["Neighbours' houses dashed and faint, for scale only: existing, not part of this work."] : [])]);
 }
 
 /**
@@ -143,7 +162,7 @@ export function elevationsSVG(M) {
  * goes through the stairs by default). Cut walls and floors are hatched; what lies beyond is drawn in outline.
  */
 export function sectionSVG(M, { axis = "x", at = null } = {}) {
-  const parts = buildScene(M, { view: "full", furnish: true }).map((p) => p.kind === "cyl" ? { ...p, kind: "box", min: [p.c[0] - p.r, p.c[1] - p.r, p.c[2]], max: [p.c[0] + p.r, p.c[1] + p.r, p.c[2] + p.h] } : p);
+  const parts = buildScene(M, { view: "full", furnish: true }).filter((p) => p.group !== "site").map((p) => p.kind === "cyl" ? { ...p, kind: "box", min: [p.c[0] - p.r, p.c[1] - p.r, p.c[2]], max: [p.c[0] + p.r, p.c[1] + p.r, p.c[2] + p.h] } : p);
   const stair = (M.plan.fixtures || []).find((f) => f.type === "stair");
   const c = at ?? (stair ? (stair.rect[0] + stair.rect[2]) / 2 : (M.outer[0] + M.outer[2]) / 2);
   const k0 = axis === "x" ? 0 : 1, o0 = 1 - k0;

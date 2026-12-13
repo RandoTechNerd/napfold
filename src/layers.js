@@ -64,7 +64,7 @@ export async function composeLayers(image, raw, turn = null) {
   const mAlpha = keyed(matte);
   // only near where the model has the building (with turn = { depth, depthBg, info, align }): Gemini's cut-out
   // sometimes keeps a ramp railing or a strip of paving, which would swing with the house and tear off the ground
-  const nearb = turn ? await nearBuilding(turn, W, H, M) : new Uint8Array(N).fill(1);
+  const nb = turn ? await nearBuilding(turn, W, H, M) : null, nearb = nb ? nb.near : new Uint8Array(N).fill(1), ground = nb ? nb.ground : null;
   const and = (a, b) => { const o = new Uint8Array(N); for (let k = 0; k < N; k++) o[k] = a[k] && b[k] ? 1 : 0; return o; };
   let bld = M.clean(and(M.fillHoles(M.close(above(mAlpha, 0.5), 4)), nearb), 4000 * area);
   // what stands in front
@@ -90,12 +90,14 @@ export async function composeLayers(image, raw, turn = null) {
   const keep = M.blur(M.float(M.dilate(M.clean(above(soft, 0.35), 60 * area), 2)), 1.0);
   for (let k = 0; k < N; k++) soft[k] = Math.min(1, soft[k] * keep[k]);
 
-  // the back: the picture, and behind the building only what it really covers (open sky between the things on the
-  // roof stays as painted), filled row by row from the picture just left and right of it, so a turn uncovers the
-  // ground and sky carrying on from beside the building (Gemini's plate painted its own things there, a planter or a
-  // wall that showed as a sliver); under the things in front, the ground beside them the same way
-  const holeB = M.dilate(above(soft, 0.05), 3), back = new Float32Array(orig);
-  mirrorFill(back, holeB, W, H);
+  // the back: the picture, and behind the building its whole outline (the glass rails, umbrellas and the open sky
+  // between them too: left in, they showed twice), grown in from the edge where a turn uncovers it and crossfaded
+  // row by row from left and right deeper in, so the ground and sky carry on from beside the building (Gemini's plate
+  // painted its own things there, a planter or a wall that showed as a sliver; a mirrored fill made a second ramp wall);
+  // under the things in front, the ground beside them
+  const hb0 = above(soft, 0.05); for (let k = 0; k < N; k++) if (hullIn[k]) hb0[k] = 1;
+  const holeB = M.dilate(hb0, 3), back = new Float32Array(orig);
+  edgeFill(back, holeB, W, H, Math.max(12, Math.round(48 * W / 1600)), ground, M);
   const d4 = M.dilate(fa, 4), holeF = new Uint8Array(N); for (let k = 0; k < N; k++) holeF[k] = d4[k] && !holeB[k] ? 1 : 0;
   mirrorFill(back, holeF, W, H);
 
@@ -115,13 +117,13 @@ async function nearBuilding(turn, W, H, M) {
     g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, w, h).data, z = new Float32Array(w * h);
     for (let k = 0; k < w * h; k++) { const v = info.precise ? (d[k * 4] + d[k * 4 + 1] / 255) / 255 : d[k * 4] / 255; z[k] = v <= 0.004 ? 1e9 : info.near + (1 - v) * (info.far - info.near); }
     return { z, w, h }; };
-  const [T, B] = await Promise.all([read(turn.depth), read(turn.depthBg)]), hm = new Uint8Array(W * H);
+  const [T, B] = await Promise.all([read(turn.depth), read(turn.depthBg)]), hm = new Uint8Array(W * H), ground = new Uint8Array(W * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const u = x / (W - 1), v = y / (H - 1);
     const dx = Math.min(T.w - 1, Math.max(0, Math.round((m[0] * u + m[1] * v + m[2]) * (T.w - 1)))), dy = Math.min(T.h - 1, Math.max(0, Math.round((m[3] * u + m[4] * v + m[5]) * (T.h - 1))));
-    const k = dy * T.w + dx; hm[y * W + x] = T.z[k] < B.z[k] - 0.2 ? 1 : 0; }   // absolute margin: at the foot of a wall the ground is only cm behind
+    const k = dy * T.w + dx; hm[y * W + x] = T.z[k] < B.z[k] - 0.2 ? 1 : 0; ground[y * W + x] = B.z[k] < 1e8 ? 1 : 0; }   // absolute margin: at the foot of a wall the ground is only cm behind
   const up = new Uint8Array(hm), reach = Math.round(130 * H / 900);
   for (let x = 0; x < W; x++) { let last = -1e9; for (let y = H - 1; y >= 0; y--) { if (hm[y * W + x]) last = y; if (last - y <= reach && last >= y) up[y * W + x] = 1; } }
-  return M.dilate(up, Math.max(4, Math.round(14 * W / 1600)));
+  return { near: M.dilate(up, Math.max(4, Math.round(14 * W / 1600))), ground };
 }
 
 function toURL(rgb, alpha, W, H, type) {
@@ -131,7 +133,8 @@ function toURL(rgb, alpha, W, H, type) {
   return c.toDataURL(type, 0.88);
 }
 
-// each row's hidden run takes the visible pixels beside it, mirrored (left half from the left, right from the right)
+// each row's hidden run takes the visible pixels beside it, mirrored from both sides and crossfaded across the run
+// (no seam where the two sides' light differs); a mirror that runs off the picture stops at its edge
 function mirrorFill(img, hole, W, H) {
   const src = new Float32Array(img);
   for (let y = 0; y < H; y++) {
@@ -140,13 +143,41 @@ function mirrorFill(img, hole, W, H) {
       if (!hole[r + x]) { x++; continue; }
       const a = x; while (x < W && hole[r + x]) x++; const b = x - 1;
       for (let xx = a; xx <= b; xx++) {
-        const left = xx - a < b - xx;
-        let s = left ? a - 1 - (xx - a) : b + 1 + (b - xx);
-        if (s < 0 || s >= W || hole[r + s]) { s = left ? b + 1 + (b - xx) : a - 1 - (xx - a); if (s < 0 || s >= W || hole[r + s]) continue; }
-        for (let c = 0; c < 3; c++) img[(r + xx) * 3 + c] = src[(r + s) * 3 + c];
+        const sl = Math.min(W - 1, Math.max(0, a - 1 - (xx - a))), sr = Math.min(W - 1, Math.max(0, b + 1 + (b - xx)));
+        const okl = a > 0 && !hole[r + sl], okr = b < W - 1 && !hole[r + sr]; if (!okl && !okr) continue;
+        const t = okl && okr ? (xx - a + 1) / (b - a + 2) : okl ? 0 : 1;
+        for (let c = 0; c < 3; c++) img[(r + xx) * 3 + c] = src[(r + sl) * 3 + c] * (1 - t) + src[(r + sr) * 3 + c] * t;
       }
     }
   }
+}
+
+// the first few dozen pixels inside a hole (all a turn uncovers) grow in from its edge, ring by ring, each the mean of
+// the filled pixels in the 5 x 5 round it; deeper in, the row crossfade. Same as tools/demo-layers.py edge_fill.
+function edgeFill(img, hole, W, H, reach, ground = null, M = null) {
+  const RW = [0.15, 0.4, 1, 0.4, 0.15];   // rows weighted to the middle: a kerb carries on level
+  const gw = ground && M ? M.blur(M.float(ground), 6 * W / 1600) : null;
+  const N = W * H, val = new Float32Array(img), have = new Uint8Array(N), ring = new Int16Array(N).fill(-1);
+  for (let k = 0; k < N; k++) have[k] = hole[k] ? 0 : 1;
+  mirrorFill(img, hole, W, H);
+  // only the hole's pixels next to filled ones are looked at each ring (the hole is mostly deep inside)
+  const mark = new Int16Array(N).fill(-1), near = (k, it, out) => { const x = k % W, y = (k / W) | 0;
+    for (let dy = -2; dy <= 2; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue;
+      for (let dx = -2; dx <= 2; dx++) { const xx = x + dx; if (xx < 0 || xx >= W) continue; const q = yy * W + xx; if (!have[q] && mark[q] !== it) { mark[q] = it; out.push(q); } } } };
+  let front = [];
+  for (let k = 0; k < N; k++) if (!have[k]) { const x = k % W, y = (k / W) | 0;
+    if ((x > 0 && have[k - 1]) || (x < W - 1 && have[k + 1]) || (y > 0 && have[k - W]) || (y < H - 1 && have[k + W])) near(k, 0, front); }
+  for (let it = 0; it < reach && front.length; it++) {
+    const add = [], rgb = [];
+    for (const k of front) { const x = k % W, y = (k / W) | 0; let n = 0, s0 = 0, s1 = 0, s2 = 0;
+      for (let dy = -2; dy <= 2; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue;
+        const wy = RW[dy + 2]; for (let dx = -2; dx <= 2; dx++) { const xx = x + dx; if (xx < 0 || xx >= W) continue; const q = yy * W + xx; if (!have[q]) continue; n += wy; s0 += wy * val[q * 3]; s1 += wy * val[q * 3 + 1]; s2 += wy * val[q * 3 + 2]; } }
+      if (n) { add.push(k); rgb.push(s0 / n, s1 / n, s2 / n); } }
+    for (let i = 0; i < add.length; i++) { const k = add[i]; val[k * 3] = rgb[i * 3]; val[k * 3 + 1] = rgb[i * 3 + 1]; val[k * 3 + 2] = rgb[i * 3 + 2]; have[k] = 1; ring[k] = it; }
+    front = []; for (const k of add) near(k, it + 1, front);
+  }
+  for (let k = 0; k < N; k++) { if (ring[k] < 0) continue; const d = 2 * ring[k] + 1, w = Math.min(1, Math.max(0, (reach - d) / (reach * 0.4))) * (gw ? gw[k] : 1);
+    for (let c = 0; c < 3; c++) img[k * 3 + c] = w * val[k * 3 + c] + (1 - w) * img[k * 3 + c]; }
 }
 
 // the plate's colour drift, measured where the plate shows the same place as the picture (Mk = 1), at low resolution

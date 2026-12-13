@@ -17,7 +17,7 @@ export const MATERIALS = {
   Floor_Carpet: { color: "#b8a68e", rough: 1 }, Floor_Laminate: { color: "#c49a6c", rough: 0.6 }, Floor_Vinyl: { color: "#d8dcde", rough: 0.5 }, Floor_Wood: { color: "#a8784c", rough: 0.55 },
   Floor_Joists: { color: "#c8b48e", rough: 0.9 }, Stair_Oak: { color: "#b58a5a", rough: 0.55 },
   Deck_Timber: { color: "#9c6b43", rough: 0.75 }, Deck_Fascia: { color: "#7d5536", rough: 0.8 }, Wood_Teak: { color: "#8a5a35", rough: 0.6 },
-  Glass: { color: "#bfe3f5", rough: 0.05, opacity: 0.35 }, Frame_White: { color: "#f7f7f5", rough: 0.5 }, Stone_Sill: { color: "#cfcac0", rough: 0.8 },
+  Glass: { color: "#bfe3f5", rough: 0.05, opacity: 0.35 }, Demolish: { color: "#d9534f", rough: 1, opacity: 0.16 }, Frame_White: { color: "#f7f7f5", rough: 0.5 }, Stone_Sill: { color: "#cfcac0", rough: 0.8 },
   Door_White: { color: "#f4f1ea", rough: 0.5 }, Door_Front: { color: "#2f4a5c", rough: 0.4 },
   Ceramic_White: { color: "#fbfbfb", rough: 0.15 }, Cabinet_Grey: { color: "#7c8a92", rough: 0.5 }, Worktop_Stone: { color: "#e8e4dc", rough: 0.25 }, Plinth_Dark: { color: "#2b2b2b", rough: 0.8 },
   Metal_White: { color: "#e9ecee", rough: 0.4, metal: 0.2 }, Metal_Dark: { color: "#3c4148", rough: 0.4, metal: 0.5 }, Metal_Corrugated: { color: "#aab1b8", rough: 0.35, metal: 0.7 },

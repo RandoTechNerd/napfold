@@ -1,3 +1,4 @@
+import { toRects } from "./site.js";
 // The things that make a building more than a box, as scene parts (same list as walls and floors, so they reach
 // the viewer, the GLB for Blender and BREPcode): balconies with glass rails, corrugated metal awnings with sign
 // boards, a rooftop terrace, and the site round it (pavement, curb, street trees, a ramp down to a garage).
@@ -215,6 +216,11 @@ function siteContext(parts, S, o, P, H) {
       : [[r[0] - e, r[1] - e, z0], [r[2] + e, r[1] - e, z0], [r[2] + e, r[3] + e, z0], [r[0] - e, r[3] + e, z0], [(r[0] + r[2]) / 2, r[1] - e, z0 + rise], [(r[0] + r[2]) / 2, r[3] + e, z0 + rise]];
     const f = along ? [[0, 1, 5, 4], [2, 3, 4, 5], [0, 4, 3], [1, 2, 5], [3, 2, 1, 0]] : [[0, 4, 5, 3], [1, 2, 5, 4], [0, 1, 4], [3, 5, 2], [3, 2, 1, 0]];
     parts.push({ kind: "poly", name: nm, group: "site", mat: "Roof_Tile", verts: v, faces: f });
+  }
+  // the building that stands on the site now and is to come down: a faint red ghost of its outline and storeys
+  for (const [k, d] of (S.demolish || []).entries()) {
+    const st = Math.max(1, Math.min(8, d.storeys || 2));
+    for (const r of toRects(d.poly || [], 0)) parts.push(box(`Demolish_${k}`, "site", "Demolish", r, GROUND - 0.05, GROUND + st * 3));
   }
   // the lot line: a timber fence, posts every 2.4 m
   const L = S.lot;

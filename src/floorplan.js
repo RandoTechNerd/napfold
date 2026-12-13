@@ -15,7 +15,7 @@ export { materials, materialsMarkdown, materialsCSV, buildScene, CATALOG, MATERI
 
 export const DEFAULT_SETTINGS = {
   ceiling: 2.4, extWall: 0.3, extType: "cavity", intType: "stud", doorH: 2.04, sill: 0.9, head: 2.1, waste: 0.1,
-  region: "uk", furnish: true, roof: { type: "gable", pitch: 35, overhang: 0.3, thick: 0.2 },
+  region: "us", furnish: true, roof: { type: "gable", pitch: 35, overhang: 0.3, thick: 0.2 },
 };
 
 const EPS = 1e-6;
@@ -366,7 +366,7 @@ export function allQuestions(plan, { skipAuto = false } = {}) {
     });
   }
   // doors and halls narrower than the usual trade sizes: offer the standard, the user decides
-  const region = STANDARDS[plan.settings?.region] ? plan.settings.region : "uk";
+  const region = STANDARDS[plan.settings?.region] ? plan.settings.region : "us";
   const std = STANDARDS[region];
   const stdQs = [];
   for (const o of M.openings) {
@@ -424,7 +424,10 @@ function blueprintLevel(M, opts = {}) {
   const margin = 12;
   // what has to fit: the house plus any deck; the largest standard scale that fits the space left of the title block
   const root = opts.root || M;
-  const E = bbox([root.outer, ...((root.plan || plan).decks || []).map((d) => d.rect)]);
+  // the building there now, to come down (from an address): its outline is drawn on the ground floor only
+  const demo = opts.li ? [] : ((root.plan || plan).extras?.site?.demolish || []).filter((d) => (d.poly || []).length >= 3);
+  const demoBox = demo.map((d) => [Math.min(...d.poly.map((q) => q[0])), Math.min(...d.poly.map((q) => q[1])), Math.max(...d.poly.map((q) => q[0])), Math.max(...d.poly.map((q) => q[1]))]);
+  const E = bbox([root.outer, ...((root.plan || plan).decks || []).map((d) => d.rect), ...demoBox]);
   const scale = [50, 75, 100, 125].find((sc) => rw(E) * (1000 / sc) + 70 <= 262 - 40 && rh(E) * (1000 / sc) + 2 * 22 + 28 <= pageH - 2 * margin) || 150;
   const k = 1000 / scale; // paper mm per metre
   const planW = rw(E) * k, planH = rh(E) * k;
@@ -444,6 +447,11 @@ function blueprintLevel(M, opts = {}) {
 <pattern id="hatch" width="1.6" height="1.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="1.6" stroke="#9dbbe3" stroke-width="0.35"/></pattern></defs>`);
   s.push(`<rect width="${pageW}" height="${pageH}" fill="${BG}"/><rect width="${pageW}" height="${pageH}" fill="url(#grid)"/>`);
   s.push(`<rect x="${margin / 2}" y="${margin / 2}" width="${pageW - margin}" height="${pageH - margin}" fill="none" stroke="${LINE}" stroke-width="0.7"/>`);
+  demo.forEach((d, i) => {
+    s.push(`<path d="${d.poly.map(([x, y], j) => `${j ? "L" : "M"}${X(x).toFixed(2)} ${Y(y).toFixed(2)}`).join("")}Z" fill="none" stroke="#ff8a7a" stroke-width="0.45" stroke-dasharray="2.2 1.2"/>`);
+    const b = demoBox[i];
+    s.push(text(X((b[0] + b[2]) / 2), Y(b[1]) + 4.2, "EXISTING BUILDING, TO BE DEMOLISHED", 1.9, { fill: "#ff8a7a", ls: 0.15 }));
+  });
 
   // walls: envelope, rooms knocked back out of it
   s.push(`<g>${M.env.map((r) => `<rect x="${X(r[0])}" y="${Y(r[3])}" width="${rw(r) * k}" height="${rh(r) * k}" fill="url(#hatch)"/>`).join("")}</g>`);

@@ -54,7 +54,18 @@ export function buildGarden(M, opts = {}) {
   const entry = M.plan.extras?.site && (M.plan.extras.site.paving ?? (M.plan.extras.site.ramp ? 3 : 0)) ? null : M.openings.find((op) => op.type === "entry");
   if (entry) {
     const out = -entry.toSide;   // outwards, away from the room
-    const f = entry.foot, len = 5.5, wid = 1.1;
+    const f = entry.foot, wid = 1.1;
+    // the path stops well short of a neighbour's house (a door on that side is not a way into their garden) and of
+    // the lot line; with too little room it is left out
+    let len = 5.5;
+    const S0 = M.plan.extras?.site || {}, lot = S0.lot;
+    const ahead = (r) => entry.axis === "v"
+      ? (r[3] > entry.c - wid && r[1] < entry.c + wid ? (out < 0 ? f[0] - r[2] : r[0] - f[2]) : Infinity)
+      : (r[2] > entry.c - wid && r[0] < entry.c + wid ? (out < 0 ? f[1] - r[3] : r[1] - f[3]) : Infinity);
+    for (const n of S0.neighbours || []) if (n.rect) { const g0 = ahead(n.rect); if (g0 >= 0) len = Math.min(len, g0 - 1.5); }
+    if (lot) { const g1 = entry.axis === "v" ? (out < 0 ? f[0] - lot[0] : lot[2] - f[2]) : (out < 0 ? f[1] - lot[1] : lot[3] - f[3]); len = Math.min(len, g1 - 0.3); }
+    len = Math.floor(len / 0.6) * 0.6;
+    if (len >= 1.2) {
     const stones = new THREE.Group(); stones.name = "Path";
     const mat = new THREE.MeshStandardMaterial({ name: "Paving", color: "#b9b2a6", roughness: 0.9 });
     const n = Math.round(len / 0.6);
@@ -74,6 +85,7 @@ export function buildGarden(M, opts = {}) {
       ? (out < 0 ? [f[0] - len - 0.1, entry.c - wid / 2 - 0.1, f[0], entry.c + wid / 2 + 0.1] : [f[2], entry.c - wid / 2 - 0.1, f[2] + len + 0.1, entry.c + wid / 2 + 0.1])
       : (out < 0 ? [entry.c - wid / 2 - 0.1, f[1] - len - 0.1, entry.c + wid / 2 + 0.1, f[1]] : [entry.c - wid / 2 - 0.1, f[3], entry.c + wid / 2 + 0.1, f[3] + len + 0.1]);
     keepOut.push(pr);
+    }
   }
 
   // ---- flower beds along the front (the bottom of the plan), between the windows ----

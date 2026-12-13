@@ -83,6 +83,15 @@ for CAD and an IFC4 model for Revit / ArchiCAD / BIM viewers. The material list 
 floors, linings, joinery and counted service allowances. Type your own unit prices and labour day rates (or import a
 CSV) and it prints a quote. Prices are never guessed. Share links carry the whole plan in the address.
 
+## Starting from an address (optional)
+
+New plan > Start from an address looks the address up once on OpenStreetMap (through the site's worker, `/site`):
+the building's outline and storeys, the dozen houses nearest it, and the ground's slope (USGS 3DEP lidar in the US,
+Open-Meteo elsewhere). Keep it and the building becomes the plan; or clear it and put any plan (or the next sketch you
+read) where it stood, with the old outline marked to be demolished. Neighbours are context only: never in the floor
+plans, faint on the elevations behind a switch, and left out of 3D prints unless you tick them. Only shapes in metres
+are kept, never the address or coordinates. Outlines are (c) OpenStreetMap contributors, ODbL.
+
 ## Keys and secrets
 
 Nothing secret lives in this repo. The site's own keys are Cloudflare Worker secrets (see `worker/wrangler.toml`),

@@ -1,0 +1,186 @@
+// Start from an address (optional): what stands there now, from OpenStreetMap through the reader's /site route,
+// turned into a plan. Two ways on from there:
+//   keep   - the building that is there becomes the plan (its outline, its storeys, a front door on the street side),
+//            ready to add on to or reshape in the editor;
+//   clear  - another plan (the one open, or a sketch read next) is put where it stood, and the old outline stays on
+//            the site as "existing, to be demolished".
+// Either way the houses round it come in as neighbours (context only, never in the floor plans) and the ground's rise
+// as the site's slope. Only plan metres are kept: never the address, never coordinates.
+import { clone, DEFAULT_SETTINGS } from "./floorplan.js";
+
+const r2 = (v) => Math.round(v * 100) / 100;
+const snap = (v, s = 0.05) => r2(Math.round(v / s) * s);
+
+/** Ask the reader. Returns { building: { poly, storeys, kind }, others, north, ground, region, attribution }. */
+export async function lookupSite(address, { proxy, pass }) {
+  const r = await fetch(proxy.replace(/\/$/, "") + "/site", { method: "POST", headers: { "content-type": "application/json", "x-napfold-token": pass || "" }, body: JSON.stringify({ address }) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d?.error?.message || `Site lookup failed (${r.status})`);
+  return d;
+}
+
+/**
+ * A mapped outline is never quite square: make every wall run across or up the page (each run of walls within 20
+ * degrees of an axis takes the run's average line), so it can be built from rectangles. Returns the corners.
+ */
+export function squareUp(poly) {
+  const n = poly.length, cls = [];
+  for (let i = 0; i < n; i++) { const a = poly[i], b = poly[(i + 1) % n]; cls.push(Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1]) ? "h" : "v"); }
+  // runs of same-direction walls, each a line: h -> its y, v -> its x (weighted by length)
+  let start = cls.findIndex((c, i) => c !== cls[(i + n - 1) % n]);
+  if (start < 0) return null;
+  const runs = [];
+  for (let k = 0; k < n; k++) {
+    const i = (start + k) % n, a = poly[i], b = poly[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]), c = cls[i];
+    const v = c === "h" ? (a[1] + b[1]) / 2 : (a[0] + b[0]) / 2;
+    if (runs.length && runs.at(-1).c === c) { const R = runs.at(-1); R.sum += v * L; R.len += L; } else runs.push({ c, sum: v * L, len: L });
+  }
+  if (runs.length % 2) return null;
+  const lines = runs.map((R) => ({ c: R.c, v: snap(R.sum / R.len) }));
+  // tiny jogs (under 40 cm) are mapping noise: fold them away
+  for (let t = 0; t < 4 && lines.length > 4; t++) {
+    let changed = false;
+    for (let i = 0; i < lines.length && lines.length > 4; i++) {
+      const a = lines[i], b = lines[(i + 2) % lines.length];
+      if (a.c === b.c && Math.abs(a.v - b.v) < 0.4) { a.v = snap((a.v + b.v) / 2); lines.splice((i + 1) % lines.length, 1); lines.splice((i + 1) % lines.length, 1); changed = true; }
+    }
+    if (!changed) break;
+  }
+  const pts = [];
+  for (let i = 0; i < lines.length; i++) { const a = lines[i], b = lines[(i + 1) % lines.length]; pts.push(a.c === "h" ? [b.v, a.v] : [a.v, b.v]); }
+  return pts;
+}
+
+const inside = (P, x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < ((P[j][0] - P[i][0]) * (y - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+
+/** A square-cornered outline as rectangles [x0, y0, x1, y1], shrunk by t on every side (the outside wall). */
+export function toRects(P, t = 0) {
+  const xs = [...new Set(P.map((p) => r2(p[0])))].sort((a, b) => a - b), ys = [...new Set(P.map((p) => r2(p[1])))].sort((a, b) => a - b);
+  const cells = ys.slice(0, -1).map((y, j) => xs.slice(0, -1).map((x, i) => inside(P, (x + xs[i + 1]) / 2, (y + ys[j + 1]) / 2)));
+  // rows of cells into bands, then bands with the same span stacked
+  let out = [];
+  for (let j = 0; j < cells.length; j++) {
+    let i = 0;
+    while (i < xs.length - 1) { if (!cells[j][i]) { i++; continue; } const a = i; while (i < xs.length - 1 && cells[j][i]) i++; out.push([xs[a], ys[j], xs[i], ys[j + 1]]); }
+  }
+  let merged = true;
+  while (merged) { merged = false;
+    for (let a = 0; a < out.length && !merged; a++) for (let b = 0; b < out.length && !merged; b++) {
+      if (a === b) continue; const A = out[a], B = out[b];
+      if (Math.abs(A[0] - B[0]) < 1e-6 && Math.abs(A[2] - B[2]) < 1e-6 && Math.abs(A[3] - B[1]) < 1e-6) { out[a] = [A[0], A[1], A[2], B[3]]; out.splice(b, 1); merged = true; }
+    } }
+  if (!t) return out;
+  // the wall goes inside the outline: pull in every edge that lies on the outline (shared edges between rectangles stay)
+  const onOutline = (x0, y0, x1, y1) => { const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, e = 0.01, nx = y0 === y1 ? 0 : 1, ny = 1 - nx; return inside(P, mx + nx * e, my + ny * e) !== inside(P, mx - nx * e, my - ny * e); };
+  out = out.map(([x0, y0, x1, y1]) => [
+    onOutline(x0, y0, x0, y1) ? x0 + t : x0, onOutline(x0, y0, x1, y0) ? y0 + t : y0,
+    onOutline(x1, y0, x1, y1) ? x1 - t : x1, onOutline(x0, y1, x1, y1) ? y1 - t : y1].map(r2));
+  return out.filter((r) => r[2] - r[0] > 0.6 && r[3] - r[1] > 0.6);
+}
+
+const HOUSEY = /^(house|detached|semidetached_house|terrace|residential|bungalow|farm|apartments|cabin|static_caravan|yes)$/;
+function storeysOf(b) { return b.storeys || (HOUSEY.test(b.kind || "yes") ? 2 : 1); }
+
+/** The site, shifted so the building's outline starts at x = 0, y = 0 (the plan's own origin). */
+function siteParts(res) {
+  const sq = squareUp(res.building.poly) || res.building.poly;
+  const x0 = Math.min(...sq.map((p) => p[0])), y0 = Math.min(...sq.map((p) => p[1]));
+  const sh = ([x, y]) => [r2(x - x0), r2(y - y0)];
+  const outline = sq.map(sh);
+  const others = (res.others || []).map((o) => { const pts = o.pts.map(sh), xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+    return { rect: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)].map(r2), storeys: storeysOf(o), kind: o.kind }; })
+    .filter((o) => o.rect[2] - o.rect[0] > 2 && o.rect[3] - o.rect[1] > 2);
+  // the nearest dozen within 40 m: enough to judge the new building against, not a whole district in the 3D view
+  const W = Math.max(...outline.map((p) => p[0])), H = Math.max(...outline.map((p) => p[1]));
+  const gap = (r) => Math.hypot(Math.max(0, r[0] - W, -r[2]), Math.max(0, r[1] - H, -r[3]));
+  const near = others.filter((o) => gap(o.rect) < 40).sort((a, b) => gap(a.rect) - gap(b.rect)).slice(0, 12);
+  // a house joined on (row houses) is mapped a few cm into this one: cut it back to meet the wall
+  for (const o of near) {
+    const r = o.rect, ox = Math.min(r[2], W) - Math.max(r[0], 0), oy = Math.min(r[3], H) - Math.max(r[1], 0);
+    if (ox <= 0 || oy <= 0) continue;
+    if (ox < oy) { if (r[0] < 0) r[2] = Math.min(r[2], 0); else r[0] = Math.max(r[0], W); }
+    else { if (r[1] < 0) r[3] = Math.min(r[3], 0); else r[1] = Math.max(r[1], H); }
+  }
+  return { outline, others: near.filter((o) => o.rect[2] - o.rect[0] > 1 && o.rect[3] - o.rect[1] > 1), storeys: storeysOf(res.building) };
+}
+
+function groundOf(res) {
+  if (!res.ground) return null;
+  const R = res.ground.rises;
+  return { terrain: Object.keys(R).filter((s) => Math.abs(R[s]) >= 0.15).map((s) => ({ side: s, rise: R[s], length: res.ground.length || 8, source: res.ground.source })),
+    ground: { source: res.ground.source, resolution: res.ground.resolution, rises: R } };
+}
+
+const overlaps = (a, b, m = 0) => a[0] < b[2] + m && a[2] > b[0] - m && a[1] < b[3] + m && a[3] > b[1] - m;
+
+/** Keep it: the building that stands there, as a plan to add on to. */
+export function existingPlan(res) {
+  const { outline, others, storeys } = siteParts(res), S = { ...clone(DEFAULT_SETTINGS), region: res.region || "us" };
+  const rects = toRects(outline, S.extWall);
+  if (!rects.length) throw new Error("The mapped outline is too small to build from.");
+  const name = (k) => (k === 0 ? "Ground floor (existing)" : `Floor ${k + 1} (existing)`);
+  const room = (k) => ({ id: k ? `existing-${k}` : "existing", name: name(k), finish: "laminate", rects: rects.map((r) => [...r]) });
+  // a front door on the street side (the bottom of the plan), on the widest rectangle that reaches it; windows every
+  // 3 m or so along each straight outside wall, so the house reads as one in 3D
+  const bot = Math.min(...rects.map((r) => r[1])), front = rects.filter((r) => Math.abs(r[1] - bot) < 1e-6).sort((a, b) => (b[2] - b[0]) - (a[2] - a[0]))[0];
+  const door = r2((front[0] + front[2]) / 2);
+  const windows = (k, roomId) => {
+    const ws = [], bb = [Math.min(...rects.map((r) => r[0])), bot, Math.max(...rects.map((r) => r[2])), Math.max(...rects.map((r) => r[3]))];
+    const along = (side, lo, hi, avoid) => { const n = Math.floor((hi - lo) / 3); for (let i = 0; i < n; i++) { const at = r2(lo + (hi - lo) * (i + 0.5) / n); if (avoid != null && Math.abs(at - avoid) < 1.2) continue; ws.push({ id: `w${k}-${side}-${ws.length}`, type: "window", room: roomId, side, at, width: 1.2 }); } };
+    for (const r of rects) {
+      if (Math.abs(r[1] - bb[1]) < 1e-6) along("bottom", r[0], r[2], k === 0 && r === front ? door : null);
+      if (Math.abs(r[3] - bb[3]) < 1e-6) along("top", r[0], r[2]);
+      if (Math.abs(r[0] - bb[0]) < 1e-6) along("left", r[1], r[3]);
+      if (Math.abs(r[2] - bb[2]) < 1e-6) along("right", r[1], r[3]);
+    }
+    return ws;
+  };
+  const plan = {
+    name: "Existing building", subtitle: "Started from the address: the outline and storeys as OpenStreetMap has them",
+    units: "m", north: res.north || "up", settings: S,
+    reading: [`The outline, storeys and the houses round it come from OpenStreetMap (${storeys} storey${storeys > 1 ? "s" : ""}${res.building.storeys ? "" : ", a guess: the map does not say"}). Rooms inside are not mapped, so each floor is one open space: draw the rooms in Edit, or read a sketch onto this site.`, res.attribution],
+    rooms: [room(0)], openings: [{ id: "entry", type: "entry", room: "existing", side: "bottom", at: door, width: S.region === "us" ? 0.914 : 0.838 }, ...windows(0, "existing")],
+    fixtures: [], labels: [], questions: [], decks: [], groundName: name(0),
+    levels: Array.from({ length: storeys - 1 }, (_, i) => ({ id: `l${i + 1}`, name: name(i + 1), rooms: [room(i + 1)], openings: windows(i + 1, `existing-${i + 1}`), fixtures: [] })),
+    extras: { site: { neighbours: others.map(({ rect, storeys: st }) => ({ rect, storeys: st, roof: "gable" })), ...(groundOf(res) || {}), from: "address" } },
+  };
+  return plan;
+}
+
+/** Clear it: put `plan` where the old building stood (centre on centre), old outline marked to be demolished. */
+export function placeOnSite(plan0, res) {
+  const plan = clone(plan0), { outline, others, storeys } = siteParts(res);
+  const rs = [plan, ...(plan.levels || [])].flatMap((L) => (L.rooms || []).flatMap((r) => r.rects || []));
+  const t = plan.settings?.extWall ?? 0.3;
+  const bb = [Math.min(...rs.map((r) => r[0])) - t, Math.min(...rs.map((r) => r[1])) - t, Math.max(...rs.map((r) => r[2])) + t, Math.max(...rs.map((r) => r[3])) + t];
+  const ox = Math.max(...outline.map((p) => p[0])), oy = Math.max(...outline.map((p) => p[1]));
+  // the site moves to the plan (the plan's own coordinates, and everything tied to them, stay as they are)
+  const dx = r2((bb[0] + bb[2]) / 2 - ox / 2), dy = r2((bb[1] + bb[3]) / 2 - oy / 2);
+  const mv = (r) => [r2(r[0] + dx), r2(r[1] + dy), r2(r[2] + dx), r2(r[3] + dy)];
+  plan.extras = plan.extras || {};
+  const site = (plan.extras.site = { ...(plan.extras.site || {}) });
+  // the houses round it all stay, even one the new plan runs into: that is worth seeing, not hiding
+  site.neighbours = others.map((o) => ({ rect: mv(o.rect), storeys: o.storeys, roof: "gable" }));
+  const clash = site.neighbours.filter((o) => overlaps(o.rect, bb, -0.1)).length;
+  site.demolish = [{ poly: outline.map(([x, y]) => [r2(x + dx), r2(y + dy)]), storeys }];
+  delete site.lot;   // a lot line drawn round the old plan no longer fits the real site
+  const g = groundOf(res); if (g) Object.assign(site, g); else { delete site.terrain; delete site.ground; }
+  site.from = "address";
+  plan.north = res.north || plan.north;
+  site.clash = clash;
+  if (res.region) plan.settings = { ...(plan.settings || {}), region: res.region };
+  if (clash) plan.reading = [...(plan.reading || []), `The new building is bigger than the one it replaces (${r2(bb[2] - bb[0])} x ${r2(bb[3] - bb[1])} m against ${r2(ox)} x ${r2(oy)} m) and runs into ${clash} neighbouring building${clash > 1 ? "s" : ""}: move or reshape it in Edit, or check the lot.`];
+  plan.reading = [...(plan.reading || []), `Put on the site from the address: the building that stands there now (${storeys} storey${storeys > 1 ? "s" : ""}) is shown as existing, to be demolished, and the houses round it as neighbours. ${res.attribution}`];
+  return plan;
+}
+
+/** For the preview: the outline and the houses round it as a small SVG (plan metres, y up). */
+export function previewSVG(res, w = 320, h = 220) {
+  const { outline, others } = siteParts(res), all = [...outline, ...others.flatMap((o) => [[o.rect[0], o.rect[1]], [o.rect[2], o.rect[3]]])];
+  const cx = (Math.min(...outline.map((p) => p[0])) + Math.max(...outline.map((p) => p[0]))) / 2, cy = (Math.min(...outline.map((p) => p[1])) + Math.max(...outline.map((p) => p[1]))) / 2;
+  const span = Math.min(80, Math.max(30, ...all.map(([x, y]) => 2.2 * Math.max(Math.abs(x - cx), Math.abs(y - cy)))));
+  const k = Math.min(w, h) / span, X = (x) => w / 2 + (x - cx) * k, Y = (y) => h / 2 - (y - cy) * k;
+  const nb = others.map((o) => `<rect x="${X(o.rect[0])}" y="${Y(o.rect[3])}" width="${(o.rect[2] - o.rect[0]) * k}" height="${(o.rect[3] - o.rect[1]) * k}" fill="#d9dee5" stroke="#9aa5b3" stroke-width="1"/>`).join("");
+  const me = `<path d="${outline.map(([x, y], i) => `${i ? "L" : "M"}${X(x).toFixed(1)} ${Y(y).toFixed(1)}`).join("")}Z" fill="#4f5bd5" fill-opacity="0.25" stroke="#4f5bd5" stroke-width="2"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="#f4f6f8"/>${nb}${me}<text x="${w / 2}" y="${h - 6}" font-size="11" text-anchor="middle" fill="#56616f" font-family="sans-serif">street side</text></svg>`;
+}

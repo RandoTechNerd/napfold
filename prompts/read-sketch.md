@@ -42,8 +42,8 @@ the questions carry anything you are unsure of.
 10. `questions`: only for what the sketch cannot tell you (room use, ceiling height, construction,
    what a symbol means). Each option carries `set` with the plan paths it changes. Do not ask about
    sizes; the code makes those questions from `labels`.
-11. `settings`: copy the example's keys. Guess `region` from the units and spelling on the sketch (metric and
-   "reception" or "flat" = "uk"; feet-inches = "us"). Keep `roof.type` "hip" unless the owner's notes or an
+11. `settings`: copy the example's keys. `region` is "us" (US parts library and prices) unless the sketch is plainly
+   British: metric sizes together with UK words like "reception", "flat" or "lounge", or a UK address. Keep `roof.type` "hip" unless the owner's notes or an
    elevation drawing say otherwise, and keep the example's roof / region / furnish questions so the user can change it.
 12. Leave names, addresses and phone numbers written on the sketch out of the JSON.
 13. More than one picture: they are all of one property. Work out what each is. A plan sketch or printed plan gives

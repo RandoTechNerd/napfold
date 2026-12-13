@@ -226,13 +226,15 @@ export function createViewer(el) {
 
   // for 3D printing: every triangle of the building (and the trees, if asked), in plan metres with z up from the
   // ground, grouped by colour. Glass, grass blades and labels never print; furniture only if asked.
-  function printMesh({ trees = true, furniture = false } = {}) {
+  function printMesh({ trees = true, furniture = false, neighbours = false } = {}) {
     scene.updateMatrixWorld(true);
     const out = new Map(), v = new THREE.Vector3();
     const take = (m) => {
       if (!m.isMesh || m.isInstancedMesh || !m.visible) return;
       const mat = Array.isArray(m.material) ? m.material[0] : m.material, name = mat?.name || "";
       if (/Glass/.test(name) || (!furniture && m.userData.group === "furniture")) return;
+      // the building to be demolished never prints; the houses round it only when asked for
+      if (name === "Demolish" || /^Demolish_/.test(m.name) || (!neighbours && /^Neighbour_/.test(m.name))) return;
       const g = m.geometry, pos = g.attributes.position; if (!pos) return;
       const col = "#" + (mat?.color ? mat.color.getHexString() : "cccccc");
       if (!out.has(col)) out.set(col, []);

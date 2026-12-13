@@ -38,6 +38,7 @@ export default {
     const url = new URL(req.url);
     if (req.method === "POST" && url.pathname === "/unlock") return unlock(req, env, cors, fail, okOrigin);
     if (req.method === "POST" && url.pathname === "/subscribe") return subscribe(req, env, cors, fail, okOrigin);
+    if (req.method === "POST" && url.pathname === "/site") return site(req, env, cors, fail, okOrigin, await checkPass(req.headers.get("x-napfold-token"), env));
     if (req.method === "POST" && url.pathname === "/terrain") return terrain(req, env, cors, fail, okOrigin, await checkPass(req.headers.get("x-napfold-token"), env));
     const pass = await checkPass(req.headers.get("x-napfold-token"), env);
     if (req.method === "POST" && url.pathname === "/gemini/render") return render(req, env, cors, fail, okOrigin, pass);
@@ -278,14 +279,21 @@ async function terrain(req, env, cors, fail, okOrigin, pass) {
   if (!geo || !geo[0]) return fail(404, "That address was not found. Try the street and town, or a postcode.");
   const lat = Number(geo[0].lat), lon = Number(geo[0].lon), us = (geo[0].address?.country_code || "") === "us";
   const at = points.map(([e, nn]) => [lat + nn / 111320, lon + e / (111320 * Math.cos((lat * Math.PI) / 180))]);
+  const { z, source, resolution } = await heightsAt(at, us, UA);
+  if (z.some((v) => v === null)) return fail(502, "The height services did not answer. Try again in a minute.");
+  const rel = z.map((v) => Math.round((v - z[0]) * 100) / 100);
+  return new Response(JSON.stringify({ heights: rel, source, resolution, attribution: "Address lookup: OpenStreetMap contributors (Nominatim). Heights: " + source + "." }), { headers: { ...cors, "content-type": "application/json" } });
+}
+
+// heights at [lat, lon] points: USGS 3DEP (1 m lidar) in the US, else (or on any gap) Open-Meteo (about 90 m) for all
+async function heightsAt(at, us, UA) {
   const z = new Array(at.length).fill(null);
   let source = "Open-Meteo (Copernicus 90 m)", resolution = 90;
   if (us) {
-    // USGS answers slowly and drops requests under load: two at a time, each tried twice
     const one = async ([la, lo]) => {
       for (let t = 0; t < 2; t++) {
         try {
-          const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 25000);
+          const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 12000);
           const d = await fetch(`https://epqs.nationalmap.gov/v1/json?x=${lo}&y=${la}&wkid=4326&units=Meters&includeDate=false`, { headers: UA, signal: ctl.signal }).then((r) => r.json());
           clearTimeout(timer);
           const v = Number(d.value); if (Number.isFinite(v) && v > -1000) return v;
@@ -293,7 +301,8 @@ async function terrain(req, env, cors, fail, okOrigin, pass) {
       }
       return null;
     };
-    for (let i = 0; i < at.length; i += 2) { const got = await Promise.all(at.slice(i, i + 2).map(one)); got.forEach((v, j) => (z[i + j] = v)); }
+    // all at once, each waited on for at most 12 s twice: a slow USGS costs half a minute at worst, then Open-Meteo
+    (await Promise.all(at.map(one))).forEach((v, j) => (z[j] = v));
     if (z.filter((v) => v !== null).length >= Math.min(3, at.length) && z[0] !== null) { source = "USGS 3DEP (1 m lidar)"; resolution = 1; }
   }
   if (z.some((v) => v === null)) {
@@ -302,7 +311,93 @@ async function terrain(req, env, cors, fail, okOrigin, pass) {
     // mixing sources would make false slopes, so a gap means the whole set comes from Open-Meteo
     if (ev.length === at.length) { for (let i = 0; i < at.length; i++) z[i] = ev[i]; source = "Open-Meteo (Copernicus 90 m)"; resolution = 90; }
   }
-  if (z.some((v) => v === null)) return fail(502, "The height services did not answer. Try again in a minute.");
-  const rel = z.map((v) => Math.round((v - z[0]) * 100) / 100);
-  return new Response(JSON.stringify({ heights: rel, source, resolution, attribution: "Address lookup: OpenStreetMap contributors (Nominatim). Heights: " + source + "." }), { headers: { ...cors, "content-type": "application/json" } });
+  return { z, source, resolution };
+}
+
+// What stands at an address now, from OpenStreetMap: the building there (its outline and storeys, when mapped), the
+// houses round it, and the ground's rise 8 m beyond each wall. Everything comes back in plan metres: x to the right,
+// y up the page, the side facing the nearest street at the bottom (the plan's front), the building's centre at 0, 0.
+// No address and no coordinates are returned or kept. Body: { address }. Shares the 10-a-day ground allowance.
+async function site(req, env, cors, fail, okOrigin, pass) {
+  if (!okOrigin) return fail(403, "Site lookups only work from the Napfold page.");
+  if (!pass) return fail(401, "Looking up a site needs the access code.");
+  let address = "";
+  try { address = String((await req.json()).address || "").trim().slice(0, 200); } catch { return fail(400, "Bad request."); }
+  if (address.length < 4) return fail(400, "Give an address.");
+  const ip = req.headers.get("cf-connecting-ip") || "unknown", k = `terr:${new Date().toISOString().slice(0, 10)}:${ip}`, n = Number((await env.RATE.get(k)) || 0);
+  if (n >= 10) return fail(429, "That is today's site lookups. Try again tomorrow.");
+  await env.RATE.put(k, String(n + 1), { expirationTtl: 172800 });
+  const UA = { "user-agent": "Napfold/1.0 (+https://napfold.com)", referer: "https://napfold.com/" };
+  const geo = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&addressdetails=1&q=${encodeURIComponent(address)}`, { headers: UA }).then((r) => r.json()).catch(() => null);
+  if (!geo || !geo[0]) return fail(404, "That address was not found. Try the street and town, or a postcode.");
+  const lat0 = Number(geo[0].lat), lon0 = Number(geo[0].lon), us = (geo[0].address?.country_code || "") === "us";
+  const kx = 111320 * Math.cos((lat0 * Math.PI) / 180), ky = 111320;
+  const q = `[out:json][timeout:25];(way["building"](around:90,${lat0},${lon0});way["highway"~"^(residential|primary|secondary|tertiary|unclassified|living_street|service|trunk)$"](around:90,${lat0},${lon0}););out geom tags;`;
+  let osm = null;
+  // public Overpass servers, one after another (each limits how much one caller may ask)
+  for (const host of ["https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass-api.de/api/interpreter"]) {
+    osm = await fetch(host, { method: "POST", headers: { ...UA, "content-type": "application/x-www-form-urlencoded" }, body: "data=" + encodeURIComponent(q) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (osm && osm.remark && !(osm.elements || []).length) osm = null;   // a timeout or overload comes back as a remark
+    if (osm) break;
+  }
+  // Overpass down or busy: the main OpenStreetMap API's map call for the same small square (light use only: this is
+  // one call per lookup, and lookups are limited to 10 a day per visitor)
+  if (!osm) {
+    const dy = 90 / ky, dx = 90 / kx;
+    const m = await fetch(`https://api.openstreetmap.org/api/0.6/map.json?bbox=${(lon0 - dx).toFixed(6)},${(lat0 - dy).toFixed(6)},${(lon0 + dx).toFixed(6)},${(lat0 + dy).toFixed(6)}`, { headers: UA }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (m && m.elements) {
+      const nodes = new Map(m.elements.filter((e) => e.type === "node").map((e) => [e.id, { lat: e.lat, lon: e.lon }]));
+      osm = { elements: m.elements.filter((e) => e.type === "way" && (e.tags?.building || e.tags?.highway)).map((e) => ({ tags: e.tags, geometry: (e.nodes || []).map((id) => nodes.get(id)).filter(Boolean) })) };
+    }
+  }
+  if (!osm) return fail(502, "OpenStreetMap did not answer. Try again in a minute.");
+  const EN = (g) => [(g.lon - lon0) * kx, (g.lat - lat0) * ky];
+  const blds = [], roads = [];
+  for (const el of osm.elements || []) {
+    if (!el.geometry || el.geometry.length < 2) continue;
+    const pts = el.geometry.map(EN);
+    if (el.tags?.building) {
+      if (pts.length > 3 && Math.hypot(pts[0][0] - pts.at(-1)[0], pts[0][1] - pts.at(-1)[1]) < 0.01) pts.pop();
+      if (pts.length >= 3) blds.push({ pts, tags: el.tags });
+    } else if (/^(residential|primary|secondary|tertiary|unclassified|living_street|service|trunk)$/.test(el.tags?.highway || "")) roads.push(pts);
+  }
+  const inside = (P, x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < ((P[j][0] - P[i][0]) * (y - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+  const cen = (P) => P.reduce((a, p) => [a[0] + p[0] / P.length, a[1] + p[1] / P.length], [0, 0]);
+  const area = (P) => Math.abs(P.reduce((a, p, i) => a + p[0] * P[(i + 1) % P.length][1] - P[(i + 1) % P.length][0] * p[1], 0)) / 2;
+  // the building at the address: the one the point falls in, else the nearest (address points often sit on the street)
+  let main = blds.find((b) => inside(b.pts, 0, 0));
+  if (!main) { let best = 35; for (const b of blds) { const c = cen(b.pts), d = Math.hypot(c[0], c[1]); if (d < best && area(b.pts) > 15) { best = d; main = b; } } }
+  if (!main) return fail(404, "OpenStreetMap has no building outline at that address. Napfold can still start from your sketch.");
+  const c0 = cen(main.pts);
+  // the building's own axis: its longest wall
+  let ang = 0, long = 0;
+  main.pts.forEach((p, i) => { const q2 = main.pts[(i + 1) % main.pts.length], L = Math.hypot(q2[0] - p[0], q2[1] - p[1]); if (L > long) { long = L; ang = Math.atan2(q2[1] - p[1], q2[0] - p[0]); } });
+  // turn so that wall runs across the page, then a quarter turn at a time until the nearest street is below (the front)
+  const segDist = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))); return [a[0] + t * dx, a[1] + t * dy]; };
+  let near = null, nd = Infinity;
+  for (const r of roads) for (let i = 0; i + 1 < r.length; i++) { const p = segDist(c0, r[i], r[i + 1]), d = Math.hypot(p[0] - c0[0], p[1] - c0[1]); if (d < nd) { nd = d; near = p; } }
+  let th = -ang;
+  if (near) { const v = [near[0] - c0[0], near[1] - c0[1]]; for (let t = 0; t < 4; t++) { const yv = v[0] * Math.sin(th) + v[1] * Math.cos(th), xv = v[0] * Math.cos(th) - v[1] * Math.sin(th); if (yv < -Math.abs(xv)) break; th += Math.PI / 2; } }
+  const toPlan = ([e, nn]) => { const x = e - c0[0], y = nn - c0[1]; return [Math.round((x * Math.cos(th) - y * Math.sin(th)) * 100) / 100, Math.round((x * Math.sin(th) + y * Math.cos(th)) * 100) / 100]; };
+  const storeys = (t) => { const l = Number(t["building:levels"]); if (l > 0) return Math.min(20, Math.round(l)); const h = parseFloat(t.height); if (h > 0) return Math.max(1, Math.round(h / 3)); return null; };
+  const kindOf = (t) => t.building === "yes" ? null : t.building;
+  const poly = main.pts.map(toPlan);
+  const others = blds.filter((b) => b !== main).map((b) => ({ pts: b.pts.map(toPlan), storeys: storeys(b.tags), kind: kindOf(b.tags) }))
+    .filter((b) => b.pts.some(([x, y]) => Math.hypot(x, y) < 70));
+  // which way north points on the page (nearest quarter)
+  const nx = -Math.sin(th), ny = Math.cos(th);   // where the compass north (0, 1) lands on the page
+  const north = Math.abs(nx) > Math.abs(ny) ? (nx > 0 ? "right" : "left") : ny > 0 ? "up" : "down";
+  // the ground 8 m beyond each wall of the building's bounding box, and at its centre
+  const xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]), bb = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  const side = { top: [0, bb[3] + 8], right: [bb[2] + 8, 0], bottom: [0, bb[1] - 8], left: [bb[0] - 8, 0] };
+  const fromPlan = ([x, y]) => { const e = x * Math.cos(-th) - y * Math.sin(-th) + c0[0], nn = x * Math.sin(-th) + y * Math.cos(-th) + c0[1]; return [lat0 + nn / ky, lon0 + e / kx]; };
+  const names = Object.keys(side), at = [fromPlan([0, 0]), ...names.map((s2) => fromPlan(side[s2]))];
+  const hz = await heightsAt(at, us, UA);
+  const rises = hz.z.every((v) => v !== null) ? Object.fromEntries(names.map((s2, i) => [s2, Math.round((hz.z[i + 1] - hz.z[0]) * 100) / 100])) : null;
+  return new Response(JSON.stringify({
+    building: { poly, storeys: storeys(main.tags), kind: kindOf(main.tags) }, others, north, street: !!near,
+    ground: rises && { rises, source: hz.source, resolution: hz.resolution, length: 8 },
+    region: us ? "us" : (geo[0].address?.country_code === "gb" ? "uk" : "us"),
+    attribution: "Building outlines and address lookup: (c) OpenStreetMap contributors (ODbL)." + (rises ? " Heights: " + hz.source + "." : ""),
+  }), { headers: { ...cors, "content-type": "application/json" } });
 }
