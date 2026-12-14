@@ -502,8 +502,8 @@ async function unseal(t, env) {
 }
 const b64 = (buf) => { const u = new Uint8Array(buf); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
 const getImage = async (url, headers = {}) => {
-  const r = await fetch(url, { headers, signal: AbortSignal.timeout(15000) }).catch(() => null);
-  if (!r || !r.ok || !/^image\/(jpeg|png)/.test(r.headers.get("content-type") || "")) return null;
+  const r = await fetch(url, { headers: { "user-agent": "Napfold/1.0 (+https://napfold.com)", ...headers }, signal: AbortSignal.timeout(20000) }).catch((e) => { console.log("image fetch failed", url.slice(0, 60), String(e)); return null; });
+  if (!r || !r.ok || !/^image\/(jpeg|png)/.test(r.headers.get("content-type") || "")) { if (r) console.log("image refused", url.slice(0, 60), r.status, r.headers.get("content-type")); return null; }
   const buf = await r.arrayBuffer();
   return buf.byteLength > 2000 ? { mime: r.headers.get("content-type").split(";")[0], data: b64(buf) } : null;
 };
