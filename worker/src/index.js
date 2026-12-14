@@ -541,6 +541,18 @@ async function unseal(t, env) {
   } catch { return null; }
 }
 const b64 = (buf) => { const u = new Uint8Array(buf); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+// metres from a point to the nearest edge of a polygon (0 inside it)
+function wallDist(poly, x, y) {
+  let best = Infinity, inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [ax, ay] = poly[j], [bx, by] = poly[i], vx = bx - ax, vy = by - ay, L = vx * vx + vy * vy || 1;
+    const t = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / L));
+    best = Math.min(best, Math.hypot(ax + t * vx - x, ay + t * vy - y));
+    if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
+  }
+  return inside ? 0 : best;
+}
+
 const getImage = async (url, headers = {}) => {
   const r = await fetch(url, { headers: { "user-agent": "Napfold/1.0 (+https://napfold.com)", ...headers }, signal: AbortSignal.timeout(20000) }).catch((e) => { console.log("image fetch failed", url.slice(0, 60), String(e)); return null; });
   if (!r || !r.ok || !/^image\/(jpeg|png)/.test(r.headers.get("content-type") || "")) { if (r) console.log("image refused", url.slice(0, 60), r.status, r.headers.get("content-type")); return null; }
@@ -631,6 +643,8 @@ async function look(req, env, cors, fail, okOrigin, pass) {
   const count = (a, c) => Promise.all([env.RATE.put(ipKey, String(a), { expirationTtl: 172800 }), env.RATE.put(allKey, String(c), { expirationTtl: 172800 })]);
   await count(ipN + 1, allN + 1);
 
+  // camera views the page cut from chosen panoramas (id -> picture)
+  const views = new Map((Array.isArray(b.views) ? b.views : []).slice(0, 8).filter((v) => v && /^\d{1,20}$/.test(String(v.id)) && v.mime === "image/jpeg" && typeof v.data === "string" && v.data.length < 1.5e6).map((v) => [String(v.id), { mime: v.mime, data: v.data }]));
   const content = [], credits = [];
   let aerial = null, aerialOutline = null, street = [];
   if (T && poly.length >= 3) {
@@ -656,33 +670,41 @@ async function look(req, env, cors, fail, okOrigin, pass) {
       }));
     }
     if (env.MAPILLARY_TOKEN) {
-      const d = 50 / ky, dl = 50 / kx;
-      tasks.push(fetch(`https://graph.mapillary.com/images?access_token=${encodeURIComponent(env.MAPILLARY_TOKEN)}&fields=id,thumb_1024_url,thumb_2048_url,computed_compass_angle,compass_angle,computed_geometry,geometry,captured_at,is_pano,creator&bbox=${lon - dl},${lat - d},${lon + dl},${lat + d}&limit=250`, { signal: AbortSignal.timeout(15000) })
+      const FIELDS = "id,thumb_1024_url,thumb_2048_url,computed_compass_angle,compass_angle,computed_geometry,geometry,captured_at,is_pano,creator";
+      const d = 60 / ky, dl = 60 / kx;
+      tasks.push(fetch(`https://graph.mapillary.com/images?access_token=${encodeURIComponent(env.MAPILLARY_TOKEN)}&fields=${FIELDS}&bbox=${lon - dl},${lat - d},${lon + dl},${lat + d}&limit=1000`, { signal: AbortSignal.timeout(15000) })
         .then((r) => (r.ok ? r.json() : null)).catch(() => null).then(async (m) => {
-          // photos taken 6 to 50 m away that see the building, newest and nearest-to-straight-on first, a few metres
+          // photos taken 3 to 45 m from the nearest wall that see the building, best about 18 m (across the street), newest and nearest-to-straight-on first, a few metres
           // apart. A flat photo counts when its camera points within 55 degrees of the building; a 360 degree panorama
           // (most car-mounted photos) always sees it, and `focus` says how far across the panorama the building is
           const cand = [];
-          for (const im of m?.data || []) {
+          // a Mapillary image as a candidate, or null when it cannot see the building (picked: the owner chose it,
+          // so only the distance is checked)
+          const toCand = (im, picked) => {
             const g = (im.computed_geometry || im.geometry)?.coordinates, hd = im.computed_compass_angle ?? im.compass_angle;
-            if (!g || hd == null || !(im.is_pano ? im.thumb_2048_url || im.thumb_1024_url : im.thumb_1024_url)) continue;
-            const pe = (g[0] - lon) * kx, pn = (g[1] - lat) * ky, dist = Math.hypot(pe, pn);
-            if (dist < 6 || dist > 50) continue;
+            if (!g || hd == null || !(im.is_pano ? im.thumb_2048_url || im.thumb_1024_url : im.thumb_1024_url)) return null;
+            const pe = (g[0] - lon) * kx, pn = (g[1] - lat) * ky, dc = Math.hypot(pe, pn);
+            // how far the camera stands from the nearest wall (not the middle: on a big building a photo taken right
+            // against the wall is 20 m from the middle and sees only the shopfront above its head)
+            const ex = ce + pe - T.c0[0], ey = cn + pn - T.c0[1], qx = ex * Math.cos(th) - ey * Math.sin(th), qy = ex * Math.sin(th) + ey * Math.cos(th);
+            const dist = wallDist(poly, qx, qy);
+            if (picked ? dc > 90 : dist < 3 || dist > 45 || dc > 60) return null;
             const bearing = ((Math.atan2(-pe, -pn) * 180) / Math.PI + 360) % 360, rel = ((((bearing - hd) % 360) + 540) % 360) - 180, off = Math.abs(rel);
-            if (!im.is_pano && off > 55) continue;
+            if (!picked && !im.is_pano && off > 55) return null;
             const focus = im.is_pano ? Math.round((0.5 + rel / 360) * 100) / 100 : null;
             const age = (Date.now() - Number(im.captured_at || 0)) / (365 * 864e5);
             // which wall it looks at: the camera's place turned into the plan's frame, against the building's half sizes
             const dx = pe * Math.cos(th) - pn * Math.sin(th), dy = pe * Math.sin(th) + pn * Math.cos(th);
             const px = poly.map((q) => q[0]), py = poly.map((q) => q[1]), hx = (Math.max(...px) - Math.min(...px)) / 2 || 1, hy = (Math.max(...py) - Math.min(...py)) / 2 || 1;
             const wall = Math.abs(dx) / hx > Math.abs(dy) / hy ? (dx > 0 ? "right" : "left") : dy > 0 ? "back" : "front";
-            cand.push({ im, pe, pn, wall, dist, focus, score: (im.is_pano ? 0.4 : off / 55) + Math.min(age, 10) / 5 + Math.abs(dist - 20) / 30 });
-          }
+            return { im, pe, pn, wall, dist, focus, score: (im.is_pano ? 0.4 : off / 55) + Math.min(age, 10) / 5 + Math.abs(dist - 18) / 25 + (dist < 8 ? 1.2 : 0) };
+          };
+          for (const im of m?.data || []) { const c = toCand(im, false); if (c) cand.push(c); }
           cand.sort((a, c) => a.score - c.score);
           // the default choice: up to 2 for each wall (6 in all), a few metres apart, so every street side is seen and
           // its windows can be counted twice
           const spread = (list, perWall, max, gap) => { const out = []; for (const c of list) { if (out.filter((p) => p.wall === c.wall).length >= perWall) continue; if (out.every((p) => Math.hypot(p.pe - c.pe, p.pn - c.pn) > gap)) out.push(c); if (out.length === max) break; } return out; };
-          const meta = (c) => ({ id: String(c.im.id), wall: c.wall, pano: !!c.im.is_pano, focus: c.focus, dist: Math.round(c.dist), thumb: c.im.thumb_1024_url || c.im.thumb_2048_url, link: `https://www.mapillary.com/app/?pKey=${c.im.id}`, by: c.im.creator?.username || "a Mapillary contributor", at: c.im.captured_at ? new Date(c.im.captured_at).toISOString().slice(0, 7) : "" });
+          const meta = (c) => ({ id: String(c.im.id), wall: c.wall, pano: !!c.im.is_pano, focus: c.focus, dist: Math.round(c.dist), thumb: c.im.thumb_1024_url || c.im.thumb_2048_url, big: c.im.is_pano ? c.im.thumb_2048_url || c.im.thumb_1024_url : null, link: `https://www.mapillary.com/app/?pKey=${c.im.id}`, by: c.im.creator?.username || "a Mapillary contributor", at: c.im.captured_at ? new Date(c.im.captured_at).toISOString().slice(0, 7) : "" });
           if (listOnly) {
             // the photos to choose from: up to 12, 3 a wall, the default 6 marked
             const show = spread(cand, 3, 12, 5), def = new Set(spread(cand, 2, 6, 8).map((c) => String(c.im.id)));
@@ -690,10 +712,22 @@ async function look(req, env, cors, fail, okOrigin, pass) {
             return;
           }
           // the owner's choice when they made one (Mapillary image ids, from the list), else the default
-          const ids = Array.isArray(b.ids) ? b.ids.map(String).slice(0, 8) : null;
-          const pick = ids ? ids.map((id) => cand.find((c) => String(c.im.id) === id)).filter(Boolean) : spread(cand, 2, 6, 8);
-          const got = await Promise.all(pick.map((c) => getImage(c.im.is_pano ? c.im.thumb_2048_url || c.im.thumb_1024_url : c.im.thumb_1024_url).then((img) => img && { img, c })));
-          street = got.filter(Boolean).map(({ img, c }) => ({ img, ...meta(c) }));
+          // The area search stops at 1000 images, so on a busy street a second search can miss a photo from the
+          // list: fetch any chosen photo it missed by its id. None at all comes back: the default choice.
+          const ids = Array.isArray(b.ids) ? b.ids.map(String).filter((id) => /^\d{1,20}$/.test(id)).slice(0, 8) : null;
+          let pick = ids ? await Promise.all(ids.map((id) => cand.find((c) => String(c.im.id) === id) ||
+            fetch(`https://graph.mapillary.com/${id}?access_token=${encodeURIComponent(env.MAPILLARY_TOKEN)}&fields=${FIELDS}`, { signal: AbortSignal.timeout(10000) })
+              .then((r) => (r.ok ? r.json() : null)).catch(() => null).then((im) => im && toCand(im, true)))).then((l) => l.filter(Boolean)) : null;
+          if (!pick || !pick.length) pick = spread(cand, 2, 6, 8);
+          console.log("street photos", ids ? ids.length : 0, "asked", pick.length, "picked", cand.length, "near");
+          // a panorama the page has already turned into a camera view aimed at the building is read as that view
+          const got = await Promise.all(pick.map((c) => {
+            const v = views.get(String(c.im.id));
+            if (v && c.im.is_pano) return { img: v, c, view: true };
+            return getImage(c.im.is_pano ? c.im.thumb_2048_url || c.im.thumb_1024_url : c.im.thumb_1024_url).then((img) => img && { img, c });
+          }));
+          street = got.filter(Boolean).map(({ img, c, view }) => ({ img, ...meta(c), view: !!view }));
+          console.log("street photos read", street.length, "of", pick.length);
           if (street.length) credits.push("Street photos: Mapillary contributors (CC BY-SA 4.0).");
         }));
     }
@@ -703,7 +737,9 @@ async function look(req, env, cors, fail, okOrigin, pass) {
     return new Response(JSON.stringify({ list: true, aerial: aerial && `data:${aerial.mime};base64,${aerial.data}`, aerialOutline, candidates, credits: credits.join(" ") }), { headers: { ...cors, "content-type": "application/json" } });
   }
   let n = content.length ? 1 : 0;
-  for (const s of street) content.push({ type: "text", text: s.pano
+  for (const s of street) content.push({ type: "text", text: s.view
+    ? `Picture ${++n}: a street view taken ${s.at || "some years ago"} about ${s.dist} m from the building, cut from a 360 degree panorama: an ordinary wide-angle camera view (100 degrees across) aimed at the building's ${s.wall || "street"} wall and tilted up to take in its height, so tall walls lean inwards towards the top. The building is in the middle.`
+    : s.pano
     ? `Picture ${++n}: a 360 degree street panorama taken ${s.at || "some years ago"} about ${s.dist} m from the building (the whole circle laid flat, left edge to right edge, so straight walls look curved). The building's ${s.wall || "street"} wall is centred about ${Math.round((s.focus ?? 0.5) * 100)}% of the way across from the left; look there, and ignore the rest of the panorama.`
     : `Picture ${++n}: a street photo taken ${s.at || "some years ago"}, looking at the building's ${s.wall || "street"} wall.` }, { type: "image", source: { type: "base64", media_type: s.img.mime, data: s.img.data } });
   for (const p of photos) content.push({ type: "text", text: `Picture ${++n}: the owner's own photo of the building${n === 1 ? "" : " (the most recent and most trustworthy)"}.` }, { type: "image", source: { type: "base64", media_type: p.mime, data: p.data } });
@@ -713,18 +749,18 @@ async function look(req, env, cors, fail, okOrigin, pass) {
 
   const up = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST", headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model: ALLOWED_MODELS[0], max_tokens: 2500, messages: [{ role: "user", content }] }),
+    body: JSON.stringify({ model: ALLOWED_MODELS[0], max_tokens: 8000, messages: [{ role: "user", content }] }),
   }).catch(() => null);
   const d = up && (await up.json().catch(() => null));
   const text = (d?.content || []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
   let read = null;
   try { read = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)); } catch {}
-  if (!up?.ok || !read) { await count(ipN, allN); return fail(502, "The photo check did not answer. Try again in a minute."); }
+  if (!up?.ok || !read) { console.log("look failed", up?.status, d?.stop_reason, d?.error?.message || "", text.length); await count(ipN, allN); return fail(502, "The photo check did not answer. Try again in a minute."); }
   // a second look: the same pictures, the first reading, and a request to check every count and position against them
   if (read && up?.ok) {
     const check = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST", headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({ model: ALLOWED_MODELS[0], max_tokens: 2500, messages: [{ role: "user", content: [...content.slice(0, -1), { type: "text", text: `${LOOK_PROMPT}
+      body: JSON.stringify({ model: ALLOWED_MODELS[0], max_tokens: 8000, messages: [{ role: "user", content: [...content.slice(0, -1), { type: "text", text: `${LOOK_PROMPT}
 
 A first reading of these pictures is below. Check it picture by picture: recount the windows, balconies and balcony doors on every floor of every wall you can see, look again at the entrance, the sign, the trees, the corner and the roof, and correct anything wrong or missing. Return the corrected JSON only, in the same format.
 

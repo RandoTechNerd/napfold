@@ -23,7 +23,10 @@ export async function lookupSite(address, { proxy, pass, pick = null, signal }) 
 /** Check the building from photos: the aerial photo (US), street photos near it and the owner's own (File objects),
  *  read for storeys, roof, roof terrace, balconies, awnings and walls. Returns { read, aerial, aerialOutline, street,
  *  used, credits }. The owner's photos are shrunk to 1280 px here and are not kept anywhere. */
-export async function lookBuilding(res, { proxy, pass, files = [], ids = null, aerial = true, signal }) {
+export async function lookBuilding(res, { proxy, pass, files = [], ids = null, aerial = true, views = [], signal }) {
+  // a 360 degree panorama shows the building as a thin slice of a long strip: turn each chosen one into an ordinary
+  // camera view aimed at the building and tilted up to take in its height, so the reader sees it large
+  const seen = (await Promise.all(views.slice(0, 8).map((v) => panoView(v.url, v.focus, v.dist).then((img) => img && { id: v.id, ...img }).catch(() => null)))).filter(Boolean);
   const photos = [];
   for (const f of [...files].slice(0, 4)) {
     const url = URL.createObjectURL(f);
@@ -36,10 +39,41 @@ export async function lookBuilding(res, { proxy, pass, files = [], ids = null, a
     } finally { URL.revokeObjectURL(url); }
   }
   const r = await fetch(proxy.replace(/\/$/, "") + "/look", { method: "POST", signal, headers: { "content-type": "application/json", "x-napfold-token": pass || "" },
-    body: JSON.stringify({ look: res?.look || "", poly: res?.building?.poly || [], photos, ...(ids ? { ids } : {}), aerial }) });
+    body: JSON.stringify({ look: res?.look || "", poly: res?.building?.poly || [], photos, ...(ids ? { ids } : {}), aerial, views: seen }) });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d?.error?.message || `Photo check failed (${r.status})`);
   return d;
+}
+
+/** A flat camera view cut from an equirectangular 360 degree panorama: `focus` is how far across the strip (0 to 1)
+ *  the building is, `dist` how far away it is in metres (the nearer, the more it tilts up). 100 degrees wide,
+ *  1024 px square, as { mime, data } (base64 JPEG), or null when the picture cannot be read. */
+export async function panoView(url, focus = 0.5, dist = 20, { fov = 100, px = 1024 } = {}) {
+  if (!url) return null;
+  const img = await new Promise((ok, no) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => ok(i); i.onerror = no; i.src = url; });
+  const SW = img.naturalWidth, SH = img.naturalHeight;
+  if (!SW || SW < SH * 1.8) return null; // not a 2:1 panorama
+  const sc = Object.assign(document.createElement("canvas"), { width: SW, height: SH }), sx = sc.getContext("2d", { willReadFrequently: true });
+  sx.drawImage(img, 0, 0);
+  const S = sx.getImageData(0, 0, SW, SH).data;
+  const pitch = (Math.min(30, Math.max(8, (Math.atan2(12, Math.max(3, dist)) * 180) / Math.PI)) * Math.PI) / 180;
+  const f = px / 2 / Math.tan((fov * Math.PI) / 360), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const out = Object.assign(document.createElement("canvas"), { width: px, height: px }), ox = out.getContext("2d"), O = ox.createImageData(px, px), D = O.data;
+  for (let v = 0; v < px; v++) {
+    const y = px / 2 - v;
+    for (let u = 0; u < px; u++) {
+      const x = u - px / 2, dy = y * cp + f * sp, dz = -y * sp + f * cp;
+      const lon = Math.atan2(x, dz), lat = Math.atan2(dy, Math.hypot(x, dz));
+      let fx = (focus + lon / (2 * Math.PI)) * SW, fy = (0.5 - lat / Math.PI) * SH - 0.5;
+      fx = ((fx % SW) + SW) % SW; fy = Math.min(SH - 1.001, Math.max(0, fy));
+      const x0 = Math.floor(fx), y0 = Math.floor(fy), x1 = (x0 + 1) % SW, ax = fx - x0, ay = fy - y0, o = (v * px + u) * 4;
+      const a = (y0 * SW + x0) * 4, b = (y0 * SW + x1) * 4, c = ((y0 + 1) * SW + x0) * 4, e = ((y0 + 1) * SW + x1) * 4;
+      for (let k = 0; k < 3; k++) D[o + k] = (S[a + k] * (1 - ax) + S[b + k] * ax) * (1 - ay) + (S[c + k] * (1 - ax) + S[e + k] * ax) * ay;
+      D[o + 3] = 255;
+    }
+  }
+  ox.putImageData(O, 0, 0);
+  return { mime: "image/jpeg", data: out.toDataURL("image/jpeg", 0.85).split(",")[1] };
 }
 
 /** The photos there are to choose from for the photo check, without reading them: { aerial, aerialOutline,
