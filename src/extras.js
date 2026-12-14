@@ -6,13 +6,14 @@ import { toRects } from "./site.js";
 // plan.extras = {
 //   balconies: [{ level, side: "bottom"|"top"|"left"|"right", at, width, depth }],
 //   awnings:   [{ side, at, width, depth, z, sign }],          z = height of the awning's wall edge above the floor
-//   roof:      { rail: true | "deck", deck: [x0,y0,x1,y1], items: [{ type: "pavilion"|"turf"|"planter"|"lift", rect }, { type: "umbrella"|"grill"|"firepit"|"hvac", at: [x, y] }] },
+//   roof:      { rail: true | "deck", deck: [x0,y0,x1,y1], items: [{ type: "pavilion"|"turf"|"planter"|"lift"|"solar", rect }, { type: "umbrella"|"grill"|"firepit"|"hvac", at: [x, y] }] },
 //   site:      { paving: 3, curb: true, trees: [[x, y]], ramp: { side, at, width, length, depth } }
 // }
 // Sides are the faces of the outside walls; `at` runs along that face in plan metres.
 
 import { stairLayout } from "./stairs.js";
 import { heightFn } from "./terrain.js";
+import { outlineSegments } from "./roof.js";
 
 const GROUND = -0.25;
 /** A pavement ring only where the plan asks for one (a city building); a house with a garden has none. */
@@ -40,6 +41,30 @@ function slopedSheet(o, side, a0, a1, d0, d1, zIn, zOut, thick) {
   const top = [P(a0, d0, zAt(d0)), P(a1, d0, zAt(d0)), P(a1, d1, zAt(d1)), P(a0, d1, zAt(d1))];
   const verts = [...top, ...top.map(([x, y, z]) => [x, y, z - thick])];
   return { verts, faces: [[0, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]] };
+}
+
+/** Where a blade sign can stand on a wall: the nearest point to `want` where nothing that sticks out of that wall
+ *  between heights z0 and z1 is in its way (balconies, awnings, the cut corner) and, if any such point is free of
+ *  them too, where it covers no window or door. Searched outwards in 10 cm steps along the wall. */
+function clearSpot(M, X, o, side, want, levelZ, z0, z1, out) {
+  const along = side === "bottom" || side === "top", lo = (along ? o[0] : o[1]) + 0.4, hi = (along ? o[2] : o[3]) - 0.4;
+  const hard = [], soft = [];
+  // balconies on that wall whose slab or rail is within the sign's height
+  for (const b of X.balconies || []) if (!b.rect && b.side === side && (levelZ(b.level) + 1.1 > z0 && levelZ(b.level) - 0.25 < z1) && (b.depth ?? 1.3) > 0) hard.push([b.at - b.width / 2 - 0.35, b.at + b.width / 2 + 0.35]);
+  // awnings over the ground floor, if the sign comes down that far
+  for (const a of X.awnings || []) if (a.side === side && levelZ(0) + (a.z ?? 2.9) + 0.5 > z0) hard.push([a.at - a.width / 2 - 0.2, a.at + a.width / 2 + 0.2]);
+  // a diagonal corner cut takes the end of the wall
+  for (const c of X.chamfer || []) {
+    const right = /right/.test(c.corner), bottom = /bottom/.test(c.corner);
+    if ((side === "bottom" && bottom) || (side === "top" && !bottom)) hard.push(right ? [o[2] - c.a - 0.6, o[2]] : [o[0], o[0] + c.a + 0.6]);
+    if ((side === "left" && !right) || (side === "right" && right)) hard.push(bottom ? [o[1], o[1] + c.b + 0.6] : [o[3] - c.b - 0.6, o[3]]);
+  }
+  // windows and doors on the floors the sign passes: best not covered, but a sign may stand over a pier between them
+  [M.plan, ...(M.plan.levels || [])].forEach((L, i) => { const z = levelZ(i); if (z + 2.6 < z0 || z > z1) return;
+    for (const op of L.openings || []) if (op.side === side) soft.push([op.at - (op.width || 1) / 2 - 0.15, op.at + (op.width || 1) / 2 + 0.15]); });
+  const free = (x, list) => x >= lo && x <= hi && !list.some(([a, b]) => x > a && x < b);
+  for (const list of [[...hard, ...soft], hard]) for (let d = 0; d <= hi - lo; d += 0.1) for (const x of [want + d, want - d]) if (free(x, list)) return Math.round(x * 100) / 100;
+  return want;
 }
 
 /** Glass rail panels with a metal top rail along a list of plan segments [[x0,y0],[x1,y1]]. */
@@ -99,14 +124,48 @@ export function extrasParts(M, { levelZ, show, roofZ = null }) {
     for (const t of [a0 + 0.15, a1 - 0.15]) parts.push(box(nm, "extras", "Metal_Dark", against(o, a.side, t - 0.015, t + 0.015, 0, d - 0.03), z + 0.45, z + 0.48));
   }
 
+  // a corner cut on the diagonal (chamfer: [{ corner: "bottom-right"|..., a, b, balconies }], a along x, b along y):
+  // the viewer clips the square corner of the building away (see viewer3d clipping); these parts close the cut with a
+  // glazed face on every floor, a solid band between floors, and a balcony standing out on each upper floor
+  for (const [k, ch] of (X.chamfer || []).entries()) {
+    const right = /right/.test(ch.corner), bottom = /bottom/.test(ch.corner), cx = right ? o[2] : o[0], cy = bottom ? o[1] : o[3];
+    const ux = right ? -1 : 1, uy = bottom ? 1 : -1, a = ch.a || 4, b = ch.b || 4;
+    const P1 = [cx + ux * a, cy], P2 = [cx, cy + uy * b];
+    const nl = Math.hypot(1 / a, 1 / b), n = [ux / a / nl, uy / b / nl];   // into the building, square to the cut
+    const off = (p, d) => [p[0] + n[0] * d, p[1] + n[1] * d];
+    const band = (d0, d1) => [off(P1, d0), off(P2, d0), off(P2, d1), off(P1, d1)];
+    const poly = (nm, mat, pts, z0, z1) => { const pr = prism(nm, mat, pts, z0, z1); pr.group = "extras"; parts.push(pr); };
+    const L = (i) => levelZ(i), H = (i) => (show(i + 1) || roofZ !== null ? (levelZ(i + 1) || L(i) + (M.S?.ceiling ?? 2.4) + 0.3) - L(i) : (M.S?.ceiling ?? 2.4));
+    let i = 0;
+    for (; show(i) && i < 60; i++) {
+      const z = L(i), top = z + (roofZ !== null && !show(i + 1) ? Math.max(roofZ - z, H(i)) : H(i)), gl = Math.min(top - 0.25, z + (i ? 2.45 : 2.9));
+      poly(`Chamfer_glass_${k}`, "Glass", band(0.04, 0.1), z + 0.05, gl);
+      poly(`Chamfer_frame_${k}`, "Metal_Dark", band(0.02, 0.12), gl, gl + 0.08);
+      poly(`Chamfer_band_${k}`, "Wall_Render", band(0, 0.3), gl + 0.08, top);
+      poly(`Chamfer_floor_${k}`, "Concrete", band(0.1, 0.3), z - 0.2, z + 0.05);
+      if (i && ch.balconies !== false) {
+        // the balcony: a slab standing out 1.5 m from the cut, glass rail round its open edge
+        const out = [off(P1, -1.5), off(P2, -1.5)], slab = [P1, P2, out[1], out[0]];
+        poly(`Chamfer_balcony_${k}`, "Concrete", slab, z - 0.2, z - 0.02);
+        poly(`Chamfer_balcony_${k}`, "Deck_Timber", slab, z - 0.02, z + 0.01);
+        for (const [s0, s1] of [[out[0], out[1]], [P1, out[0]], [P2, out[1]]]) {
+          const dx = s1[0] - s0[0], dy = s1[1] - s0[1], l = Math.hypot(dx, dy) || 1, q = [(-dy / l) * 0.012, (dx / l) * 0.012], q2 = [q[0] * 2, q[1] * 2];
+          poly(`Chamfer_rail_${k}`, "Rail_Glass", [[s0[0] - q[0], s0[1] - q[1]], [s1[0] - q[0], s1[1] - q[1]], [s1[0] + q[0], s1[1] + q[1]], [s0[0] + q[0], s0[1] + q[1]]], z + 0.07, z + 1.01);
+          poly(`Chamfer_rail_${k}`, "Metal_Dark", [[s0[0] - q2[0], s0[1] - q2[1]], [s1[0] - q2[0], s1[1] - q2[1]], [s1[0] + q2[0], s1[1] + q2[1]], [s0[0] + q2[0], s0[1] + q2[1]]], z + 1.01, z + 1.05);
+        }
+      }
+    }
+  }
+
   // a blade sign: a tall board standing out from the wall, letters running down both faces (signs: [{ side, at,
   // z0, z1, text, out }], heights above the ground floor's floor)
   for (const [k, sg] of (X.signs || []).entries()) {
     if (!show(0)) break;
     const out = sg.out ?? 1.1, t = 0.14, z0 = levelZ(0) + (sg.z0 ?? 3.2), z1 = levelZ(0) + (sg.z1 ?? 12);
     const txt = String(sg.text || "").replace(/[^A-Za-z0-9 +&]/g, "").slice(0, 20).replace(/ /g, "~") || "_";
-    parts.push(box(`Blade_${sg.side}_${txt}_${k}`, "extras", "Sign_Board", against(o, sg.side, sg.at - t / 2, sg.at + t / 2, 0.15, 0.15 + out), z0, z1));
-    for (const zz of [z0 + 0.4, z1 - 0.4]) parts.push(box(`Sign_bracket_${k}`, "extras", "Metal_Dark", against(o, sg.side, sg.at - 0.03, sg.at + 0.03, 0, 0.2), zz - 0.05, zz + 0.05));
+    const at = clearSpot(M, X, o, sg.side, sg.at, levelZ, z0, z1, out);
+    parts.push(box(`Blade_${sg.side}_${txt}_${k}`, "extras", "Sign_Board", against(o, sg.side, at - t / 2, at + t / 2, 0.15, 0.15 + out), z0, z1));
+    for (const zz of [z0 + 0.4, z1 - 0.4]) parts.push(box(`Sign_bracket_${k}`, "extras", "Metal_Dark", against(o, sg.side, at - 0.03, at + 0.03, 0, 0.2), zz - 0.05, zz + 0.05));
   }
 
   if (roofZ !== null && X.roof) {
@@ -114,13 +173,26 @@ export function extrasParts(M, { levelZ, show, roofZ = null }) {
     // stairs on the top floor come up through the roof: holes in the deck, and the way out of the last step
     const topL = (M.levels || [M]).at(-1), roofStairs = (topL.plan.fixtures || []).filter((f) => f.type === "stair" && !f.hide);
     const holes = roofStairs.map((f) => [...f.rect]);
-    if (R.deck) { for (const q of cut(R.deck, holes)) parts.push(box("Roof_deck", "extras", "Deck_Timber", q, z, z + 0.04)); }   // one surface, boards in the texture
+    // the roof as it really is (the top floor's flat roof, which can be L-shaped or stepped), not its bounding box:
+    // the deck is cut to it and the railing follows its edge, so neither hangs out past the walls
+    const flats = (M.roof?.flat?.length ? M.roof.flat : [[o[0], o[1], o[2], o[3]]]).map((r) => [...r]);
+    const clipTo = (q, f) => [Math.max(q[0], f[0]), Math.max(q[1], f[1]), Math.min(q[2], f[2]), Math.min(q[3], f[3])];
+    if (R.deck) flats.forEach((f, i) => {
+      const q = clipTo(R.deck, f); if (q[2] - q[0] < 0.05 || q[3] - q[1] < 0.05) return;
+      for (const piece of cut(q, [...holes, ...flats.slice(0, i)])) parts.push(box("Roof_deck", "extras", "Deck_Timber", piece, z, z + 0.04));   // one surface, boards in the texture
+    });
     if (R.rail !== false) {
-      // round the whole roof, or (rail: "deck") round the terrace deck only: on an L-shaped or stepped roof the
-      // bounding box would stand in mid-air past the missing corner
+      // round the roof's own edge, or (rail: "deck") round the terrace deck only, each kept a little in from the edge
       const D = R.rail === "deck" && R.deck ? R.deck : null;
-      const x0 = D ? D[0] : o[0] + inset, y0 = D ? D[1] : o[1] + inset, x1 = D ? D[2] : o[2] - inset, y1 = D ? D[3] : o[3] - inset;
-      rail(parts, "Roof_rail", [[[x0, y0], [x1, y0]], [[x1, y0], [x1, y1]], [[x1, y1], [x0, y1]], [[x0, y1], [x0, y0]]], z, 1.1);
+      if (D) rail(parts, "Roof_rail", [[[D[0], D[1]], [D[2], D[1]]], [[D[2], D[1]], [D[2], D[3]]], [[D[2], D[3]], [D[0], D[3]]], [[D[0], D[3]], [D[0], D[1]]]], z, 1.1);
+      else {
+        const inside = (x, y) => flats.some((f) => x > f[0] && x < f[2] && y > f[1] && y < f[3]);
+        const segs = outlineSegments(flats).map((e) => {
+          const m = (e.a + e.b) / 2, dIn = e.axis === "h" ? (inside(m, e.c + 0.05) ? inset : -inset) : (inside(e.c + 0.05, m) ? inset : -inset);
+          return e.axis === "h" ? [[e.a, e.c + dIn], [e.b, e.c + dIn]] : [[e.c + dIn, e.a], [e.c + dIn, e.b]];
+        });
+        rail(parts, "Roof_rail", segs, z, 1.1);
+      }
     }
     for (const [k, it] of (R.items || []).entries()) {
       const nm = `Roof_${it.type}_${k}`, top = z + (R.deck ? 0.04 : 0);
@@ -158,6 +230,14 @@ export function extrasParts(M, { levelZ, show, roofZ = null }) {
         // the lift shaft, unless the stair needs the room
         const shaft = [r[0] + 0.1, r[3] - 1.1, r[0] + 1.3, r[3] - 0.1];
         if (!holes.some((q) => q[0] < shaft[2] && q[2] > shaft[0] && q[1] < shaft[3] && q[3] > shaft[1])) parts.push(box(nm, "extras", "Wall_Render", shaft, top, top + h));
+      } else if (it.type === "solar") {
+        // solar panels: dark glass modules in rows on low frames, tilted a little to the south (the plan's bottom)
+        const r = it.rect, pw = 1.05, pd = 1.7, gap = 0.08;
+        for (let x = r[0]; x + pw <= r[2] + 1e-6; x += pw + gap) for (let y = r[1]; y + pd <= r[3] + 1e-6; y += pd + 0.5) {
+          parts.push({ kind: "poly", name: nm, group: "extras", mat: "Solar_Panel", ...slopedSheet(o, "bottom", x, x + pw, -(y - o[1]) , -(y + pd - o[1]), top + 0.25, top + 0.55, 0.04) });
+          parts.push(box(nm, "extras", "Metal_Dark", [x + 0.1, y + 0.1, x + 0.15, y + pd - 0.1], top, top + 0.3));
+          parts.push(box(nm, "extras", "Metal_Dark", [x + pw - 0.15, y + 0.1, x + pw - 0.1, y + pd - 0.1], top, top + 0.3));
+        }
       } else if (it.type === "hvac") {
         // a packaged air-conditioning unit: a pale steel box on rails, two round fans on top
         const [x, y] = it.at;
@@ -179,7 +259,7 @@ export function extrasParts(M, { levelZ, show, roofZ = null }) {
       } else if (it.type === "umbrella") {
         const [x, y] = it.at, rad = it.r ?? 1.1, ch = top + 2.3;
         parts.push(cyl(nm, "extras", "Metal_Dark", x, y, top, 0.03, 2.35));
-        parts.push({ kind: "poly", name: nm, group: "extras", mat: "Canvas_Blue", verts: [[x - rad, y - rad, ch - 0.3], [x + rad, y - rad, ch - 0.3], [x + rad, y + rad, ch - 0.3], [x - rad, y + rad, ch - 0.3], [x, y, ch + 0.05]], faces: [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4], [3, 2, 1, 0]] });
+        parts.push({ kind: "poly", name: nm, group: "extras", mat: it.color === "orange" ? "Canvas_Orange" : it.color === "white" ? "Canvas_White" : "Canvas_Blue", verts: [[x - rad, y - rad, ch - 0.3], [x + rad, y - rad, ch - 0.3], [x + rad, y + rad, ch - 0.3], [x - rad, y + rad, ch - 0.3], [x, y, ch + 0.05]], faces: [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4], [3, 2, 1, 0]] });
         parts.push(cyl(nm, "extras", "Wood_Teak", x, y, top + 0.7, 0.45, 0.04)); parts.push(cyl(nm, "extras", "Metal_Dark", x, y, top, 0.04, 0.7));
         for (const [dx, dy] of [[0.75, 0], [-0.75, 0], [0, 0.75], [0, -0.75]]) { parts.push(box(nm, "extras", "Wood_Teak", [x + dx - 0.2, y + dy - 0.2, x + dx + 0.2, y + dy + 0.2], top + 0.42, top + 0.46)); parts.push(box(nm, "extras", "Metal_Dark", [x + dx - 0.02, y + dy - 0.02, x + dx + 0.02, y + dy + 0.02], top, top + 0.42)); }
       } else if (it.type === "grill") {

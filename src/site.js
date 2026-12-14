@@ -177,7 +177,18 @@ function siteParts(res) {
   }
   // the ground as the map draws it (streets and paths, trees, green areas), shifted the same way
   const map = { ways: (res.ways || []).map((w) => ({ w: w.w, kind: w.kind, pts: w.pts.map(sh) })), greens: (res.greens || []).map((g) => g.map(sh)), trees: (res.trees || []).map(sh) };
-  return { outline, others: near.filter((o) => o.rect[2] - o.rect[0] > 1 && o.rect[3] - o.rect[1] > 1), storeys: storeysOf(res.building), map, shift: [-x0, -y0] };
+  // a corner cut on the diagonal in the mapped outline (squaring it up would lose it): a short slanted wall at a corner
+  const W2 = Math.max(...outline.map((p) => p[0])), H2 = Math.max(...outline.map((p) => p[1])), raw = res.building.poly.map(sh), chamfer = [];
+  raw.forEach((p, i) => {
+    const q = raw[(i + 1) % raw.length], dx = q[0] - p[0], dy = q[1] - p[1], L = Math.hypot(dx, dy), ang = (Math.atan2(Math.abs(dy), Math.abs(dx)) * 180) / Math.PI;
+    if (L < 1.5 || L > 14 || ang < 25 || ang > 65) return;
+    const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2, right = mx > W2 / 2, bottom = my < H2 / 2;
+    const cxn = right ? W2 : 0, cyn = bottom ? 0 : H2;
+    if (Math.hypot(mx - cxn, my - cyn) > L * 1.2) return;   // a slanted wall, but not at a corner
+    const corner = `${bottom ? "bottom" : "top"}-${right ? "right" : "left"}`;
+    if (!chamfer.some((c) => c.corner === corner)) chamfer.push({ corner, a: r2(Math.max(1.5, Math.abs(dx))), b: r2(Math.max(1.5, Math.abs(dy))) });
+  });
+  return { outline, others: near.filter((o) => o.rect[2] - o.rect[0] > 1 && o.rect[3] - o.rect[1] > 1), storeys: storeysOf(res.building), map, shift: [-x0, -y0], chamfer };
 }
 
 const polyArea = (P) => Math.abs(P.reduce((a, p, i) => a + p[0] * P[(i + 1) % P.length][1] - P[(i + 1) % P.length][0] * p[1], 0)) / 2;
@@ -211,8 +222,8 @@ export function existingPlan(res, { terrace = false, balconies = false, storeys:
   // the same roof rule as the neighbours: flats, offices and anything wider than a house get a flat roof
   const xs0 = outline.map((p) => p[0]), ys0 = outline.map((p) => p[1]);
   // ... and pale render walls, as most blocks of flats and offices are, rather than the house default of red brick
-  if (roofOf({ kind: res.building.kind, rect: [Math.min(...xs0), Math.min(...ys0), Math.max(...xs0), Math.max(...ys0)] }) === "flat") { S.roof = { ...S.roof, type: "flat" }; S.looks = { ...(S.looks || {}), wall: "render" }; }
-  if (roof === "flat" || roof === "gable" || roof === "hip") S.roof = { ...S.roof, type: roof };
+  if (roofOf({ kind: res.building.kind, rect: [Math.min(...xs0), Math.min(...ys0), Math.max(...xs0), Math.max(...ys0)] }) === "flat") { S.roof = { ...S.roof, type: "flat", overhang: 0 }; S.looks = { ...(S.looks || {}), wall: "render" }; }
+  if (roof === "flat" || roof === "gable" || roof === "hip") S.roof = { ...S.roof, type: roof, ...(roof === "flat" ? { overhang: 0 } : {}) };
   if (wall) S.looks = { ...(S.looks || {}), wall };
   const name = (k) => (k === 0 ? "Ground floor (existing)" : `Floor ${k + 1} (existing)`);
   const room = (k) => ({ id: k ? `existing-${k}` : "existing", name: name(k), finish: "laminate", rects: rects.map((r) => [...r]) });
@@ -261,8 +272,26 @@ export function existingPlan(res, { terrace = false, balconies = false, storeys:
     }
     if (list.length) plan.extras.balconies = list;
   }
+  if (parts.chamfer.length) plan.extras.chamfer = parts.chamfer.map((c) => ({ ...c, balconies: !!balconies }));
   if (details) applyDetails(plan, details, { rects, storeys, BB });
+  clearChamfers(plan, BB);
   return plan;
+}
+
+/** Nothing stands on a wall that a diagonal corner cut takes away: windows, doors, balconies and signs there go. */
+function clearChamfers(plan, BB) {
+  const cuts = plan.extras?.chamfer || []; if (!cuts.length) return;
+  const gone = (side, at) => cuts.some((c) => {
+    const right = /right/.test(c.corner), bottom = /bottom/.test(c.corner);
+    if ((side === "bottom" && bottom) || (side === "top" && !bottom)) return right ? at > BB[2] - c.a - 0.9 : at < BB[0] + c.a + 0.9;
+    if ((side === "left" && !right) || (side === "right" && right)) return bottom ? at < BB[1] + c.b + 0.9 : at > BB[3] - c.b - 0.9;
+    return false;
+  });
+  for (const L of [plan, ...(plan.levels || [])]) L.openings = (L.openings || []).filter((o) => !gone(o.side, o.at));
+  const X = plan.extras;
+  if (X.balconies) X.balconies = X.balconies.filter((b) => b.rect || !gone(b.side, b.at));
+  if (X.awnings) X.awnings = X.awnings.filter((a) => !gone(a.side, a.at));
+  for (const sg of X.signs || []) if (gone(sg.side, sg.at)) { const c = cuts[0], along = sg.side === "bottom" || sg.side === "top"; sg.at = r2(along ? (/right/.test(c.corner) ? BB[2] - c.a - 1 : BB[0] + c.a + 1) : (/bottom/.test(c.corner) ? BB[1] + c.b + 1 : BB[3] - c.b - 1)); }
 }
 
 // what the photo check calls the walls, and the plan's sides
@@ -321,31 +350,86 @@ export function applyDetails(plan, d, { rects, storeys, BB }) {
     const xy = p.side === "bottom" ? [p.at, BB[1] - out] : p.side === "top" ? [p.at, BB[3] + out] : p.side === "left" ? [BB[0] - out, p.at] : [BB[2] + out, p.at];
     (site.trees ||= []).push([r2(xy[0]), r2(xy[1]), null]);
   }
-  // a cut corner: a 4 m square taken out of every upper floor at that corner, a balcony filling it
-  if (d.corner && storeys > 1) {
-    const sides = d.corner.walls.map((w) => SIDE[w]), cx = sides.includes("left") ? BB[0] : sides.includes("right") ? BB[2] : null, cy = sides.includes("bottom") ? BB[1] : sides.includes("top") ? BB[3] : null;
-    if (cx !== null && cy !== null) {
-      const k = 4, sq = [cx === BB[0] ? cx : cx - k, cy === BB[1] ? cy : cy - k, cx === BB[0] ? cx + k : cx, cy === BB[1] ? cy + k : cy].map(r2);
-      const minus = (r) => { if (r[0] >= sq[2] || r[2] <= sq[0] || r[1] >= sq[3] || r[3] <= sq[1]) return [r]; const out = [];
-        if (r[1] < sq[1]) out.push([r[0], r[1], r[2], sq[1]]); if (r[3] > sq[3]) out.push([r[0], sq[3], r[2], r[3]]);
-        const y0 = Math.max(r[1], sq[1]), y1 = Math.min(r[3], sq[3]); if (r[0] < sq[0]) out.push([r[0], y0, sq[0], y1]); if (r[2] > sq[2]) out.push([sq[2], y0, r[2], y1]);
-        return out.filter((q) => q[2] - q[0] > 0.5 && q[3] - q[1] > 0.5).map((q) => q.map(r2)); };
-      const inCut = (o) => (o.side === "bottom" || o.side === "top" ? o.at > sq[0] - 1.4 && o.at < sq[2] + 1.4 : o.at > sq[1] - 1.4 && o.at < sq[3] + 1.4) && sides.includes(o.side);
-      (plan.levels || []).forEach((L) => { L.rooms.forEach((r) => (r.rects = r.rects.flatMap(minus))); L.openings = (L.openings || []).filter((o) => !inCut(o)); });
-      X.balconies = (X.balconies || []).filter((b) => !(b.level >= 1 && inCut(b)));
-      if (d.corner.balcony) for (let lv = 1; lv < storeys; lv++) X.balconies.push({ level: lv, rect: sq, rails: sides });
-      // a blade sign in the cut would hang in mid-air: it moves onto the wall just beside the cut
-      for (const sg of X.signs || []) if (sides.includes(sg.side)) {
-        const along = sg.side === "bottom" || sg.side === "top", lo = along ? sq[0] : sq[1], hi = along ? sq[2] : sq[3];
-        if (sg.at > lo - 0.6 && sg.at < hi + 0.6) sg.at = r2((along ? (cx === BB[0] ? hi + 0.6 : lo - 0.6) : (cy === BB[1] ? hi + 0.6 : lo - 0.6)));
+  // a corner cut on the diagonal: from the map outline when it has one, else 4 m each way, a balcony on every upper
+  // floor standing out from the cut
+  if (d.corner) {
+    const sides = d.corner.walls.map((w) => SIDE[w]), v = sides.includes("bottom") ? "bottom" : sides.includes("top") ? "top" : null, h = sides.includes("right") ? "right" : sides.includes("left") ? "left" : null;
+    if (v && h) {
+      const corner = `${v}-${h}`, list = (X.chamfer ||= []), have = list.find((c) => c.corner === corner);
+      if (have) have.balconies = d.corner.balcony !== false; else list.push({ corner, a: 4, b: 4, balconies: d.corner.balcony !== false });
+      clearChamfers(plan, BB);
+    }
+  }
+  // each wall as the photos counted it: on every upper floor, that many balconies spaced evenly, and that many windows
+  // fitted into the gaps between their doors (an apartment has both)
+  // a wall with balconies always keeps windows too: no count from the photos means one either side of each door
+  const WALL = { bottom: "front", top: "back", left: "left", right: "right" };
+  const onWall = (side) => (X.balconies || []).filter((b) => !b.rect && b.level === 1 && b.side === side).length;
+  const facade = (d.facade || []).map((f) => (f.windowsPerFloor > 0 ? f : { ...f, windowsPerFloor: 2 * (f.balconiesPerFloor || onWall(SIDE[f.wall])) }));
+  for (const side of ["bottom", "right", "left", "top"]) if (onWall(side) && !facade.some((f) => SIDE[f.wall] === side)) facade.push({ wall: WALL[side], balconiesPerFloor: onWall(side), windowsPerFloor: 2 * onWall(side) });
+  for (const f of facade) {
+    const side = SIDE[f.wall], along = side === "bottom" || side === "top";
+    const edge = rects.filter((q) => (side === "bottom" ? Math.abs(q[1] - BB[1]) < 1e-6 : side === "top" ? Math.abs(q[3] - BB[3]) < 1e-6 : side === "left" ? Math.abs(q[0] - BB[0]) < 1e-6 : Math.abs(q[2] - BB[2]) < 1e-6));
+    if (!edge.length) continue;
+    let a0 = Math.min(...edge.map((q) => (along ? q[0] : q[1]))), a1 = Math.max(...edge.map((q) => (along ? q[2] : q[3])));
+    // a diagonal corner cut takes the end of the wall: space everything along what is left
+    for (const c of X.chamfer || []) {
+      const right = /right/.test(c.corner), bottom = /bottom/.test(c.corner);
+      if ((side === "bottom" && bottom) || (side === "top" && !bottom)) { if (right) a1 = Math.min(a1, BB[2] - c.a - 0.9); else a0 = Math.max(a0, BB[0] + c.a + 0.9); }
+      if ((side === "left" && !right) || (side === "right" && right)) { if (bottom) a0 = Math.max(a0, BB[1] + c.b + 0.9); else a1 = Math.min(a1, BB[3] - c.b - 0.9); }
+    }
+    const nb = f.balconiesPerFloor, nw = f.windowsPerFloor, ww = { tall: 1.0, square: 1.2, wide: 1.8 }[f.windowShape] || 1.2;
+    if (nb > 0 && storeys > 1) {
+      X.balconies = (X.balconies || []).filter((b) => b.rect || b.side !== side);
+      for (let lv = 1; lv < storeys; lv++) for (let i = 0; i < nb; i++) X.balconies.push({ level: lv, side, at: r2(a0 + ((i + 0.5) * (a1 - a0)) / nb), width: 2.6, depth: 1.3 });
+    }
+    if (nw > 0) for (let lv = 1; lv < storeys; lv++) {
+      const L = levels[lv]; if (!L) continue;
+      const doors = (X.balconies || []).filter((b) => !b.rect && b.level === lv && b.side === side).map((b) => b.at).sort((p, q) => p - q);
+      if (nb > 0 && doors.length === nb) {
+        // bays: the wall in as many equal stretches as balconies, each door in the middle of its bay, the bay's share of
+        // the windows either side of it (the way most blocks of flats repeat along a street)
+        L.openings = (L.openings || []).filter((o) => !(o.type === "window" && o.side === side));
+        const W = (a1 - a0) / nb;
+        for (let i = 0; i < nb; i++) {
+          const k = Math.floor(nw / nb) + (i < nw % nb ? 1 : 0), c = doors[i], halves = [[a0 + i * W + 0.15, c - 1.15], [c + 1.15, a0 + (i + 1) * W - 0.15]];
+          [Math.ceil(k / 2), Math.floor(k / 2)].forEach((m, h) => {
+            // narrow bays get narrower windows (down to 0.6 m) rather than none: every flat keeps its windows
+            const [g0, g1] = halves[h], room = g1 - g0; if (m <= 0 || room < 0.7) return;
+            const fit = Math.min(m, Math.floor(room / 0.75)), w = r2(Math.max(0.6, Math.min(ww, room / fit - 0.15)));
+            for (let j = 0; j < fit; j++) L.openings.push({ id: `w${lv}-${side}-b${i}-${h}${j}`, type: "window", room: L.rooms[0].id, side, at: r2(g0 + ((j + 0.5) * room) / fit), width: w });
+          });
+        }
+        continue;
       }
+      // no balconies to work round (or not the counted number): the stretches of wall between any doors, shared out
+      const cuts = [a0 + 0.3, ...doors.flatMap((at) => [at - 1.3, at + 1.3]), a1 - 0.3], gaps = [];
+      for (let i = 0; i + 1 < cuts.length; i += 2) if (cuts[i + 1] - cuts[i] > ww + 0.2) gaps.push([cuts[i], cuts[i + 1]]);
+      const total = gaps.reduce((t, g) => t + g[1] - g[0], 0); if (!total) continue;
+      L.openings = (L.openings || []).filter((o) => !(o.type === "window" && o.side === side));
+      // share the windows out one at a time, each to the gap with the most wall per window so far (never past what fits)
+      const cap = gaps.map((g) => Math.floor((g[1] - g[0]) / (ww + 0.25))), got = gaps.map(() => 0);
+      for (let n = 0; n < nw; n++) {
+        let best = -1; gaps.forEach((g, gi) => { if (got[gi] < cap[gi] && (best < 0 || (g[1] - g[0]) / (got[gi] + 1) > (gaps[best][1] - gaps[best][0]) / (got[best] + 1))) best = gi; });
+        if (best < 0) break; got[best]++;
+      }
+      gaps.forEach((g, gi) => { for (let j = 0; j < got[gi]; j++) L.openings.push({ id: `w${lv}-${side}-f${gi}-${j}`, type: "window", room: L.rooms[0].id, side, at: r2(g[0] + ((j + 0.5) * (g[1] - g[0])) / got[gi]), width: ww }); });
     }
   }
   // sliding glass doors out onto each balcony (unless the photos said otherwise)
   if (d.slidingDoors !== false) for (const b of X.balconies || []) {
     if (b.rect) continue;
     const L = levels[b.level]; if (!L) continue;
-    L.openings = clear(L.openings || [], b.side, b.at, 1.6);
+    // a window in the door's way moves over beside it (an apartment keeps its windows); one with no room left goes
+    const taken = (L.openings || []).filter((o) => o.side === b.side && o.type !== "window").map((o) => o.at);
+    L.openings = (L.openings || []).flatMap((o) => {
+      if (o.side !== b.side || o.type !== "window" || Math.abs(o.at - b.at) >= 1.6) return [o];
+      const at = r2(b.at + (o.at >= b.at ? 1 : -1) * (1.0 + (o.width || 1.2) / 2 + 0.3)), along = b.side === "bottom" || b.side === "top";
+      const inWall = at - (o.width || 1.2) / 2 > (along ? BB[0] : BB[1]) + 0.3 && at + (o.width || 1.2) / 2 < (along ? BB[2] : BB[3]) - 0.3;
+      const clash = taken.some((t) => Math.abs(t - at) < 1.7) || L.openings.some((x) => x !== o && x.side === b.side && x.type === "window" && Math.abs(x.at - at) < 1.3);
+      return inWall && !clash ? [{ ...o, at }] : [];
+    });
+    taken.push(b.at);
     L.openings.push({ id: `slide-${b.level}-${b.side}-${b.at}`, type: "slider", room: L.rooms[0].id, side: b.side, at: b.at, width: 2.0 });
   }
   // the street's fall along a wall: the floor stays level, the plinth shows under the low end
@@ -357,15 +441,15 @@ export function applyDetails(plan, d, { rects, storeys, BB }) {
   if (d.roofItems?.length && plan.settings.roof.type === "flat") {
     const R = (X.roof ||= { rail: true, items: [] }); R.items ||= [];
     const area = R.deck || [BB[0] + 0.3, BB[1] + 0.3, BB[2] - 0.3, BB[3] - 0.3];
-    const SIZE = { glass_lift: [4, 4], lift: [3, 2.6], dog_patch: [4, 3], fire_table: [2.6, 2.6], lounge: [2.6, 2.6], umbrella: [2.6, 2.6], planter: [2.5, 0.6], hvac: [1.8, 1.2] };
-    const TYPE = { glass_lift: "pavilion", lift: "lift", dog_patch: "turf", fire_table: "firepit", lounge: "umbrella", umbrella: "umbrella", planter: "planter", hvac: "hvac" };
+    const SIZE = { solar: [5, 4], glass_lift: [4, 4], lift: [3, 2.6], dog_patch: [4, 3], fire_table: [2.6, 2.6], lounge: [2.6, 2.6], umbrella: [2.6, 2.6], planter: [2.5, 0.6], hvac: [1.8, 1.2] };
+    const TYPE = { solar: "solar", glass_lift: "pavilion", lift: "lift", dog_patch: "turf", fire_table: "firepit", lounge: "umbrella", umbrella: "umbrella", planter: "planter", hvac: "hvac" };
     let x = area[0] + 1, y = area[3] - 1, rowH = 0;
     for (const t of d.roofItems) {
       const [w, h] = SIZE[t];
       if (x + w > area[2] - 1) { x = area[0] + 1; y -= rowH + 1.2; rowH = 0; }
       if (y - h < area[1] + 1) break;
       const rect = [x, y - h, x + w, y].map(r2), type = TYPE[t];
-      R.items.push(["pavilion", "lift", "turf", "planter"].includes(type) ? { type, rect, ...(type === "pavilion" ? { h: 2.9 } : {}) } : { type, at: [r2((rect[0] + rect[2]) / 2), r2((rect[1] + rect[3]) / 2)] });
+      R.items.push(["pavilion", "lift", "turf", "planter", "solar"].includes(type) ? { type, rect, ...(type === "pavilion" ? { h: 2.9 } : {}) } : { type, at: [r2((rect[0] + rect[2]) / 2), r2((rect[1] + rect[3]) / 2)] });
       x += w + 1.2; rowH = Math.max(rowH, h);
     }
   }

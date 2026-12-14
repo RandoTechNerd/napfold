@@ -143,7 +143,7 @@ export function buildRoof(envRects, roof, z0, areaOfUnion) {
   };
 }
 
-function outlineSegments(rects) {
+export function outlineSegments(rects) {
   const xs = [...new Set(rects.flatMap((r) => [r[0], r[2]]))].sort((a, b) => a - b);
   const ys = [...new Set(rects.flatMap((r) => [r[1], r[3]]))].sort((a, b) => a - b);
   const inC = (i, j) => {

@@ -45,6 +45,10 @@
   main { display:grid; grid-template-columns: 360px 1fr; gap:16px; padding:14px 20px; height:calc(100vh - 53px); }
   .col { display:flex; flex-direction:column; gap:14px; min-height:0; }
   .credit3d { position:absolute; right:8px; bottom:6px; z-index:4; padding:1px 7px; font-size:11px; color:#333; background:rgba(255,255,255,.8); border-radius:6px; pointer-events:none; }
+  .edroof { width:340px; padding:10px 12px; } .edroof .rrow { display:flex; align-items:center; gap:8px; margin:6px 0; font-size:14px; } .edroof .rrow > span:first-child { width:96px; color:var(--dim); flex:none; }
+  .edroof .rrow input[type=range] { flex:1; min-width:0; } .edroof .rrow output { width:58px; text-align:right; font-variant-numeric:tabular-nums; font-size:13px; }
+  .edroof .seg button { padding:0 9px; } .edroof ul { list-style:none; margin:4px 0; padding:0; max-height:170px; overflow:auto; } .edroof li { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:3px 2px; font-size:14px; }
+  .edroof li button { height:26px; padding:0 8px; font-size:12px; } .edroof .note { margin:8px 0 2px; }
   .walkhud { position:absolute; left:50%; bottom:14px; transform:translateX(-50%); z-index:6; display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center; justify-content:center; max-width:calc(100% - 24px); padding:8px 12px; background:rgba(255,255,255,.94); border:1px solid var(--line); border-radius:12px; box-shadow:0 8px 24px -10px rgba(11,29,63,.4); font-size:13px; }
   .walkhud span { color:var(--dim); flex:1 1 220px; } .walkhud.brief:not(:hover) span { display:none; } .walkhud select { max-width:220px; }
   #p-3d.walking .bar3d, #p-3d.walking .pickchip { display:none; } #p-3d.walking #view3d { cursor:grab; }
@@ -557,6 +561,7 @@
       <div class="edbar">
         <div class="seg" id="edlevel"></div>
         <div class="seg" id="edtools"></div>
+        <div class="menuwrap"><button class="btn" id="ed-roof-btn" title="The roof: its shape, its edge, the roof terrace and what stands on it" aria-haspopup="menu" aria-expanded="false"><svg class="i"><use href="#i-roof"/></svg>Roof</button><div class="menu hide drop edroof" id="ed-roof-menu"></div></div>
         <span class="sp"></span>
         <button class="btn" id="ed-undo" disabled><svg class="i"><use href="#i-undo"/></svg>Undo</button>
         <button class="btn" id="ed-reset">Reset to sketch</button>
@@ -989,7 +994,7 @@ function rebuild(reframe = false) {
 }
 function show3d(reframe) {
   const M = out.model;
-  viewer.show(buildScene(M, { view, cutH, furnish: furnOn, level, curtains: true, weather: !CLASSIC }), { facade: M.envEdges, floors: (M.levels || [M]).map((L) => ({ env: L.env, z0: L.z || 0, z1: (L.z || 0) + (L.wallH ?? M.S.ceiling) })), region: M.S.region, looks: M.S.looks || {} });
+  viewer.show(buildScene(M, { view, cutH, furnish: furnOn, level, curtains: true, weather: !CLASSIC }), { facade: M.envEdges, floors: (M.levels || [M]).map((L) => ({ env: L.env, z0: L.z || 0, z1: (L.z || 0) + (L.wallH ?? M.S.ceiling) })), region: M.S.region, looks: M.S.looks || {}, chamfer: (M.plan.extras?.chamfer || []).map((c) => ({ ...c, o: M.outer })) });
   syncGround();
   const FL = (M.levels || [M])[Math.min(level ?? 0, (M.levels || [M]).length - 1)];
   const us = M.S.region === "us";
@@ -1206,7 +1211,7 @@ looksMenu.onclick = (e) => {
 };
 document.addEventListener("click", () => { looksMenu.classList.add("hide"); looksBtn.setAttribute("aria-expanded", false); });
 // ---------- moving things in the 3D view: the trees, and what stands on the roof terrace ----------
-const ROOF_ITEMS = { umbrella: "Umbrella", grill: "Grill", firepit: "Fire pit", planter: "Planter", turf: "Lawn patch", pavilion: "Pavilion", hvac: "AC unit", lift: "Lift overrun" };
+const ROOF_ITEMS = { umbrella: "Umbrella", grill: "Grill", firepit: "Fire pit", planter: "Planter", turf: "Lawn patch", pavilion: "Pavilion", hvac: "AC unit", lift: "Lift overrun", solar: "Solar panels" };
 const r2 = (v) => Math.round(v * 20) / 20;
 const clonePlan = (p) => JSON.parse(JSON.stringify(p));
 // a flat top roof can carry a terrace (it shows with the roof on)
@@ -1279,7 +1284,7 @@ function renderRoofMenu() {
   const R = base.extras?.roof, deck = !!R?.deck, rail = R ? R.rail !== false : false, items = R?.items || [];
   const tick = (on) => `<span class="tick ${on ? "on" : ""}">${on ? tickSVG : ""}</span>`;
   const add = Object.entries(ROOF_ITEMS).filter(([t]) => (t !== "pavilion" && t !== "lift") || !items.some((i) => i.type === t))
-    .map(([t, n]) => `<button role="menuitem" data-add="${t}" class="sw"><i style="background:${{ umbrella: "#1f4fd8", grill: "#3a3f47", firepit: "#c2643a", planter: "#7a6a52", turf: "#6fae4f", pavilion: "#bcd6ee", hvac: "#d9dde2", lift: "#ece7dc" }[t]}"></i>${n}</button>`).join("");
+    .map(([t, n]) => `<button role="menuitem" data-add="${t}" class="sw"><i style="background:${{ umbrella: "#1f4fd8", grill: "#3a3f47", firepit: "#c2643a", planter: "#7a6a52", turf: "#6fae4f", pavilion: "#bcd6ee", hvac: "#d9dde2", lift: "#ece7dc", solar: "#1b2a4e" }[t]}"></i>${n}</button>`).join("");
   roofMenu.innerHTML = `<h4>Roof terrace</h4>
     <button role="menuitemcheckbox" aria-checked="${deck}" data-tog="deck">${tick(deck)}<span><b>Timber deck</b></span></button>
     <button role="menuitemcheckbox" aria-checked="${rail}" data-tog="rail">${tick(rail)}<span><b>Glass railing</b></span></button>
@@ -1298,7 +1303,7 @@ roofMenu.onclick = (e) => {
   if (b.dataset.tog === "deck") { if (R.deck) delete R.deck; else R.deck = [r2(o[0] + 0.1), r2(o[1] + 0.1), r2(o[2] - 0.1), r2(o[3] - 0.1)]; commitEdit(plan); }
   else if (b.dataset.tog === "rail") { R.rail = R.rail === false; commitEdit(plan); }
   else if (b.dataset.add) {
-    const t = b.dataset.add, size = { planter: [0.5, 2.5], turf: [3, 3], pavilion: [3, 3.5], lift: [3, 2.6] }[t];
+    const t = b.dataset.add, size = { planter: [0.5, 2.5], turf: [3, 3], pavilion: [3, 3.5], lift: [3, 2.6], solar: [5.5, 4.4] }[t];
     // the free spot: the point on a 1 m grid furthest from everything already up there
     const taken = R.items.map((i) => i.at || [(i.rect[0] + i.rect[2]) / 2, (i.rect[1] + i.rect[3]) / 2]);
     let best = [(o[0] + o[2]) / 2, (o[1] + o[3]) / 2], bestD = -1;
@@ -1322,7 +1327,9 @@ const CHAT_GUIDE = `You change a Napfold floor plan when the owner asks. Units a
 The plan JSON (below) has: rooms (ground floor; each has rects [x0,y0,x1,y1]), levels (upper floors, same shape), openings (doors and windows: room, side "bottom"|"top"|"left"|"right", at = position along that side, width), settings (roof: {type "gable"|"hip"|"flat", pitch}, looks: {wall: "red"|"buff"|"grey"|"render"|"cladding"|"siding"}), decks, and extras:
 - extras.garden.trees: [[x, y, height]], extras.garden.shrubs: [[x, y, size about 0.6 to 1.5]], extras.garden.beds: [[x0, y0, x1, y1]] flower beds. Keep plants at least 1 m outside the walls (the outer box is given) and off the decks.
 - extras.balconies: [{level (1 = first upper floor), side, at, width, depth}]; extras.awnings: [{side, at, width, depth, z}] over the ground floor.
-- extras.roof: {rail: true|false|"deck", deck: [x0,y0,x1,y1], items: [{type "umbrella"|"grill"|"firepit"|"hvac" (an AC unit), at:[x,y]} or {type "planter"|"turf" (a lawn or dog patch)|"pavilion"|"lift" (the lift overrun or stair head, about 3 x 2.6 m), rect:[x0,y0,x1,y1]}]} for a flat roof.
+- extras.roof: {rail: true|false|"deck", deck: [x0,y0,x1,y1], items: [{type "umbrella"|"grill"|"firepit"|"hvac" (an AC unit), at:[x,y]} or {type "planter"|"turf" (a lawn or dog patch)|"pavilion" (a glass stair or lift house)|"lift" (the lift overrun or stair head, about 3 x 2.6 m)|"solar" (a block of solar panels), rect:[x0,y0,x1,y1]}]} for a flat roof.
+- extras.chamfer: [{corner "bottom-right"|"bottom-left"|"top-right"|"top-left", a (metres cut along x), b (along y), balconies}]: a corner cut on the diagonal.
+- extras.signs: [{side, at, z0, z1, text}]: a tall blade sign standing out from the wall.
 - extras.site.ramp: {side, at, width (about 3.5), length (about 8)}: a ramp down to an underground garage beside that wall (one only). A door to the outside is an opening {id, type "door", room, side, at, width 0.9}.
 - extras.awnings items may carry "sign": short text for a sign board on the awning's front edge.
 - A new storey: copy the top level with a new id and name. Fewer storeys: remove levels from the end.
@@ -1413,6 +1420,53 @@ $("walk-btn").onclick = () => {
   walkTo(first);
 };
 $("walk-exit").onclick = () => viewer.walkExit();
+
+// ---------- the roof in Edit: shape, edge, terrace and what stands on it ----------
+const edRoofMenu = $("ed-roof-menu"), edRoofBtn = $("ed-roof-btn");
+function renderEdRoof() {
+  const S = base.settings || {}, R0 = { type: "gable", pitch: 35, overhang: 0.3, ...(S.roof || {}) }, flat = R0.type === "flat", X = base.extras?.roof, items = X?.items || [];
+  const seg = (k, v, opts) => `<div class="seg">${opts.map(([val, lab]) => `<button type="button" data-${k}="${val}" class="${String(v) === String(val) ? "on" : ""}">${lab}</button>`).join("")}</div>`;
+  const edge = flat ? Number(R0.flatOverhang) || 0 : R0.overhang ?? 0.3;
+  edRoofMenu.innerHTML = `<h4>Roof</h4>
+    <div class="rrow"><span>Shape</span>${seg("type", R0.type, [["gable", "Gable"], ["hip", "Hip"], ["flat", "Flat"], ["none", "None"]])}</div>
+    ${flat || R0.type === "none" ? "" : `<div class="rrow"><span>Pitch</span><input type="range" min="10" max="55" step="1" value="${R0.pitch ?? 35}" data-r="pitch"><output>${R0.pitch ?? 35}°</output></div>`}
+    ${R0.type === "none" ? "" : `<div class="rrow"><span>${flat ? "Edge past walls" : "Eaves past walls"}</span><input type="range" min="0" max="${flat ? 0.6 : 0.9}" step="0.05" value="${edge}" data-r="${flat ? "flatOverhang" : "overhang"}"><output>${Math.round(edge * 1000)} mm</output></div>`}
+    ${flat ? `<h4>Roof terrace</h4>
+      <div class="rrow"><span>Deck</span>${seg("deck", X?.deck ? "on" : "off", [["off", "None"], ["on", X?.deck ? "As it is" : "Whole roof"], ["whole", "Whole roof"]].filter((o, i, a) => !(X?.deck ? false : i === 2)))}</div>
+      <div class="rrow"><span>Railing</span>${seg("rail", X ? (X.rail === false ? "off" : X.rail === "deck" ? "deck" : "edge") : "off", [["off", "None"], ["edge", "Round the roof"], ["deck", "Round the deck"]])}</div>
+      <h4>On the roof (${items.length})</h4>
+      <ul>${items.map((it, k) => `<li><span>${esc(ROOF_ITEMS[it.type] || it.type)}</span><button class="btn" type="button" data-del="${k}">Remove</button></li>`).join("") || `<li><span class="dim">Nothing yet</span></li>`}</ul>
+      <div class="rrow"><span>Add</span><select class="btn" id="ed-roof-add">${Object.entries(ROOF_ITEMS).map(([t, n]) => `<option value="${t}">${n}</option>`).join("")}</select><button class="btn primary" type="button" data-add="1">Add</button></div>
+      <p class="note">In 3D, drag anything on the roof to move it. Or tell the chat ("put the dog lawn by the lift").</p>` : `<p class="note">A flat roof can carry a terrace: decking, a railing, furniture, a dog lawn, solar panels.</p>`}`;
+}
+edRoofBtn.onclick = (e) => { e.stopPropagation(); const on = edRoofMenu.classList.contains("hide"); if (on) renderEdRoof(); edRoofMenu.classList.toggle("hide", !on); edRoofBtn.setAttribute("aria-expanded", on); };
+edRoofMenu.onclick = (e) => {
+  e.stopPropagation();
+  const b = e.target.closest("button"); if (!b) return;
+  const plan = clonePlan(base), S = (plan.settings ||= {}), R0 = (S.roof = { type: "gable", pitch: 35, overhang: 0.3, thick: 0.2, ...(S.roof || {}) }), o = out.model.outer;
+  const roofX = () => ((plan.extras ||= {}).roof ||= { rail: true, items: [] });
+  if (b.dataset.type) { R0.type = b.dataset.type; commitEdit(plan, `Roof: ${b.dataset.type}`); }
+  else if (b.dataset.deck) { const R = roofX(); if (b.dataset.deck === "off") delete R.deck; else if (b.dataset.deck === "whole" || !R.deck) R.deck = [r2(o[0] + 0.1), r2(o[1] + 0.1), r2(o[2] - 0.1), r2(o[3] - 0.1)]; commitEdit(plan, b.dataset.deck === "off" ? "Deck taken off the roof" : "Deck on the roof"); }
+  else if (b.dataset.rail) { const R = roofX(); R.rail = b.dataset.rail === "off" ? false : b.dataset.rail === "deck" ? "deck" : true; commitEdit(plan, "Roof railing changed"); }
+  else if (b.dataset.del) { roofX().items.splice(+b.dataset.del, 1); commitEdit(plan, "Removed from the roof. Ctrl+Z brings it back."); }
+  else if (b.dataset.add) {
+    const t = $("ed-roof-add").value, R = roofX(); R.items ||= [];
+    const size = { planter: [0.5, 2.5], turf: [3, 3], pavilion: [3, 3.5], lift: [3, 2.6], solar: [5.5, 4.4] }[t];
+    const taken = R.items.map((i) => i.at || [(i.rect[0] + i.rect[2]) / 2, (i.rect[1] + i.rect[3]) / 2]);
+    let best = [(o[0] + o[2]) / 2, (o[1] + o[3]) / 2], bestD = -1;
+    for (let x = o[0] + 1; x <= o[2] - 1; x += 1) for (let y = o[1] + 1; y <= o[3] - 1; y += 1) { const d = taken.length ? Math.min(...taken.map(([a, c]) => Math.hypot(a - x, c - y))) : -Math.hypot(x - best[0], y - best[1]); if (d > bestD) { bestD = d; best = [x, y]; } }
+    const it = size ? { type: t, rect: [best[0] - size[0] / 2, best[1] - size[1] / 2, best[0] + size[0] / 2, best[1] + size[1] / 2] } : { type: t, at: best };
+    R.items.push(it); commitEdit(plan, `${ROOF_ITEMS[t]} added to the roof. Drag it in 3D to move it.`);
+  }
+  renderEdRoof();
+};
+edRoofMenu.oninput = (e) => {
+  const r = e.target.closest("input[data-r]"); if (!r) return;
+  const out1 = r.nextElementSibling, v = +r.value; out1.textContent = r.dataset.r === "pitch" ? `${v}°` : `${Math.round(v * 1000)} mm`;
+  clearTimeout(edRoofMenu._t);
+  edRoofMenu._t = setTimeout(() => { const plan = clonePlan(base), S = (plan.settings ||= {}); S.roof = { type: "gable", pitch: 35, overhang: 0.3, thick: 0.2, ...(S.roof || {}), [r.dataset.r]: v }; commitEdit(plan); }, 250);
+};
+document.addEventListener("click", () => { edRoofMenu.classList.add("hide"); edRoofBtn.setAttribute("aria-expanded", false); });
 
 // the garden menu: add a tree, a shrub or a flower bed beside the house, then drag it into place (or ask in the chat)
 const GARDEN = { tree: ["Tree", "#4f7f37"], shrub: ["Shrub", "#5d8a3c"], bed: ["Flower bed", "#d94f70"] };
