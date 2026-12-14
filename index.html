@@ -232,7 +232,7 @@
   #site-shots figure.off img { opacity:.35; } #site-shots label.use { display:inline-flex; gap:3px; align-items:center; cursor:pointer; color:var(--text); }
   #site-shots .vd { font-size:11px; padding:0 5px; border-radius:7px; background:#e3f1e7; color:#1f6b3a; } #site-shots .v-other .vd, #site-shots .v-nothing .vd { background:#fde8e6; color:#9b2c1f; } #site-shots .v-part .vd { background:#fdf0d5; color:#8a5a00; }
   #site-shots figcaption { max-width:200px; white-space:normal; line-height:1.3; }
-  #site-shots img { cursor:zoom-in; } #site-shots figure.pano img { width:200px; object-fit:cover; } #site-zoom figure.pano img { object-fit:contain; } #site-zoom { position:relative; margin:6px 0; } #site-zoom img { display:block; width:100%; height:auto; border-radius:8px; cursor:zoom-out; } #site-zoom svg { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; } #site-zoom figcaption { font-size:12px; color:var(--dim); }
+  #site-shots img { cursor:zoom-in; } #site-shots figure.pano img { width:200px; object-fit:cover; } #site-shots figure.view img { width:150px; height:150px; } #site-zoom figure.pano img { object-fit:contain; } #site-zoom { position:relative; margin:6px 0; } #site-zoom img { display:block; width:100%; height:auto; border-radius:8px; cursor:zoom-out; } #site-zoom svg { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; } #site-zoom figcaption { font-size:12px; color:var(--dim); }
   #site-dlg .site-look { min-width:0; overflow:hidden; margin:4px 0 8px; padding:10px 12px; border:1px solid var(--line2); border-radius:10px; }
   #site-dlg .lk-head { display:flex; flex-direction:column; gap:2px; font-size:14px; } #site-dlg .lk-head span, #site-dlg .lk-tip, #site-files { color:var(--dim); font-size:13px; }
   #site-dlg .lk-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0 4px; }
@@ -2052,7 +2052,17 @@ function renderShots() {
   for (const c of C.candidates || []) shots.push(fig(c.id, c.thumb, `${c.pano ? "360° · " : ""}<a href="${esc(c.link)}" target="_blank" rel="noopener">${esc(c.by)}${c.at ? ", " + esc(c.at) : ""}, Mapillary, CC BY-SA</a>`, { pano: c.pano, focus: c.focus ?? 0.5, on: lookUse.has(c.id) }));
   [...files].slice(0, 4).forEach((f, i) => shots.push(fig("own" + i, URL.createObjectURL(f), "Your photo")));
   $("site-shots").innerHTML = shots.join(""); $("site-shots").classList.toggle("hide", !shots.length);
+  // each 360 degree panorama is shown as the camera view the reader will get: aimed at the building, tilted up to
+  // take in its height (worked out here in the browser, once per photo)
+  for (const c of C.candidates || []) {
+    if (!c.pano) continue;
+    const put = (src) => { const f = $("site-shots").querySelector(`figure[data-k="${CSS.escape(c.id)}"]`); if (!f) return; f.classList.remove("pano"); f.classList.add("view"); const im = f.querySelector("img"); im.style.objectPosition = ""; im.src = src; };
+    if (panoViews.has(c.id)) { const v = panoViews.get(c.id); if (v) put(v); continue; }
+    panoViews.set(c.id, null);
+    siteMod.panoView(c.thumb, c.focus ?? 0.5, c.dist || 20, { px: 640 }).then((v) => { if (!v) return; const src = `data:${v.mime};base64,${v.data}`; panoViews.set(c.id, src); put(src); }).catch(() => {});
+  }
 }
+const panoViews = new Map();
 $("site-shots").addEventListener("change", (e) => {
   const k = e.target.dataset?.use; if (!k) return;
   if (k === "aerial") useAerial = e.target.checked; else if (!k.startsWith("own")) e.target.checked ? lookUse.add(k) : lookUse.delete(k);
@@ -2075,7 +2085,8 @@ async function runLook() {
     const ids = (lookCands.candidates || []).map((c) => c.id).filter((id) => lookUse.has(id)), n0 = ids.length + (useAerial && lookCands.aerial ? 1 : 0) + Math.min(4, files.length);
     if (!n0) { st.textContent = "Tick at least one photo that shows your building, or add your own."; return; }
     st.textContent = `Reading ${n0} photo${n0 === 1 ? "" : "s"}, then checking every count against them again...`;
-    const d = await siteMod.lookBuilding(siteRes, { proxy, pass: getPass(), files, ids, aerial: useAerial });
+    const views = (lookCands.candidates || []).filter((c) => c.pano && c.big && lookUse.has(c.id)).map((c) => ({ id: c.id, url: c.big, focus: c.focus ?? 0.5, dist: c.dist || 20 }));
+    const d = await siteMod.lookBuilding(siteRes, { proxy, pass: getPass(), files, ids, aerial: useAerial, views });
     if (run !== lookRun) return;
     siteLook = d;
     // what the reader made of each picture, matched back to the strip (numbered: aerial, street photos, your photos)
