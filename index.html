@@ -1847,11 +1847,17 @@ async function addPlan(plan) {
   if (at && siteRes?.look && getPass()) {
     $("site-status").className = "note"; $("site-status").textContent = "Laying the street map and the aerial photo round it...";
     const [S, P] = await Promise.all([import("./src/site.js"), import("./src/props3d.js")]), got = {};
-    await Promise.all(["map", "aerial"].map(async (kind) => {
-      try { const g = await S.groundPicture(siteRes, at, { proxy: proxyURL() || "https://api.napfold.com", pass: getPass(), kind }); await P.saveBlob(id, "ground-" + kind, g.blob); got[kind] = g; } catch {}
+    // each kind twice: sharp for 90 m round the building, and coarse for a kilometre, out to the water or the next hill
+    let far = null;
+    await Promise.all(["map", "aerial"].flatMap((kind) => [[kind, 90, ""], [kind, 1000, "-far"]]).map(async ([kind, half, tag]) => {
+      try {
+        const g = await S.groundPicture(siteRes, at, { proxy: proxyURL() || "https://api.napfold.com", pass: getPass(), kind, half });
+        await P.saveBlob(id, "ground-" + kind + tag, g.blob);
+        if (tag) far = g.rect; else got[kind] = g;
+      } catch {}
     }));
     const kinds = Object.keys(got);
-    if (kinds.length) plan.extras.site.ground = { rect: got[kinds[0]].rect, kinds, use: got.map ? "map" : kinds[0], credits: Object.fromEntries(kinds.map((k) => [k, got[k].credit])) };
+    if (kinds.length) plan.extras.site.ground = { rect: got[kinds[0]].rect, ...(far ? { far } : {}), kinds, use: got.map ? "map" : kinds[0], credits: Object.fromEntries(kinds.map((k) => [k, got[k].credit])) };
   }
   myPlans[id] = plan; store.set("fpl-plans", myPlans); $("site-dlg").close(); await loadPlan(id);
 }
@@ -1871,7 +1877,9 @@ async function syncGround() {
     if (!b) { viewer.setGroundMap(null); credit.textContent = "The map ground is kept on the device it was made on: look the address up again here to see it."; credit.classList.remove("hide"); return; }
     url = URL.createObjectURL(b); groundURLs.set(key, url);
   }
-  viewer.setGroundMap({ url, rect: G.rect, key });
+  let farURL = groundURLs.get(key + "-far");
+  if (G.far && !farURL) { const b = await (await import("./src/props3d.js")).loadBlob(id, "ground-" + use + "-far").catch(() => null); if (id !== current) return; if (b) { farURL = URL.createObjectURL(b); groundURLs.set(key + "-far", farURL); } }
+  viewer.setGroundMap({ url, rect: G.rect, key: key + (farURL ? "+far" : ""), ...(farURL ? { far: { url: farURL, rect: G.far } } : {}) });
   credit.textContent = G.credits?.[use] || ""; credit.classList.toggle("hide", !credit.textContent);
 }
 $("groundsel").onchange = () => {
@@ -1881,6 +1889,7 @@ $("groundsel").onchange = () => {
 // the building from photos, run as soon as the site is found: suggestions only, put into the "What Napfold will build"
 // boxes, each marked where it came from (photos, the map, or a guess) for the owner to check
 let siteLook = null, lookRun = 0;
+if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) window.__setLook = (d) => { siteLook = d; };   // local testing only
 const SRC = { photos: "from photos", map: "from the map", guess: "guess", you: "" };
 const setSrc = (k, v) => { const e = $("src-" + k); e.textContent = SRC[v]; e.classList.toggle("guess", v === "guess"); };
 function setGuesses() {
@@ -1897,6 +1906,21 @@ $("site-look").onclick = () => runLook();
 // click a photo to see it big; click the big one to close it
 $("site-shots").onclick = (e) => { const f = e.target.closest("figure"); if (!f) return; const z = $("site-zoom"); z.innerHTML = f.outerHTML; z.classList.remove("hide"); };
 $("site-zoom").onclick = (e) => { if (e.target.closest("a")) return; $("site-zoom").classList.add("hide"); };
+// the finer points the photos found, in words, for the summary under the photos
+function also(R) {
+  const w = (x) => ({ front: "the front", back: "the back", left: "the left side", right: "the right side" }[x] || x), out = [];
+  if (R.groundFloor === "commercial") out.push("a commercial ground floor with shop fronts");
+  if (R.entrance) out.push(`the main entrance on ${w(R.entrance.wall)}`);
+  if (R.garage) out.push(`a parking entrance on ${w(R.garage.wall)}`);
+  if (R.sign) out.push(`${R.sign.vertical ? "a tall blade sign" : "a sign"} reading "${R.sign.text}"`);
+  if (R.awnings) out.push("canopies over the ground floor");
+  if (R.trees?.length) out.push(`${R.trees.length} street tree${R.trees.length > 1 ? "s" : ""}`);
+  if (R.corner) out.push(`a cut corner${R.corner.balcony ? " with a big balcony" : ""}`);
+  if (R.balconyWalls?.length) out.push(`balconies on ${R.balconyWalls.map(w).join(" and ")}${R.slidingDoors !== false ? ", with sliding doors" : ""}`);
+  if (R.slope) out.push(`the street falling ${R.slope.drop} m along ${w(R.slope.wall)}`);
+  if (R.roofItems?.length) out.push("on the roof: " + R.roofItems.map((t) => ({ glass_lift: "a glass lift house", lift: "a lift overrun", dog_patch: "a dog patch", fire_table: "a fire table", lounge: "seating", umbrella: "an umbrella", planter: "planters", hvac: "AC units" }[t])).filter((x, i, a) => a.indexOf(x) === i).join(", "));
+  return out.join("; ");
+}
 async function runLook() {
   if (!siteRes) return;
   const run = ++lookRun, st = $("site-look-state"), btn = $("site-look"), files = $("site-photos").files;
@@ -1923,7 +1947,7 @@ async function runLook() {
     st.textContent = `${n} photo${n === 1 ? "" : "s"} read (${R.sure} confidence). Click one to see it big.`;
     $("site-read").innerHTML = (R.seen ? `<div class="seen">${esc(R.seen)}</div>` : "") +
       (R.balconies && R.balconySide && R.balconySide !== "front" ? `<div class="seen">Balconies are on ${esc(R.balconySide === "several" ? "more than one side" : "the " + R.balconySide)}: Napfold puts them on the street side; move them in Edit.</div>` : "") +
-      (R.awnings ? `<div class="seen">It has awnings over the ground floor: add them in Edit if you want them in the model.</div>` : "") +
+      (also(R) ? `<div class="seen"><b>Also built in:</b> ${esc(also(R))}.</div>` : "") +
       (d.credits ? `<div class="seen">${esc(d.credits)}</div>` : "");
     $("site-read").classList.toggle("hide", !$("site-read").innerHTML);
   } catch (e) {
@@ -1934,7 +1958,7 @@ async function runLook() {
 }
 $("site-keep").onclick = async () => {
   if (!siteRes) return;
-  try { const S = await import("./src/site.js"); await addPlan(S.existingPlan(siteRes, { terrace: $("site-terrace").checked, balconies: $("site-balc").checked, storeys: +$("site-storeys").value || 0, roof: $("site-roof").value, wall: $("site-wall").value })); toast("Built from the building that is there now"); }
+  try { const S = await import("./src/site.js"); await addPlan(S.existingPlan(siteRes, { terrace: $("site-terrace").checked, balconies: $("site-balc").checked, storeys: +$("site-storeys").value || 0, roof: $("site-roof").value, wall: $("site-wall").value, details: siteLook?.read || null })); toast("Built from the building that is there now"); }
   catch (e) { $("site-status").className = "err"; $("site-status").textContent = e.message || String(e); }
 };
 $("site-place").onclick = async () => {

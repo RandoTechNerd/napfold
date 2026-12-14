@@ -88,9 +88,10 @@ export function createViewer(el) {
   controls.maxPolarAngle = Math.PI * 0.495;
   // the near and far planes follow the view: a fixed 0.1 to 500 m leaves too little depth precision at 30 m on many
   // laptop and phone GPUs, and faces a few cm apart (a roof edge over a wall, a sill on a slab) flicker through each other
+  let groundFar = 0;   // how far the wide map ground reaches, so the far plane takes it in
   const fitDepth = () => {
     const d = camera.position.distanceTo(controls.target);
-    const near = Math.min(4, Math.max(0.1, d * 0.04)), far = d + 220;
+    const near = Math.min(4, Math.max(0.1, d * 0.04)), far = d + Math.max(220, groundFar);
     if (Math.abs(camera.near - near) > 1e-3 || Math.abs(camera.far - far) > 0.5) { camera.near = near; camera.far = far; camera.updateProjectionMatrix(); }
   };
 
@@ -534,23 +535,29 @@ export function createViewer(el) {
   // page) laid on the ground over rect [x0, y0, x1, y1] in plan metres, following the slope, fading out at its edge.
   // While it shows, the drawn street and path strips and the mapped lawns hide: the picture has them, better.
   let groundPic = null, groundKey = null;
+  function groundLayer(url, rect, lift, order, solid) {
+    const [x0, y0, x1, y1] = rect, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, N = 72, H = lastM ? heightFn(lastM) : null;
+    const g = new THREE.PlaneGeometry(x1 - x0, y1 - y0, N, N), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i) + cx, y = p.getY(i) + cy; p.setXYZ(i, x, y, (H ? H(x, y) : 0) + lift); }
+    g.computeVertexNormals();
+    const tex = new THREE.TextureLoader().load(url, () => draw()); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    // the soft edge: solid out to `solid` of the way, then fading to nothing at the square's inscribed circle
+    const a = document.createElement("canvas"); a.width = a.height = 256; const ag = a.getContext("2d"), rg = ag.createRadialGradient(128, 128, 128 * solid, 128, 128, 128);
+    rg.addColorStop(0, "#fff"); rg.addColorStop(1, "#000"); ag.fillStyle = rg; ag.fillRect(0, 0, 256, 256);
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, alphaMap: new THREE.CanvasTexture(a), transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 - order, polygonOffsetUnits: -1 - order }));
+    m.rotation.x = -Math.PI / 2; m.position.y = -0.251; m.receiveShadow = true; m.renderOrder = order; return m;
+  }
   function hideDrawn() { house.traverse((o) => { if (/^Map_(streets|paths|green)/.test(o.name || "")) o.visible = !groundPic; }); }
+  // m: { url, rect, key, far: { url, rect } }: the sharp picture close in, and a wide coarse one under it out to the
+  // horizon (the water, the next hill), the close one fading into it
   function setGroundMap(m) {
     if (m && m.key === groundKey && groundPic) { hideDrawn(); return; }
-    if (groundPic) { scene.remove(groundPic); groundPic.geometry.dispose(); groundPic.material.map?.dispose(); groundPic.material.alphaMap?.dispose(); groundPic.material.dispose(); groundPic = null; }
-    groundKey = m?.key || null;
+    if (groundPic) { scene.remove(groundPic); groundPic.traverse((o) => { if (!o.isMesh) return; o.geometry.dispose(); o.material.map?.dispose(); o.material.alphaMap?.dispose(); o.material.dispose(); }); groundPic = null; }
+    groundKey = m?.key || null; groundFar = 0;
     if (!m) { hideDrawn(); return; }
-    const [x0, y0, x1, y1] = m.rect, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, N = 72, H = lastM ? heightFn(lastM) : null;
-    const g = new THREE.PlaneGeometry(x1 - x0, y1 - y0, N, N), p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) { const x = p.getX(i) + cx, y = p.getY(i) + cy; p.setXYZ(i, x, y, (H ? H(x, y) : 0) + 0.025); }
-    g.computeVertexNormals();
-    const tex = new THREE.TextureLoader().load(m.url, () => draw()); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    // the soft edge: solid out to two thirds of the way, then fading to nothing at the square's inscribed circle
-    const a = document.createElement("canvas"); a.width = a.height = 256; const ag = a.getContext("2d"), rg = ag.createRadialGradient(128, 128, 128 * 0.66, 128, 128, 128);
-    rg.addColorStop(0, "#fff"); rg.addColorStop(1, "#000"); ag.fillStyle = rg; ag.fillRect(0, 0, 256, 256);
-    const alpha = new THREE.CanvasTexture(a);
-    groundPic = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, alphaMap: alpha, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-    groundPic.rotation.x = -Math.PI / 2; groundPic.position.y = -0.251; groundPic.receiveShadow = true; groundPic.renderOrder = 0; groundPic.name = "Ground_map";
+    groundPic = new THREE.Group(); groundPic.name = "Ground_map";
+    if (m.far) { groundPic.add(groundLayer(m.far.url, m.far.rect, 0.015, 0, 0.8)); groundFar = (m.far.rect[2] - m.far.rect[0]) / 2; }
+    groundPic.add(groundLayer(m.url, m.rect, 0.025, 1, m.far ? 0.55 : 0.66));
     scene.add(groundPic); hideDrawn();
   }
 

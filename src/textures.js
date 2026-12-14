@@ -348,6 +348,8 @@ export function dressHouse(house, { facade = [], floors = null, region = "us", l
       mesh.castShadow = false; mesh.receiveShadow = true;
     } else if (/^Sign_/.test(mesh.name)) {
       signFace(house, mesh);
+    } else if (/^Blade_/.test(mesh.name)) {
+      bladeFace(house, mesh);
     } else if (mesh.name === "Gable_walls") {
       planarUV(mesh.geometry, wallKey, "wall"); mesh.material = texturedMaterial(wallKey, wallName);
     } else if (mat === "Roof_Tile") {
@@ -413,6 +415,30 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     m.customProgramCacheKey = () => "grassWild";
   }
   return m;
+}
+
+/** A blade sign standing out from the wall: its letters stacked top to bottom on both faces. Name Blade_<side>_<TEXT>_<k>. */
+function bladeFace(house, mesh) {
+  const [, side, raw] = mesh.name.match(/^Blade_(bottom|top|left|right)_(.*)_\d+$/) || [];
+  if (!side) return;
+  const letters = raw.replace(/~/g, " ").trim().split("");
+  mesh.geometry.computeBoundingBox();
+  const b = mesh.geometry.boundingBox, acrossX = side === "bottom" || side === "top";   // the board stands out along y
+  const w = acrossX ? b.max.y - b.min.y : b.max.x - b.min.x, h = b.max.z - b.min.z, px = 120;
+  const c = document.createElement("canvas"); c.width = Math.max(32, Math.round(w * px)); c.height = Math.max(64, Math.round(h * px));
+  const g = c.getContext("2d"); g.fillStyle = "#1f2a44"; g.fillRect(0, 0, c.width, c.height);
+  const n = Math.max(1, letters.length), cell = Math.min(c.width * 0.8, (c.height * 0.92) / n);
+  g.fillStyle = "#ffffff"; g.font = `700 ${Math.round(cell * 0.82)}px "Segoe UI", system-ui, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
+  const top = (c.height - cell * n) / 2;
+  letters.forEach((ch, i) => g.fillText(ch, c.width / 2, top + cell * (i + 0.5)));
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const mat = new THREE.MeshStandardMaterial({ name: "Sign_letters", map: tex, roughness: 0.6 }), e = 0.003, cz = (b.min.z + b.max.z) / 2;
+  for (const s of [1, -1]) {
+    const plane = new THREE.PlaneGeometry(w, h); plane.rotateX(Math.PI / 2);   // upright, facing -y
+    if (acrossX) { plane.rotateZ(s * Math.PI / 2); plane.translate(s > 0 ? b.max.x + e : b.min.x - e, (b.min.y + b.max.y) / 2, cz); }
+    else { if (s > 0) plane.rotateZ(Math.PI); plane.translate((b.min.x + b.max.x) / 2, s > 0 ? b.max.y + e : b.min.y - e, cz); }
+    const m = new THREE.Mesh(plane, mat); m.name = mesh.name + "_letters"; house.add(m);
+  }
 }
 
 /** Letters on a sign board (awning valance, garage sign): the text is in the mesh name, Sign_<side>_<TEXT>. */

@@ -203,7 +203,13 @@ function sceneForLevel(M, { view = "open", cutH = 1.2, furnish = true, curtains 
     // a front door is shown shut in its opening: a glazed door, a dark metal frame round tinted glass over a solid kick
     // panel (a solid dark slab read as a black hole), the room behind showing through; a wide one is a pair with a
     // meeting stile. Doors inside the house stay open against the wall, so the rooms read through them.
-    if (o.type === "entry") {
+    if (o.type === "garage") {
+      // a roll-up door: ribbed steel filling the opening, set a little back in it
+      const f = o.foot, v = o.axis === "v", mid = v ? (f[0] + f[2]) / 2 : (f[1] + f[3]) / 2, a0 = v ? f[1] : f[0], a1 = v ? f[3] : f[2];
+      add({ kind: "box", name: `Door_${o.id}`, group: "doors", mat: "Metal_Corrugated", min: v ? [mid - 0.03, a0, 0] : [a0, mid - 0.03, 0], max: v ? [mid + 0.03, a1, o.h - 0.01] : [a1, mid + 0.03, o.h - 0.01] });
+      continue;
+    }
+    if (o.type === "entry" || o.type === "shopfront") {
       const f = o.foot, v = o.axis === "v", span = v ? [f[1], f[3]] : [f[0], f[2]], mid = v ? (f[0] + f[2]) / 2 : (f[1] + f[3]) / 2, h = o.h - 0.01;
       const piece = (a0, a1, t, z0, z1, mat) => add({ kind: "box", name: `Door_${o.id}`, group: "doors", mat, min: v ? [mid - t, a0, z0] : [a0, mid - t, z0], max: v ? [mid + t, a1, z1] : [a1, mid + t, z1] });
       const fr = 0.07, kick = 0.3, W = span[1] - span[0], pair = W >= 1.3;

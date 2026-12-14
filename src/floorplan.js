@@ -175,7 +175,7 @@ function resolveLevel(plan) {
     const isDoor = o.type !== "window";
     // windows may carry their own sill / head (a window over a worktop sits higher); doors their own height
     const sill = o.sill ?? S.sill, head = o.head ?? S.head;
-    const h = isDoor ? (o.height ?? (o.type === "cupboard" ? 2.0 : o.type === "patio" ? 2.1 : o.type === "slider" ? Math.min(2.4, S.ceiling - 0.15) : S.doorH)) : head - sill;
+    const h = isDoor ? (o.height ?? (o.type === "cupboard" ? 2.0 : o.type === "shopfront" || o.type === "garage" ? Math.min(2.6, S.ceiling - 0.1) : o.type === "patio" ? 2.1 : o.type === "slider" ? Math.min(2.4, S.ceiling - 0.15) : S.doorH)) : head - sill;
     const z0 = isDoor ? 0 : sill;
     let res = null;
     if (o.from) {

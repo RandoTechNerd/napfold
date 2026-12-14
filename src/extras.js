@@ -63,6 +63,15 @@ export function extrasParts(M, { levelZ, show, roofZ = null }) {
 
   for (const [k, b] of (X.balconies || []).entries()) {
     if (!show(b.level)) continue;
+    if (b.rect) {
+      // a balcony in a cut corner or a recess: the slab fills the rect, glass rails along its open sides
+      const z = levelZ(b.level), r = b.rect, nm = `Balcony_${k}`;
+      parts.push(box(nm, "extras", "Concrete", r, z - 0.2, z - 0.02));
+      parts.push(box(nm, "extras", "Deck_Timber", [r[0] + 0.04, r[1] + 0.04, r[2] - 0.04, r[3] - 0.04], z - 0.02, z + 0.01));
+      const e = 0.02, segs = { bottom: [[r[0] + e, r[1] + e], [r[2] - e, r[1] + e]], top: [[r[0] + e, r[3] - e], [r[2] - e, r[3] - e]], left: [[r[0] + e, r[1] + e], [r[0] + e, r[3] - e]], right: [[r[2] - e, r[1] + e], [r[2] - e, r[3] - e]] };
+      rail(parts, nm, (b.rails || ["bottom", "right"]).map((sd) => segs[sd]).filter(Boolean), z + 0.01);
+      continue;
+    }
     const z = levelZ(b.level), d = b.depth ?? 1.3, a0 = b.at - b.width / 2, a1 = b.at + b.width / 2, nm = `Balcony_${k}`;
     parts.push(box(nm, "extras", "Concrete", against(o, b.side, a0, a1, 0, d), z - 0.2, z - 0.02));
     // the decking: one surface, its boards drawn by the timber texture (separate boards with real gaps showed as a dot
@@ -88,6 +97,16 @@ export function extrasParts(M, { levelZ, show, roofZ = null }) {
     const sideName = a.sign ? `Sign_${a.side}_${String(a.sign).replace(/[^A-Za-z0-9 +&]/g, "").slice(0, 24).replace(/ /g, "~")}` : nm;
     parts.push(box(sideName, "extras", "Sign_Board", against(o, a.side, a0, a1, d - 0.03, d), z - drop - 0.3, z - drop + 0.02));
     for (const t of [a0 + 0.15, a1 - 0.15]) parts.push(box(nm, "extras", "Metal_Dark", against(o, a.side, t - 0.015, t + 0.015, 0, d - 0.03), z + 0.45, z + 0.48));
+  }
+
+  // a blade sign: a tall board standing out from the wall, letters running down both faces (signs: [{ side, at,
+  // z0, z1, text, out }], heights above the ground floor's floor)
+  for (const [k, sg] of (X.signs || []).entries()) {
+    if (!show(0)) break;
+    const out = sg.out ?? 1.1, t = 0.14, z0 = levelZ(0) + (sg.z0 ?? 3.2), z1 = levelZ(0) + (sg.z1 ?? 12);
+    const txt = String(sg.text || "").replace(/[^A-Za-z0-9 +&]/g, "").slice(0, 20).replace(/ /g, "~") || "_";
+    parts.push(box(`Blade_${sg.side}_${txt}_${k}`, "extras", "Sign_Board", against(o, sg.side, sg.at - t / 2, sg.at + t / 2, 0.15, 0.15 + out), z0, z1));
+    for (const zz of [z0 + 0.4, z1 - 0.4]) parts.push(box(`Sign_bracket_${k}`, "extras", "Metal_Dark", against(o, sg.side, sg.at - 0.03, sg.at + 0.03, 0, 0.2), zz - 0.05, zz + 0.05));
   }
 
   if (roofZ !== null && X.roof) {
@@ -179,12 +198,31 @@ export function extrasParts(M, { levelZ, show, roofZ = null }) {
     if (ramp) { rampRect = against(o, ramp.side, ramp.at - ramp.width / 2, ramp.at + ramp.width / 2, 0, ramp.length); holes.push(rampRect); }
     // pavement all round, with the ramp cut out of it
     const ring = P > 0 ? [[o[0] - P, o[1] - P, o[2] + P, o[1]], [o[0] - P, o[3], o[2] + P, o[3] + P], [o[0] - P, o[1], o[0], o[3]], [o[2], o[1], o[2] + P, o[3]]] : [];
-    for (const r of ring) for (const q of cut(r, holes)) parts.push(box("Pavement", "site", "Paving", q, GROUND - 0.05, GROUND + 0.02));
+    // on a street that runs downhill along a wall (site.fall) the pavement and curb step down with the ground, in
+    // 1.5 m slabs, and the concrete plinth under the wall shows the drop below the level floor
+    const Hs = S.fall ? heightFn(M) || (() => 0) : () => 0;
+    const laid = (name, mat, q, z0, z1) => {
+      if (!S.fall) { parts.push(box(name, "site", mat, q, z0, z1)); return; }
+      const alongX = q[2] - q[0] >= q[3] - q[1], L = alongX ? q[2] - q[0] : q[3] - q[1], n = Math.max(1, Math.ceil(L / 1.5));
+      for (let i = 0; i < n; i++) {
+        const a0 = (alongX ? q[0] : q[1]) + (L * i) / n, a1 = a0 + L / n, r = alongX ? [a0, q[1], a1, q[3]] : [q[0], a0, q[2], a1], dz = Hs((r[0] + r[2]) / 2, (r[1] + r[3]) / 2);
+        parts.push(box(name, "site", mat, r, z0 + dz, z1 + dz));
+      }
+    };
+    for (const r of ring) for (const q of cut(r, holes)) laid("Pavement", "Paving", q, GROUND - 0.05, GROUND + 0.02);
+    if (S.fall) for (const side of ["bottom", "top", "left", "right"]) {
+      const alongX = side === "bottom" || side === "top", u0 = alongX ? o[0] : o[1], u1 = alongX ? o[2] : o[3], n = Math.ceil((u1 - u0) / 1);
+      for (let i = 0; i < n; i++) {
+        const a0 = u0 + ((u1 - u0) * i) / n, a1 = u0 + ((u1 - u0) * (i + 1)) / n, at = (a) => (alongX ? [a, side === "bottom" ? o[1] - 0.2 : o[3] + 0.2] : [side === "left" ? o[0] - 0.2 : o[2] + 0.2, a]);
+        const low = Math.min(Hs(...at(a0)), Hs(...at(a1)));
+        if (low < -0.03) parts.push(box("Plinth", "site", "Concrete", against(o, side, a0, a1, -0.35, 0.02), GROUND + low - 0.1, GROUND + 0.03));
+      }
+    }
     // paving joints, a slab every 1.2 m along the front
     if (P > 0) for (let x = o[0] - P + 1.2; x < o[2] + P; x += 1.2) parts.push(box("Pavement_joints", "site", "Curb", [x - 0.01, o[1] - P, x + 0.01, o[1] - 0.2], GROUND + 0.02, GROUND + 0.021));
     if (P > 0 && S.curb !== false) {
       const c = 0.16, e = [o[0] - P - c, o[1] - P - c, o[2] + P + c, o[3] + P + c];
-      for (const r of [[e[0], e[1], e[2], e[1] + c], [e[0], e[3] - c, e[2], e[3]], [e[0], e[1] + c, e[0] + c, e[3] - c], [e[2] - c, e[1] + c, e[2], e[3] - c]]) for (const q of cut(r, holes)) parts.push(box("Curb", "site", "Curb", q, GROUND - 0.05, GROUND + 0.13));
+      for (const r of [[e[0], e[1], e[2], e[1] + c], [e[0], e[3] - c, e[2], e[3]], [e[0], e[1] + c, e[0] + c, e[3] - c], [e[2] - c, e[1] + c, e[2], e[3] - c]]) for (const q of cut(r, holes)) laid("Curb", "Curb", q, GROUND - 0.05, GROUND + 0.13);
     }
     if (ramp) {
       const dep = ramp.depth ?? 3, f = face(o, ramp.side), zLow = GROUND - dep;

@@ -548,21 +548,48 @@ const getImage = async (url, headers = {}) => {
   return buf.byteLength > 2000 ? { mime: r.headers.get("content-type").split(";")[0], data: b64(buf) } : null;
 };
 
-const LOOK_PROMPT = `You are checking one existing building for a floor-plan app. The map already gives its outline. Look at the pictures above and say what the map cannot. Answer only from what you can see; say null when the pictures do not show it.
+const LOOK_PROMPT = `You are checking one existing building for a floor-plan app. The map already gives its outline. Look at the pictures above and say what the map cannot. Answer only from what you can see; use null (or an empty list) when the pictures do not show it.
+
+Walls are named as the plan names them: "front" (the main street side), "back", "left" and "right" (as seen standing in front of the front wall). Where a picture says which wall it shows, use that name. A position along a wall is "where": 0 at the left end of that wall and 1 at the right end, as seen standing outside facing that wall.
 
 Return JSON only, no other text:
 {"storeys": whole number of floors above ground, counting the ground floor, or null if no picture shows the whole height,
  "roof": "flat" | "gable" | "hip" | null,
- "terrace": true | false | null   (a usable roof terrace: railings, decking, furniture, planters or a roof garden on the roof),
+ "terrace": true | false | null   (a usable roof terrace: railings, decking, furniture, planters or a roof garden),
  "balconies": true | false | null (balconies on the upper floors of THIS building),
- "balconySide": "front" | "back" | "side" | "several" | null,
+ "balconyWalls": list of the walls that have balconies, e.g. ["front", "right"],
+ "slidingDoors": true | false | null (glass sliding doors out onto the balconies),
  "awnings": true | false | null   (awnings or canopies over the ground-floor doors or shop fronts),
- "wall": "red" | "buff" | "grey" | "render" | "cladding" | "siding" | null   (closest of: red brick, buff or yellow brick, grey brick, smooth pale render, stucco or concrete, timber cladding, siding),
- "seen": one or two short sentences: what you saw and in which picture,
+ "wall": "red" | "buff" | "grey" | "render" | "cladding" | "siding" | null   (closest of: red brick, buff or yellow brick, grey brick, smooth pale render, stucco or concrete, timber cladding, siding or panels),
+ "groundFloor": "commercial" | "residential" | null   (shop fronts, a cafe or offices at street level count as commercial),
+ "entrance": {"wall": name, "where": 0 to 1} or null   (the main way in),
+ "garage": {"wall": name, "where": 0 to 1} or null      (a parking or garage entrance for cars),
+ "sign": {"text": the building's name as written, "vertical": true if it is a tall sign running up the wall, "wall": name, "where": 0 to 1} or null,
+ "trees": [{"wall": name, "where": 0 to 1}]   (street trees in front of the building, one entry per tree),
+ "corner": {"walls": [two wall names], "balcony": true | false} or null   (a corner cut back or set in rather than square, often with a big balcony in it),
+ "slope": {"wall": name, "drop": metres the ground falls along that wall (0.5 to 6), "lowEnd": "left" | "right"} or null,
+ "roofItems": list of what stands on the roof: "glass_lift" (a glass lift or stair house), "lift" (a plain lift overrun), "dog_patch", "fire_table", "lounge" (seating or tables), "umbrella", "planter", "hvac" (air-conditioning units),
+ "seen": two or three short sentences: what you saw and in which picture,
  "sure": "low" | "medium" | "high"}
 
-Street photos can show other buildings too: the building is the one the camera faces, in the middle. If a picture plainly shows a different building from the others, leave it out and say so in "seen".`;
+Street photos can show other buildings too: the building is the one the camera faces, in the middle. If a picture plainly shows a different building from the others, leave it out and say so in "seen". Aerial photos can be years old: if one shows the site still being built, ignore it for the roof.`;
 
+// the finer points of a photo read, checked: walls by name, positions 0..1, only the roof items Napfold can draw
+const WALLS = ["front", "back", "left", "right"];
+function details(r) {
+  const w = (v) => (WALLS.includes(v) ? v : null), u = (v) => (Number.isFinite(Number(v)) ? Math.min(1, Math.max(0, Number(v))) : 0.5);
+  const spot = (o) => (o && w(o.wall) ? { wall: o.wall, where: u(o.where) } : null);
+  const sign = r.sign && typeof r.sign === "object" && String(r.sign.text || "").trim() ? { text: String(r.sign.text).slice(0, 24), vertical: !!r.sign.vertical, ...(spot(r.sign) || { wall: "front", where: 0.5 }) } : null;
+  const corner = r.corner && Array.isArray(r.corner.walls) && r.corner.walls.filter(w).length === 2 ? { walls: r.corner.walls.filter(w), balcony: r.corner.balcony !== false } : null;
+  const slope = r.slope && w(r.slope.wall) && Number(r.slope.drop) > 0 ? { wall: r.slope.wall, drop: Math.min(6, Number(r.slope.drop)), lowEnd: r.slope.lowEnd === "left" ? "left" : "right" } : null;
+  return {
+    balconyWalls: (Array.isArray(r.balconyWalls) ? r.balconyWalls : []).filter(w), slidingDoors: typeof r.slidingDoors === "boolean" ? r.slidingDoors : null,
+    groundFloor: r.groundFloor === "commercial" || r.groundFloor === "residential" ? r.groundFloor : null,
+    entrance: spot(r.entrance), garage: spot(r.garage), sign, corner, slope,
+    trees: (Array.isArray(r.trees) ? r.trees : []).map(spot).filter(Boolean).slice(0, 12),
+    roofItems: (Array.isArray(r.roofItems) ? r.roofItems : []).filter((t) => ["glass_lift", "lift", "dog_patch", "fire_table", "lounge", "umbrella", "planter", "hvac"].includes(t)).slice(0, 12),
+  };
+}
 async function look(req, env, cors, fail, okOrigin, pass) {
   if (!okOrigin) return fail(403, "The photo check only works from the Napfold page.");
   if (!pass) return fail(401, "Checking a building from photos needs the access code.");
@@ -623,20 +650,24 @@ async function look(req, env, cors, fail, okOrigin, pass) {
             const bearing = ((Math.atan2(-pe, -pn) * 180) / Math.PI + 360) % 360, off = Math.abs((((hd - bearing) % 360) + 540) % 360 - 180);
             if (off > 35) continue;
             const age = (Date.now() - Number(im.captured_at || 0)) / (365 * 864e5);
-            cand.push({ im, pe, pn, score: off / 35 + Math.min(age, 10) / 5 + Math.abs(dist - 22) / 30 });
+            // which wall it looks at: the camera's place turned into the plan's frame, against the building's half sizes
+            const dx = pe * Math.cos(th) - pn * Math.sin(th), dy = pe * Math.sin(th) + pn * Math.cos(th);
+            const px = poly.map((q) => q[0]), py = poly.map((q) => q[1]), hx = (Math.max(...px) - Math.min(...px)) / 2 || 1, hy = (Math.max(...py) - Math.min(...py)) / 2 || 1;
+            const wall = Math.abs(dx) / hx > Math.abs(dy) / hy ? (dx > 0 ? "right" : "left") : dy > 0 ? "back" : "front";
+            cand.push({ im, pe, pn, wall, score: off / 35 + Math.min(age, 10) / 5 + Math.abs(dist - 22) / 30 });
           }
           cand.sort((a, c) => a.score - c.score);
           const pick = [];
           for (const c of cand) { if (pick.every((p) => Math.hypot(p.pe - c.pe, p.pn - c.pn) > 8)) pick.push(c); if (pick.length === 3) break; }
           const got = await Promise.all(pick.map((c) => getImage(c.im.thumb_1024_url).then((img) => img && { img, c })));
-          street = got.filter(Boolean).map(({ img, c }) => ({ img, thumb: c.im.thumb_1024_url, link: `https://www.mapillary.com/app/?pKey=${c.im.id}`, by: c.im.creator?.username || "a Mapillary contributor", at: c.im.captured_at ? new Date(c.im.captured_at).toISOString().slice(0, 7) : "" }));
+          street = got.filter(Boolean).map(({ img, c }) => ({ img, wall: c.wall, thumb: c.im.thumb_1024_url, link: `https://www.mapillary.com/app/?pKey=${c.im.id}`, by: c.im.creator?.username || "a Mapillary contributor", at: c.im.captured_at ? new Date(c.im.captured_at).toISOString().slice(0, 7) : "" }));
           if (street.length) credits.push("Street photos: Mapillary contributors (CC BY-SA 4.0).");
         }));
     }
     await Promise.all(tasks);
   }
   let n = content.length ? 1 : 0;
-  for (const s of street) content.push({ type: "text", text: `Picture ${++n}: a street photo taken ${s.at || "some years ago"} from about where the camera faces the building.` }, { type: "image", source: { type: "base64", media_type: s.img.mime, data: s.img.data } });
+  for (const s of street) content.push({ type: "text", text: `Picture ${++n}: a street photo taken ${s.at || "some years ago"}, looking at the building's ${s.wall || "street"} wall.` }, { type: "image", source: { type: "base64", media_type: s.img.mime, data: s.img.data } });
   for (const p of photos) content.push({ type: "text", text: `Picture ${++n}: the owner's own photo of the building${n === 1 ? "" : " (the most recent and most trustworthy)"}.` }, { type: "image", source: { type: "base64", media_type: p.mime, data: p.data } });
   if (!n) { await count(ipN, allN); return fail(404, "No photos of this spot came back. Add your own street photos, or tick the boxes yourself."); }
   content.push({ type: "text", text: LOOK_PROMPT });
@@ -644,7 +675,7 @@ async function look(req, env, cors, fail, okOrigin, pass) {
 
   const up = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST", headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model: ALLOWED_MODELS[0], max_tokens: 1500, messages: [{ role: "user", content }] }),
+    body: JSON.stringify({ model: ALLOWED_MODELS[0], max_tokens: 2500, messages: [{ role: "user", content }] }),
   }).catch(() => null);
   const d = up && (await up.json().catch(() => null));
   const text = (d?.content || []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
@@ -655,9 +686,10 @@ async function look(req, env, cors, fail, okOrigin, pass) {
   const out = {
     read: { storeys: Number.isInteger(read.storeys) && read.storeys > 0 && read.storeys <= 60 ? read.storeys : null, roof: one(read.roof, ["flat", "gable", "hip"]),
       terrace: yn(read.terrace), balconies: yn(read.balconies), balconySide: one(read.balconySide, ["front", "back", "side", "several"]), awnings: yn(read.awnings),
-      wall: one(read.wall, ["red", "buff", "grey", "render", "cladding", "siding"]), seen: String(read.seen || "").slice(0, 600), sure: one(read.sure, ["low", "medium", "high"]) || "low" },
+      wall: one(read.wall, ["red", "buff", "grey", "render", "cladding", "siding"]), seen: String(read.seen || "").slice(0, 900), sure: one(read.sure, ["low", "medium", "high"]) || "low",
+      ...details(read) },
     aerial: aerial && `data:${aerial.mime};base64,${aerial.data}`, aerialOutline,
-    street: street.map(({ thumb, link, by, at }) => ({ thumb, link, by, at })),
+    street: street.map(({ thumb, link, by, at, wall }) => ({ thumb, link, by, at, wall })),
     used: { aerial: !!aerial, street: street.length, photos: photos.length },
     credits: credits.join(" "),
   };
@@ -676,7 +708,7 @@ async function groundMap(req, env, cors, fail, okOrigin, pass) {
   let b; try { b = await req.json(); } catch { return fail(400, "Bad request."); }
   const T = await unseal(b.look, env);
   if (!T) return fail(400, "The site lookup is too old. Look the address up again.");
-  const kind = b.kind === "aerial" ? "aerial" : "map", half = Math.min(120, Math.max(40, Number(b.half) || 90));
+  const kind = b.kind === "aerial" ? "aerial" : "map", half = Math.min(1200, Math.max(40, Number(b.half) || 90));
   if (kind === "aerial" && !T.us) return fail(404, "Aerial photos are only available in the US.");
   const ip = req.headers.get("cf-connecting-ip") || "unknown", k = `gmap:${new Date().toISOString().slice(0, 10)}:${ip}`, n = Number((await env.RATE.get(k)) || 0);
   if (n >= 30) return fail(429, "That is today's map grounds. Try again tomorrow.");
@@ -691,20 +723,26 @@ async function groundMap(req, env, cors, fail, okOrigin, pass) {
   const UA = { "user-agent": "Napfold/1.0 (+https://napfold.com)", referer: "https://napfold.com/" };
   const pieces = [];
   if (kind === "map") {
-    const Z = 18, N = 2 ** Z, tx = (lon) => ((lon + 180) / 360) * N, ty = (lat) => ((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * N;
+    // finer tiles close in, coarser ones for the wide view (zoom 15 is about 3 m a pixel)
+    const Z = half <= 150 ? 18 : half <= 450 ? 17 : half <= 900 ? 16 : 15, N = 2 ** Z, tx = (lon) => ((lon + 180) / 360) * N, ty = (lat) => ((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * N;
     const lonOf = (x) => (x / N) * 360 - 180, latOf = (y) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / N))) * 180) / Math.PI;
     const x0 = Math.floor(tx(box[1])), x1 = Math.floor(tx(box[3])), y0 = Math.floor(ty(box[2])), y1 = Math.floor(ty(box[0]));
-    if ((x1 - x0 + 1) * (y1 - y0 + 1) > 36) return fail(400, "That area is too big.");
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) > 49) return fail(400, "That area is too big.");
+    // a few at a time, each tried twice: OpenStreetMap's tile servers turn away a burst, and a missing tile showed as a
+    // blank square in the ground
+    const want = [];
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) want.push([x, y]);
+    const one = async ([x, y]) => { for (let t = 0; t < 2; t++) { const img = await getImage(`https://tile.openstreetmap.org/${Z}/${x}/${y}.png`, UA); if (img) return img; await new Promise((r) => setTimeout(r, 400)); } return null; };
     const jobs = [];
-    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) jobs.push(getImage(`https://tile.openstreetmap.org/${Z}/${x}/${y}.png`, UA).then((img) => img && pieces.push({
+    for (let i = 0; i < 4; i++) jobs.push((async () => { while (want.length) { const [x, y] = want.shift(); const img = await one([x, y]); if (img) pieces.push({
       img: `data:${img.mime};base64,${img.data}`, w: 256, h: 256,
       // top-left, top-right and bottom-left corners of the tile in plan metres
       at: [toPlan([latOf(y), lonOf(x)]), toPlan([latOf(y), lonOf(x + 1)]), toPlan([latOf(y + 1), lonOf(x)])],
-    })));
+    }); } })());
     await Promise.all(jobs);
   } else {
     const R = 6378137, mx = (lon) => (R * lon * Math.PI) / 180, my = (lat) => R * Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
-    const W = 1600, img = await getImage(`https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage?bbox=${mx(box[1])},${my(box[0])},${mx(box[3])},${my(box[2])}&bboxSR=3857&imageSR=3857&size=${W},${W}&format=jpg&f=image&interpolation=RSP_BilinearInterpolation`);
+    const W = half > 300 ? 2048 : 1600, img = await getImage(`https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage?bbox=${mx(box[1])},${my(box[0])},${mx(box[3])},${my(box[2])}&bboxSR=3857&imageSR=3857&size=${W},${W}&format=jpg&f=image&interpolation=RSP_BilinearInterpolation`);
     if (img) pieces.push({ img: `data:${img.mime};base64,${img.data}`, w: W, h: W, at: [toPlan([box[2], box[1]]), toPlan([box[2], box[3]]), toPlan([box[0], box[1]])] });
   }
   if (!pieces.length) return fail(502, kind === "map" ? "The map did not answer. Try again in a minute." : "The aerial photo did not answer. Try again in a minute.");

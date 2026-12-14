@@ -201,12 +201,13 @@ function groundOf(res) {
 const overlaps = (a, b, m = 0) => a[0] < b[2] + m && a[2] > b[0] - m && a[1] < b[3] + m && a[3] > b[1] - m;
 
 /** Keep it: the building that stands there, as a plan to add on to. */
-export function existingPlan(res, { terrace = false, balconies = false, storeys: told = 0, roof = null, wall = null } = {}) {
+export function existingPlan(res, { terrace = false, balconies = false, storeys: told = 0, roof = null, wall = null, details = null } = {}) {
   const parts = siteParts(res), { outline, others, map, shift } = parts, S = { ...clone(DEFAULT_SETTINGS), region: res.region || "us" };
   // storeys, roof and walls the owner gave (or confirmed from photos) win over the map's guess
   const storeys = told >= 1 ? Math.min(60, Math.round(told)) : parts.storeys;
   const rects = toRects(outline, S.extWall);
   if (!rects.length) throw new Error("The mapped outline is too small to build from.");
+  const BB = [Math.min(...rects.map((r) => r[0])), Math.min(...rects.map((r) => r[1])), Math.max(...rects.map((r) => r[2])), Math.max(...rects.map((r) => r[3]))];
   // the same roof rule as the neighbours: flats, offices and anything wider than a house get a flat roof
   const xs0 = outline.map((p) => p[0]), ys0 = outline.map((p) => p[1]);
   // ... and pale render walls, as most blocks of flats and offices are, rather than the house default of red brick
@@ -246,12 +247,128 @@ export function existingPlan(res, { terrace = false, balconies = false, storeys:
     plan.extras.roof = { rail: rects.length > 1 ? "deck" : true, deck: [r2(big[0] + 0.1), r2(big[1] + 0.1), r2(big[2] - 0.1), r2(big[3] - 0.1)], items: [] };
   }
   if (balconies && storeys > 1) {
+    // along every wall the photos saw balconies on (the street front when they did not say), every 6 m, each with a
+    // sliding glass door out onto it
+    const walls = (details?.balconyWalls?.length ? details.balconyWalls : ["front"]).map((w) => SIDE[w]);
     const list = [];
-    for (let lv = 1; lv < storeys; lv++) for (const r of rects.filter((q) => Math.abs(q[1] - bot) < 1e-6))
-      for (let at = r[0] + 3; at <= r[2] - 2.5; at += 6) list.push({ level: lv, side: "bottom", at: r2(at), width: 2.6, depth: 1.3 });
+    for (const side of walls) {
+      const edge = { bottom: (q) => Math.abs(q[1] - BB[1]) < 1e-6, top: (q) => Math.abs(q[3] - BB[3]) < 1e-6, left: (q) => Math.abs(q[0] - BB[0]) < 1e-6, right: (q) => Math.abs(q[2] - BB[2]) < 1e-6 }[side];
+      const along = side === "bottom" || side === "top";
+      for (let lv = 1; lv < storeys; lv++) for (const r of rects.filter(edge)) {
+        const a0 = along ? r[0] : r[1], a1 = along ? r[2] : r[3];
+        for (let at = a0 + 3; at <= a1 - 2.5; at += 6) list.push({ level: lv, side, at: r2(at), width: 2.6, depth: 1.3 });
+      }
+    }
     if (list.length) plan.extras.balconies = list;
   }
+  if (details) applyDetails(plan, details, { rects, storeys, BB });
   return plan;
+}
+
+// what the photo check calls the walls, and the plan's sides
+const SIDE = { front: "bottom", back: "top", left: "left", right: "right" };
+
+/** The finer points the photos showed (see the worker's /look): the entrance, a parking entrance, shop fronts on a
+ *  commercial ground floor, a sign, canopies, street trees, a cut corner with its balcony, sliding doors behind the
+ *  balconies, the street's fall along a wall, and what stands on the roof. Positions come as a wall and 0..1 along it,
+ *  left to right as seen from outside. Changes `plan` in place. */
+export function applyDetails(plan, d, { rects, storeys, BB }) {
+  const X = (plan.extras ||= {}), site = (X.site ||= {});
+  // a point on a wall from "where" (0 = the left end as seen from outside facing it)
+  const atOf = (wall, u) => {
+    const side = SIDE[wall];
+    if (side === "bottom") return { side, at: r2(BB[0] + u * (BB[2] - BB[0])) };
+    if (side === "top") return { side, at: r2(BB[2] - u * (BB[2] - BB[0])) };
+    if (side === "left") return { side, at: r2(BB[3] - u * (BB[3] - BB[1])) };
+    return { side, at: r2(BB[1] + u * (BB[3] - BB[1])) };
+  };
+  const clamp = (side, at, half) => { const along = side === "bottom" || side === "top"; return r2(Math.min((along ? BB[2] : BB[3]) - half - 0.3, Math.max((along ? BB[0] : BB[1]) + half + 0.3, at))); };
+  const clear = (list, side, at, gap) => list.filter((o) => !(o.side === side && Math.abs(o.at - at) < gap && o.type !== "entry"));
+  const levels = [plan, ...(plan.levels || [])];
+  // ground floor: shop fronts in place of windows on a commercial ground floor, on the walls facing the streets
+  if (d.groundFloor === "commercial") {
+    plan.rooms[0].name = "Commercial (existing)"; if (plan.groundName) plan.groundName = "Ground floor: commercial (existing)";
+    const street = new Set(["bottom", ...(d.balconyWalls || []).map((w) => SIDE[w]), d.entrance && SIDE[d.entrance.wall]].filter(Boolean));
+    plan.openings = plan.openings.map((o) => (o.type === "window" && street.has(o.side) ? { ...o, type: "shopfront", width: 2.4 } : o));
+    (plan.levels || []).forEach((L) => L.rooms.forEach((r) => (r.name = r.name.replace(/^Floor (\d+) \(existing\)$/, "Floor $1: flats (existing)"))));
+  }
+  // the main entrance, then a parking entrance, each clearing the windows where it goes
+  if (d.entrance) {
+    const p = atOf(d.entrance.wall, d.entrance.where), at = clamp(p.side, p.at, 1);
+    plan.openings = clear(plan.openings, p.side, at, 1.8).map((o) => (o.type === "entry" ? { ...o, side: p.side, at, width: 1.8 } : o));
+  }
+  if (d.garage) {
+    const p = atOf(d.garage.wall, d.garage.where), at = clamp(p.side, p.at, 2.5);
+    plan.openings = clear(plan.openings, p.side, at, 3.6).filter((o) => !(o.type === "entry" && o.side === p.side && Math.abs(o.at - at) < 3.6));
+    plan.openings.push({ id: "garage", type: "garage", room: plan.rooms[0].id, side: p.side, at, width: 4.6 });
+  }
+  // canopies over the entrance and along a commercial front
+  if (d.awnings !== false && (d.awnings || d.groundFloor === "commercial")) {
+    const e = plan.openings.find((o) => o.type === "entry"), list = [];
+    if (e) list.push({ side: e.side, at: e.at, width: 5, depth: 1.6, z: 3.0 });
+    if (d.groundFloor === "commercial") for (const o of plan.openings.filter((x) => x.type === "shopfront")) if (!list.some((a) => a.side === o.side && Math.abs(a.at - o.at) < 4)) list.push({ side: o.side, at: o.at, width: 3.6, depth: 1.4, z: 3.0 });
+    if (list.length) X.awnings = list;
+  }
+  // the sign: a tall blade up the wall, or the building's name on the entrance canopy
+  if (d.sign) {
+    const p = atOf(d.sign.wall, d.sign.where);
+    if (d.sign.vertical) X.signs = [{ side: p.side, at: clamp(p.side, p.at, 0.5), z0: 3.4, z1: r2(Math.max(6, Math.min(3.4 + (storeys - 1) * 2.7 * 0.75, storeys * 2.8 - 1))), text: d.sign.text, out: 1.1 }];
+    else if (X.awnings?.length) X.awnings[0].sign = d.sign.text;
+  }
+  // street trees, 2.5 m out from the wall
+  for (const t of d.trees || []) {
+    const p = atOf(t.wall, t.where), out = 2.5;
+    const xy = p.side === "bottom" ? [p.at, BB[1] - out] : p.side === "top" ? [p.at, BB[3] + out] : p.side === "left" ? [BB[0] - out, p.at] : [BB[2] + out, p.at];
+    (site.trees ||= []).push([r2(xy[0]), r2(xy[1]), null]);
+  }
+  // a cut corner: a 4 m square taken out of every upper floor at that corner, a balcony filling it
+  if (d.corner && storeys > 1) {
+    const sides = d.corner.walls.map((w) => SIDE[w]), cx = sides.includes("left") ? BB[0] : sides.includes("right") ? BB[2] : null, cy = sides.includes("bottom") ? BB[1] : sides.includes("top") ? BB[3] : null;
+    if (cx !== null && cy !== null) {
+      const k = 4, sq = [cx === BB[0] ? cx : cx - k, cy === BB[1] ? cy : cy - k, cx === BB[0] ? cx + k : cx, cy === BB[1] ? cy + k : cy].map(r2);
+      const minus = (r) => { if (r[0] >= sq[2] || r[2] <= sq[0] || r[1] >= sq[3] || r[3] <= sq[1]) return [r]; const out = [];
+        if (r[1] < sq[1]) out.push([r[0], r[1], r[2], sq[1]]); if (r[3] > sq[3]) out.push([r[0], sq[3], r[2], r[3]]);
+        const y0 = Math.max(r[1], sq[1]), y1 = Math.min(r[3], sq[3]); if (r[0] < sq[0]) out.push([r[0], y0, sq[0], y1]); if (r[2] > sq[2]) out.push([sq[2], y0, r[2], y1]);
+        return out.filter((q) => q[2] - q[0] > 0.5 && q[3] - q[1] > 0.5).map((q) => q.map(r2)); };
+      const inCut = (o) => (o.side === "bottom" || o.side === "top" ? o.at > sq[0] - 1.4 && o.at < sq[2] + 1.4 : o.at > sq[1] - 1.4 && o.at < sq[3] + 1.4) && sides.includes(o.side);
+      (plan.levels || []).forEach((L) => { L.rooms.forEach((r) => (r.rects = r.rects.flatMap(minus))); L.openings = (L.openings || []).filter((o) => !inCut(o)); });
+      X.balconies = (X.balconies || []).filter((b) => !(b.level >= 1 && inCut(b)));
+      if (d.corner.balcony) for (let lv = 1; lv < storeys; lv++) X.balconies.push({ level: lv, rect: sq, rails: sides });
+      // a blade sign in the cut would hang in mid-air: it moves onto the wall just beside the cut
+      for (const sg of X.signs || []) if (sides.includes(sg.side)) {
+        const along = sg.side === "bottom" || sg.side === "top", lo = along ? sq[0] : sq[1], hi = along ? sq[2] : sq[3];
+        if (sg.at > lo - 0.6 && sg.at < hi + 0.6) sg.at = r2((along ? (cx === BB[0] ? hi + 0.6 : lo - 0.6) : (cy === BB[1] ? hi + 0.6 : lo - 0.6)));
+      }
+    }
+  }
+  // sliding glass doors out onto each balcony (unless the photos said otherwise)
+  if (d.slidingDoors !== false) for (const b of X.balconies || []) {
+    if (b.rect) continue;
+    const L = levels[b.level]; if (!L) continue;
+    L.openings = clear(L.openings || [], b.side, b.at, 1.6);
+    L.openings.push({ id: `slide-${b.level}-${b.side}-${b.at}`, type: "slider", room: L.rooms[0].id, side: b.side, at: b.at, width: 2.0 });
+  }
+  // the street's fall along a wall: the floor stays level, the plinth shows under the low end
+  if (d.slope) {
+    const side = SIDE[d.slope.wall], rightPlus = side === "bottom" || side === "right";
+    site.fall = { side, drop: d.slope.drop, dir: (d.slope.lowEnd === "right") === rightPlus ? 1 : -1 };
+  }
+  // the roof: each thing the photos saw, laid out across the deck (or the whole roof) in rows
+  if (d.roofItems?.length && plan.settings.roof.type === "flat") {
+    const R = (X.roof ||= { rail: true, items: [] }); R.items ||= [];
+    const area = R.deck || [BB[0] + 0.3, BB[1] + 0.3, BB[2] - 0.3, BB[3] - 0.3];
+    const SIZE = { glass_lift: [4, 4], lift: [3, 2.6], dog_patch: [4, 3], fire_table: [2.6, 2.6], lounge: [2.6, 2.6], umbrella: [2.6, 2.6], planter: [2.5, 0.6], hvac: [1.8, 1.2] };
+    const TYPE = { glass_lift: "pavilion", lift: "lift", dog_patch: "turf", fire_table: "firepit", lounge: "umbrella", umbrella: "umbrella", planter: "planter", hvac: "hvac" };
+    let x = area[0] + 1, y = area[3] - 1, rowH = 0;
+    for (const t of d.roofItems) {
+      const [w, h] = SIZE[t];
+      if (x + w > area[2] - 1) { x = area[0] + 1; y -= rowH + 1.2; rowH = 0; }
+      if (y - h < area[1] + 1) break;
+      const rect = [x, y - h, x + w, y].map(r2), type = TYPE[t];
+      R.items.push(["pavilion", "lift", "turf", "planter"].includes(type) ? { type, rect, ...(type === "pavilion" ? { h: 2.9 } : {}) } : { type, at: [r2((rect[0] + rect[2]) / 2), r2((rect[1] + rect[3]) / 2)] });
+      x += w + 1.2; rowH = Math.max(rowH, h);
+    }
+  }
 }
 
 /** Clear it: put `plan` where the old building stood (centre on centre), old outline marked to be demolished. */
