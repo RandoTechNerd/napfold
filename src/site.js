@@ -362,7 +362,12 @@ export function applyDetails(plan, d, { rects, storeys, BB }) {
   }
   // each wall as the photos counted it: on every upper floor, that many balconies spaced evenly, and that many windows
   // fitted into the gaps between their doors (an apartment has both)
-  for (const f of d.facade || []) {
+  // a wall with balconies always keeps windows too: no count from the photos means one either side of each door
+  const WALL = { bottom: "front", top: "back", left: "left", right: "right" };
+  const onWall = (side) => (X.balconies || []).filter((b) => !b.rect && b.level === 1 && b.side === side).length;
+  const facade = (d.facade || []).map((f) => (f.windowsPerFloor > 0 ? f : { ...f, windowsPerFloor: 2 * (f.balconiesPerFloor || onWall(SIDE[f.wall])) }));
+  for (const side of ["bottom", "right", "left", "top"]) if (onWall(side) && !facade.some((f) => SIDE[f.wall] === side)) facade.push({ wall: WALL[side], balconiesPerFloor: onWall(side), windowsPerFloor: 2 * onWall(side) });
+  for (const f of facade) {
     const side = SIDE[f.wall], along = side === "bottom" || side === "top";
     const edge = rects.filter((q) => (side === "bottom" ? Math.abs(q[1] - BB[1]) < 1e-6 : side === "top" ? Math.abs(q[3] - BB[3]) < 1e-6 : side === "left" ? Math.abs(q[0] - BB[0]) < 1e-6 : Math.abs(q[2] - BB[2]) < 1e-6));
     if (!edge.length) continue;

@@ -662,7 +662,12 @@ async function look(req, env, cors, fail, okOrigin, pass) {
           }
           cand.sort((a, c) => a.score - c.score);
           const pick = [];
-          for (const c of cand) { if (pick.every((p) => Math.hypot(p.pe - c.pe, p.pn - c.pn) > 8)) pick.push(c); if (pick.length === 3) break; }
+          // up to 2 for each wall (6 in all), so every street side is seen and its windows can be counted twice
+          for (const c of cand) {
+            if (pick.filter((p) => p.wall === c.wall).length >= 2) continue;
+            if (pick.every((p) => Math.hypot(p.pe - c.pe, p.pn - c.pn) > 8)) pick.push(c);
+            if (pick.length === 6) break;
+          }
           const got = await Promise.all(pick.map((c) => getImage(c.im.thumb_1024_url).then((img) => img && { img, c })));
           street = got.filter(Boolean).map(({ img, c }) => ({ img, wall: c.wall, thumb: c.im.thumb_1024_url, link: `https://www.mapillary.com/app/?pKey=${c.im.id}`, by: c.im.creator?.username || "a Mapillary contributor", at: c.im.captured_at ? new Date(c.im.captured_at).toISOString().slice(0, 7) : "" }));
           if (street.length) credits.push("Street photos: Mapillary contributors (CC BY-SA 4.0).");
