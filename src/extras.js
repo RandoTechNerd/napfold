@@ -13,6 +13,7 @@ import { toRects } from "./site.js";
 
 import { stairLayout } from "./stairs.js";
 import { heightFn } from "./terrain.js";
+import { outlineSegments } from "./roof.js";
 
 const GROUND = -0.25;
 /** A pavement ring only where the plan asks for one (a city building); a house with a garden has none. */
@@ -172,13 +173,26 @@ export function extrasParts(M, { levelZ, show, roofZ = null }) {
     // stairs on the top floor come up through the roof: holes in the deck, and the way out of the last step
     const topL = (M.levels || [M]).at(-1), roofStairs = (topL.plan.fixtures || []).filter((f) => f.type === "stair" && !f.hide);
     const holes = roofStairs.map((f) => [...f.rect]);
-    if (R.deck) { for (const q of cut(R.deck, holes)) parts.push(box("Roof_deck", "extras", "Deck_Timber", q, z, z + 0.04)); }   // one surface, boards in the texture
+    // the roof as it really is (the top floor's flat roof, which can be L-shaped or stepped), not its bounding box:
+    // the deck is cut to it and the railing follows its edge, so neither hangs out past the walls
+    const flats = (M.roof?.flat?.length ? M.roof.flat : [[o[0], o[1], o[2], o[3]]]).map((r) => [...r]);
+    const clipTo = (q, f) => [Math.max(q[0], f[0]), Math.max(q[1], f[1]), Math.min(q[2], f[2]), Math.min(q[3], f[3])];
+    if (R.deck) flats.forEach((f, i) => {
+      const q = clipTo(R.deck, f); if (q[2] - q[0] < 0.05 || q[3] - q[1] < 0.05) return;
+      for (const piece of cut(q, [...holes, ...flats.slice(0, i)])) parts.push(box("Roof_deck", "extras", "Deck_Timber", piece, z, z + 0.04));   // one surface, boards in the texture
+    });
     if (R.rail !== false) {
-      // round the whole roof, or (rail: "deck") round the terrace deck only: on an L-shaped or stepped roof the
-      // bounding box would stand in mid-air past the missing corner
+      // round the roof's own edge, or (rail: "deck") round the terrace deck only, each kept a little in from the edge
       const D = R.rail === "deck" && R.deck ? R.deck : null;
-      const x0 = D ? D[0] : o[0] + inset, y0 = D ? D[1] : o[1] + inset, x1 = D ? D[2] : o[2] - inset, y1 = D ? D[3] : o[3] - inset;
-      rail(parts, "Roof_rail", [[[x0, y0], [x1, y0]], [[x1, y0], [x1, y1]], [[x1, y1], [x0, y1]], [[x0, y1], [x0, y0]]], z, 1.1);
+      if (D) rail(parts, "Roof_rail", [[[D[0], D[1]], [D[2], D[1]]], [[D[2], D[1]], [D[2], D[3]]], [[D[2], D[3]], [D[0], D[3]]], [[D[0], D[3]], [D[0], D[1]]]], z, 1.1);
+      else {
+        const inside = (x, y) => flats.some((f) => x > f[0] && x < f[2] && y > f[1] && y < f[3]);
+        const segs = outlineSegments(flats).map((e) => {
+          const m = (e.a + e.b) / 2, dIn = e.axis === "h" ? (inside(m, e.c + 0.05) ? inset : -inset) : (inside(e.c + 0.05, m) ? inset : -inset);
+          return e.axis === "h" ? [[e.a, e.c + dIn], [e.b, e.c + dIn]] : [[e.c + dIn, e.a], [e.c + dIn, e.b]];
+        });
+        rail(parts, "Roof_rail", segs, z, 1.1);
+      }
     }
     for (const [k, it] of (R.items || []).entries()) {
       const nm = `Roof_${it.type}_${k}`, top = z + (R.deck ? 0.04 : 0);

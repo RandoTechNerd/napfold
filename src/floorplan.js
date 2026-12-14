@@ -151,7 +151,10 @@ const bbox = (rects) => rects.reduce((b, r) => [Math.min(b[0], r[0]), Math.min(b
 // ---------- resolve: rooms, envelope, openings, wall quantities ----------
 function resolveLevel(plan) {
   const S = { ...DEFAULT_SETTINGS, ...plan.settings, roof: { ...DEFAULT_SETTINGS.roof, ...(plan.settings?.roof || {}) } };
-  plan.decks = (plan.decks || []).filter((d) => !d.hide);   // a hidden deck is gone everywhere: 3D, drawing, take-off
+  // a flat roof stops flush with the walls (a parapet roof), whatever the pitched-roof eaves are set to; its own
+  // flatOverhang setting gives it an edge if wanted
+  if (S.roof.type === "flat") S.roof = { ...S.roof, overhang: Number(S.roof.flatOverhang) || 0 };
+  plan.decks =(plan.decks || []).filter((d) => !d.hide);   // a hidden deck is gone everywhere: 3D, drawing, take-off
   const rooms = plan.rooms.map((rm) => {
     const edges = outlineEdges(rm.rects);
     return {
