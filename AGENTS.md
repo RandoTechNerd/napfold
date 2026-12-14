@@ -188,3 +188,27 @@ napkinfold.com stays on Porkbun nameservers with a Porkbun 301 forward (path kep
 - 3D print model (Download > 3D print model): viewer.printMesh (no glass, furniture optional, trees optional) +
   src/print3d.js printModel (base block following the ground, fit-to-bed or 1:N) -> toSTL / to3MF (one coloured
   part per material, mm). bim.js zipStored takes a file type.
+
+## Blank grid, the item library and the site build (2026-12-14)
+
+- **Blank grid**: New plan > Start on a blank grid (also on `?start=new`) makes a plan with no rooms and
+  `canvas: [x0, y0, x1, y1]` (the sheet the Edit tab keeps in view). `resolve()` gives an empty plan a stand-in
+  outline and sets `M.empty`; a drag on an empty floor draws the first room whatever tool is picked.
+- **Item library** (`src/items.js`): about 260 real-size block models in 16 categories (furniture, kitchen, bath,
+  office, plants, outdoor, vehicles, sheds, fences, shop fittings). An item is placed as a prop with
+  `src: { kind: "item", ref: "<id>" }` and `native: [w, h, d]`, so the prop tools move, turn and resize it.
+  `buildScene` adds its solids (`itemParts`), so it reaches the 3D view, GLB, IFC, drawings and 3D print with no
+  model file. Items marked `garden: ["tree" | "shrub" | "bed", size]` join `extras.garden` instead (leafy crowns).
+  Add one: a line in `LIST` using the `B` (box) and `C`/`col` (upright cylinder) helpers; sizes are measured from
+  the parts at load. UI: the Library tab of the Add something dialog (`src/propsui.js`), opened by the Edit tab's
+  Add item tool or the 3D view's Add things button. `tools/furnish-napkin.mjs` dresses the napkin building with it.
+- **Roof shape** (hip, gable, flat) is in the Looks menu; it sets `settings.roof.type` and clears any walkthrough
+  answer that would override it.
+- **Site build** (`node tools/site.mjs`): the app's inline module and `src/` are bundled and minified with esbuild
+  into `dist/app/assets/app-<hash>.js` (plus a chunk per on-demand part); three.js is the minified build under
+  `/vendor/three-<version>/`; `dist/_headers` lets browsers keep both for a year. Local dev is unchanged
+  (`python tools/serve.py`, unbundled modules).
+- **Walkthrough film**: `blender -b --factory-startup --python tools/blender_napkin.py -- <abs path>/house-full.glb
+  --walk --look golden --engine EEVEE --samples 24 --res 1280x720 --anim <ABSOLUTE folder>/` (a relative --anim
+  lands in the drive root). `--step 96` renders twelve preview frames.
+- Credits: `napfold/credits/index.html` (served at /credits/). Add any new library, data source or service there.

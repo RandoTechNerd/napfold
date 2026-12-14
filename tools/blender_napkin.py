@@ -398,6 +398,52 @@ for fc in (cam.animation_data.action.fcurves if hasattr(cam.animation_data.actio
         kp.interpolation = "BEZIER"
 STILL_U = 0.55
 
+# ------------------------------------------------------------------ --walk: a walkthrough film of the napkin building
+# Seven shots cut together: the approach from the street, in through the cafe, the lobby and stairs, a first-floor
+# office out to its balcony, the top-floor meeting room, the roof terrace, and a slow aerial pull-back. The camera
+# walks at eye height (1.6 m); doors are left out so every doorway is open. Plan coordinates: x across, y back from
+# the street (the front wall is y = 0), storeys 3.5 m apart. Render: --anim <folder> [--step 2 for a quick preview].
+WALK = "--walk" in A
+if WALK:
+    FPS, EYE, FH = 24, 1.6, 3.5
+    ROOF = round((bhi.z - 0.9) / FH) * FH + 0.35          # the deck on the flat roof
+    V = lambda x, y, z: Vector((blo.x + 0.3 + x, blo.y + 0.3 + y, z))   # plan x, y (inside face of the walls at 0, 0)
+    z1, z3 = FH + EYE, 3 * FH + EYE
+    SHOTS = [
+        # seconds, lens (mm), [(camera, looks at), ...] evenly spaced through the shot
+        (7, 30, [(V(17, -30, 1.9), V(5.7, 0, 6.0)), (V(11, -19, 1.8), V(5.0, 0, 5.0)), (V(5.5, -10, 1.7), V(3.2, 0, 2.6)), (V(3.2, -5.5, EYE), V(2.8, 0, 1.7))]),
+        (7, 18, [(V(2.8, -3.2, EYE), V(2.8, 3, 1.4)), (V(2.8, 0.6, EYE), V(2.6, 5.5, 1.3)), (V(2.9, 2.6, EYE), V(1.2, 6.0, 1.2)), (V(3.4, 3.6, EYE), V(5.4, 6.2, 1.4)), (V(4.3, 4.9, EYE), V(5.2, 8.0, 1.5))]),
+        (5, 18, [(V(4.3, 5.0, EYE), V(5.2, 8.5, 1.5)), (V(4.9, 5.9, EYE), V(5.3, 9.5, 1.6)), (V(5.2, 6.75, EYE), V(5.3, 10.2, 2.2)), (V(5.3, 7.0, EYE + 0.1), V(5.3, 10.6, 3.6))]),
+        (8, 18, [(V(5.3, 7.5, z1), V(4.9, 5.0, z1 - 0.2)), (V(4.9, 6.2, z1), V(3.6, 2.5, z1 - 0.3)), (V(3.9, 4.2, z1), V(4.2, 0, z1 - 0.2)), (V(4.2, 2.0, z1), V(4.4, -6, z1 - 0.4)), (V(4.2, -0.75, z1), V(8, -40, z1 - 3.0))]),
+        (6, 18, [(V(5.4, 7.4, z3), V(3.0, 8.5, z3 - 0.3)), (V(4.4, 5.2, z3), V(1.5, 5.5, z3 - 0.3)), (V(2.3, 5.2, z3), V(2.0, 8.5, z3 - 0.4)), (V(2.0, 7.4, z3), V(2.05, 11.4, z3 - 0.2)), (V(2.05, 9.4, z3), V(2.2, 30, z3 - 2.0))]),
+        (8, 22, [(V(6.3, 8.4, ROOF + EYE), V(5.7, 3, ROOF + 1.0)), (V(6.6, 6.0, ROOF + EYE), V(3.0, 2.5, ROOF + 0.9)), (V(7.2, 4.0, ROOF + EYE), V(2.5, 6.5, ROOF + 1.0)), (V(6.0, 3.0, ROOF + EYE), V(8.5, 7.5, ROOF + 1.1)), (V(5.6, 3.3, ROOF + EYE + 0.1), V(10, -60, ROOF + 0.8))]),
+        (7, 38, [(cam_at(1.0) * 0.55 + target * 0.45, target), (cam_at(0.7) * 0.8 + target * 0.2, target), (cam_at(0.35), target), (cam_at(0.0) + Vector((0, -6, 3)), target)]),
+    ]
+    cam.animation_data_clear()
+    f = 1
+    for sec, lens, pts in SHOTS:
+        n = round(sec * FPS)
+        for i, (pos, look) in enumerate(pts):
+            fr = f + round(i / (len(pts) - 1) * (n - 1))
+            cam.location = pos; tgt.location = look; cam_data.lens = lens
+            cam.keyframe_insert("location", frame=fr); tgt.keyframe_insert("location", frame=fr); cam_data.keyframe_insert("lens", frame=fr)
+        f += n
+    if "--frames" not in A:
+        FRAMES = [1, f - 1]; F0, F1 = FRAMES
+        scene.frame_start, scene.frame_end = F0, F1
+    scene.frame_step = int(opt("--step", "1"))
+    cam_data.dof.aperture_fstop = 11.0
+    cam_data.clip_start = 0.05
+    # doorways stand open, and each room gets its own soft ceiling light so the insides read
+    for o in scene.objects:
+        if o.type == "MESH" and o.name.split(".")[0] in ("Doors", "Door"):
+            o.hide_render = True; o.hide_viewport = True
+    for lv in range(4):
+        for (x, y, e) in ((2.8, 3.2, 70), (8.5, 3.2, 70), (2.0, 9.0, 45), (5.7, 9.0, 35), (10.2, 9.0, 30)):
+            bpy.ops.object.light_add(type="AREA", location=V(x, y, lv * FH + 3.05)); L = bpy.context.object
+            L.name = f"WalkLight_{lv}"; L.data.shape = "DISK"; L.data.size = 1.6; L.data.energy = e; L.data.color = (1.0, 0.9, 0.78)
+    print("WALK", f - 1, "frames,", round((f - 1) / FPS, 1), "s")
+
 # ------------------------------------------------------------------ render settings
 r = scene.render
 r.resolution_x, r.resolution_y = RES

@@ -722,7 +722,8 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 const SAMPLE = "plans/sketch-01.plan.json", BUILDING = "plans/napkin-building.plan.json";
 // built-in plans: the hand-sketched house, and the four-storey building from the napfold.com fold demo
 const ADDITION = "plans/addition-example.plan.json";
-const SAMPLES = [[SAMPLE, "Sample: Sketch 01"], [ADDITION, "Sample: Sunroom addition"], [BUILDING, "Sample: Napkin building"]];
+const FURNISHED = "plans/napkin-furnished.plan.json";   // the napkin building dressed from the item library (tools/furnish-napkin.mjs)
+const SAMPLES = [[SAMPLE, "Sample: Sketch 01"], [ADDITION, "Sample: Sunroom addition"], [BUILDING, "Sample: Napkin building"], [FURNISHED, "Sample: Furnished building"]];
 const store = { get: (k, d) => JSON.parse(localStorage.getItem(k) || JSON.stringify(d)), set: (k, v) => localStorage.setItem(k, JSON.stringify(v)) };
 let myPlans = store.get("fpl-plans", {});          // id -> plan
 let current = new URLSearchParams(location.search).get("plan") || store.get("fpl-current", SAMPLE);

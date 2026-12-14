@@ -100,7 +100,9 @@ export function createViewer(el) {
   scene.add(hemi);
   const sun = new THREE.DirectionalLight("#fff3e0", 3.0);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(4096, 4096);
+  // phones and small-memory devices: a quarter of the shadow map (the big one costs 64 MB of GPU memory)
+  const LITE = (typeof matchMedia === "function" && matchMedia("(pointer:coarse)").matches) || (navigator.deviceMemory || 8) <= 4;
+  sun.shadow.mapSize.set(LITE ? 2048 : 4096, LITE ? 2048 : 4096);
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.02;
   if (!CLASSIC) { sun.shadow.radius = 4; sun.shadow.blurSamples = 16; }
