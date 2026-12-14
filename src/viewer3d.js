@@ -159,6 +159,7 @@ export function createViewer(el) {
     fillHouse(house, parts);
     if (props) house.add(props);
     if (look.textures !== false) dressHouse(house, { ...look, skyEnv: SKY_ENV });
+    cutCorners(look.chamfer || []);
     const box = new THREE.Box3().setFromObject(house);
     // the camera frames the building itself, not the neighbours round it (a city block can be 150 m across)
     const own = new THREE.Box3();
@@ -364,7 +365,7 @@ export function createViewer(el) {
   // across its own level; a click selects it. The app gets onMove(info, dx, dy) in plan metres and onSelect(info|null).
   let picker = null, drag = null, sel = null, selBox = null, hoverT = 0;
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
-  const ROOFITEM = /^Roof_(umbrella|grill|firepit|planter|turf|pavilion|hvac|lift)_(\d+)$/;
+  const ROOFITEM = /^Roof_(umbrella|grill|firepit|planter|turf|pavilion|hvac|lift|solar)_(\d+)$/;
   function infoOf(o) {
     for (let x = o; x && x !== scene; x = x.parent) {
       if (x.userData?.tree) return { kind: "tree", ...x.userData.tree, objs: [x] };
@@ -529,6 +530,28 @@ export function createViewer(el) {
     backdrop = new THREE.Mesh(new THREE.LatheGeometry(prof, 128), new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(K, K, K), side: THREE.DoubleSide, transparent: true, depthWrite: false, fog: false, toneMapped: false }));
     backdrop.name = "Backdrop"; backdrop.position.set(backdropC.x, 0, backdropC.z); backdrop.renderOrder = 1;
     scene.add(backdrop);
+  }
+
+  // ---- corners cut on the diagonal (plan.extras.chamfer): the square corner of the building is clipped away along
+  // the cut line, on every building mesh (its own copy of the material, so the neighbours and the street that share
+  // a material are untouched); the cut's own faces come from extras.js as Chamfer_* parts, left unclipped
+  const NOCLIP = /^(Chamfer_|Neighbour_|Map_|Pavement|Curb|Plinth|Ramp|Lot_|Garage_door|Ground|Tree)/;
+  function cutCorners(list) {
+    renderer.localClippingEnabled = renderer.localClippingEnabled || list.length > 0;
+    if (!list.length) return;
+    house.updateMatrixWorld(true);
+    const planes = list.map((ch) => {
+      const o = ch.o, right = /right/.test(ch.corner), bottom = /bottom/.test(ch.corner), cx = right ? o[2] : o[0], cy = bottom ? o[1] : o[3];
+      const ux = right ? -1 : 1, uy = bottom ? 1 : -1, a = ch.a || 4, b = ch.b || 4;
+      // kept where ux (x - cx) / a + uy (y - cy) / b >= 1, in the house's own plan coordinates, then into the world
+      const n = new THREE.Vector3(ux / a, uy / b, 0), c = -(cx * ux) / a - (cy * uy) / b - 1, l = n.length();
+      return new THREE.Plane(n.divideScalar(l), c / l).applyMatrix4(house.matrixWorld);
+    });
+    house.traverse((m) => {
+      if (!m.isMesh) return;
+      for (let p = m; p && p !== house; p = p.parent) if (NOCLIP.test(p.name || "")) return;
+      m.material = Array.isArray(m.material) ? m.material.map((x) => Object.assign(x.clone(), { clippingPlanes: planes })) : Object.assign(m.material.clone(), { clippingPlanes: planes });
+    });
   }
 
   // ---- the ground as the map draws it: a picture (the street map or the aerial photo round an address, made by the

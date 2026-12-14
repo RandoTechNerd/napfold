@@ -952,7 +952,7 @@ function rebuild(reframe = false) {
 }
 function show3d(reframe) {
   const M = out.model;
-  viewer.show(buildScene(M, { view, cutH, furnish: furnOn, level, curtains: true, weather: !CLASSIC }), { facade: M.envEdges, floors: (M.levels || [M]).map((L) => ({ env: L.env, z0: L.z || 0, z1: (L.z || 0) + (L.wallH ?? M.S.ceiling) })), region: M.S.region, looks: M.S.looks || {} });
+  viewer.show(buildScene(M, { view, cutH, furnish: furnOn, level, curtains: true, weather: !CLASSIC }), { facade: M.envEdges, floors: (M.levels || [M]).map((L) => ({ env: L.env, z0: L.z || 0, z1: (L.z || 0) + (L.wallH ?? M.S.ceiling) })), region: M.S.region, looks: M.S.looks || {}, chamfer: (M.plan.extras?.chamfer || []).map((c) => ({ ...c, o: M.outer })) });
   syncGround();
   const FL = (M.levels || [M])[Math.min(level ?? 0, (M.levels || [M]).length - 1)];
   const us = M.S.region === "us";
@@ -1160,7 +1160,7 @@ looksMenu.onclick = (e) => {
 };
 document.addEventListener("click", () => { looksMenu.classList.add("hide"); looksBtn.setAttribute("aria-expanded", false); });
 // ---------- moving things in the 3D view: the trees, and what stands on the roof terrace ----------
-const ROOF_ITEMS = { umbrella: "Umbrella", grill: "Grill", firepit: "Fire pit", planter: "Planter", turf: "Lawn patch", pavilion: "Pavilion", hvac: "AC unit", lift: "Lift overrun" };
+const ROOF_ITEMS = { umbrella: "Umbrella", grill: "Grill", firepit: "Fire pit", planter: "Planter", turf: "Lawn patch", pavilion: "Pavilion", hvac: "AC unit", lift: "Lift overrun", solar: "Solar panels" };
 const r2 = (v) => Math.round(v * 20) / 20;
 const clonePlan = (p) => JSON.parse(JSON.stringify(p));
 // a flat top roof can carry a terrace (it shows with the roof on)
@@ -1233,7 +1233,7 @@ function renderRoofMenu() {
   const R = base.extras?.roof, deck = !!R?.deck, rail = R ? R.rail !== false : false, items = R?.items || [];
   const tick = (on) => `<span class="tick ${on ? "on" : ""}">${on ? tickSVG : ""}</span>`;
   const add = Object.entries(ROOF_ITEMS).filter(([t]) => (t !== "pavilion" && t !== "lift") || !items.some((i) => i.type === t))
-    .map(([t, n]) => `<button role="menuitem" data-add="${t}" class="sw"><i style="background:${{ umbrella: "#1f4fd8", grill: "#3a3f47", firepit: "#c2643a", planter: "#7a6a52", turf: "#6fae4f", pavilion: "#bcd6ee", hvac: "#d9dde2", lift: "#ece7dc" }[t]}"></i>${n}</button>`).join("");
+    .map(([t, n]) => `<button role="menuitem" data-add="${t}" class="sw"><i style="background:${{ umbrella: "#1f4fd8", grill: "#3a3f47", firepit: "#c2643a", planter: "#7a6a52", turf: "#6fae4f", pavilion: "#bcd6ee", hvac: "#d9dde2", lift: "#ece7dc", solar: "#1b2a4e" }[t]}"></i>${n}</button>`).join("");
   roofMenu.innerHTML = `<h4>Roof terrace</h4>
     <button role="menuitemcheckbox" aria-checked="${deck}" data-tog="deck">${tick(deck)}<span><b>Timber deck</b></span></button>
     <button role="menuitemcheckbox" aria-checked="${rail}" data-tog="rail">${tick(rail)}<span><b>Glass railing</b></span></button>
@@ -1252,7 +1252,7 @@ roofMenu.onclick = (e) => {
   if (b.dataset.tog === "deck") { if (R.deck) delete R.deck; else R.deck = [r2(o[0] + 0.1), r2(o[1] + 0.1), r2(o[2] - 0.1), r2(o[3] - 0.1)]; commitEdit(plan); }
   else if (b.dataset.tog === "rail") { R.rail = R.rail === false; commitEdit(plan); }
   else if (b.dataset.add) {
-    const t = b.dataset.add, size = { planter: [0.5, 2.5], turf: [3, 3], pavilion: [3, 3.5], lift: [3, 2.6] }[t];
+    const t = b.dataset.add, size = { planter: [0.5, 2.5], turf: [3, 3], pavilion: [3, 3.5], lift: [3, 2.6], solar: [5.5, 4.4] }[t];
     // the free spot: the point on a 1 m grid furthest from everything already up there
     const taken = R.items.map((i) => i.at || [(i.rect[0] + i.rect[2]) / 2, (i.rect[1] + i.rect[3]) / 2]);
     let best = [(o[0] + o[2]) / 2, (o[1] + o[3]) / 2], bestD = -1;
@@ -1276,7 +1276,9 @@ const CHAT_GUIDE = `You change a Napfold floor plan when the owner asks. Units a
 The plan JSON (below) has: rooms (ground floor; each has rects [x0,y0,x1,y1]), levels (upper floors, same shape), openings (doors and windows: room, side "bottom"|"top"|"left"|"right", at = position along that side, width), settings (roof: {type "gable"|"hip"|"flat", pitch}, looks: {wall: "red"|"buff"|"grey"|"render"|"cladding"|"siding"}), decks, and extras:
 - extras.garden.trees: [[x, y, height]], extras.garden.shrubs: [[x, y, size about 0.6 to 1.5]], extras.garden.beds: [[x0, y0, x1, y1]] flower beds. Keep plants at least 1 m outside the walls (the outer box is given) and off the decks.
 - extras.balconies: [{level (1 = first upper floor), side, at, width, depth}]; extras.awnings: [{side, at, width, depth, z}] over the ground floor.
-- extras.roof: {rail: true|false|"deck", deck: [x0,y0,x1,y1], items: [{type "umbrella"|"grill"|"firepit"|"hvac" (an AC unit), at:[x,y]} or {type "planter"|"turf" (a lawn or dog patch)|"pavilion"|"lift" (the lift overrun or stair head, about 3 x 2.6 m), rect:[x0,y0,x1,y1]}]} for a flat roof.
+- extras.roof: {rail: true|false|"deck", deck: [x0,y0,x1,y1], items: [{type "umbrella"|"grill"|"firepit"|"hvac" (an AC unit), at:[x,y]} or {type "planter"|"turf" (a lawn or dog patch)|"pavilion" (a glass stair or lift house)|"lift" (the lift overrun or stair head, about 3 x 2.6 m)|"solar" (a block of solar panels), rect:[x0,y0,x1,y1]}]} for a flat roof.
+- extras.chamfer: [{corner "bottom-right"|"bottom-left"|"top-right"|"top-left", a (metres cut along x), b (along y), balconies}]: a corner cut on the diagonal.
+- extras.signs: [{side, at, z0, z1, text}]: a tall blade sign standing out from the wall.
 - extras.site.ramp: {side, at, width (about 3.5), length (about 8)}: a ramp down to an underground garage beside that wall (one only). A door to the outside is an opening {id, type "door", room, side, at, width 0.9}.
 - extras.awnings items may carry "sign": short text for a sign board on the awning's front edge.
 - A new storey: copy the top level with a new id and name. Fewer storeys: remove levels from the end.

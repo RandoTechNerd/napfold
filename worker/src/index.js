@@ -566,11 +566,14 @@ Return JSON only, no other text:
  "garage": {"wall": name, "where": 0 to 1} or null      (a parking or garage entrance for cars),
  "sign": {"text": the building's name as written, "vertical": true if it is a tall sign running up the wall, "wall": name, "where": 0 to 1} or null,
  "trees": [{"wall": name, "where": 0 to 1}]   (street trees in front of the building, one entry per tree),
- "corner": {"walls": [two wall names], "balcony": true | false} or null   (a corner cut back or set in rather than square, often with a big balcony in it),
+ "corner": {"walls": [two wall names], "balcony": true | false} or null   (a corner cut off on the diagonal, a short slanted wall where two walls would meet, often with balconies on it),
  "slope": {"wall": name, "drop": metres the ground falls along that wall (0.5 to 6), "lowEnd": "left" | "right"} or null,
- "roofItems": list of what stands on the roof: "glass_lift" (a glass lift or stair house), "lift" (a plain lift overrun), "dog_patch", "fire_table", "lounge" (seating or tables), "umbrella", "planter", "hvac" (air-conditioning units),
+ "facade": [{"wall": name, "windowsPerFloor": number of windows on one typical upper floor of that wall, NOT counting balcony doors, "balconiesPerFloor": number of balconies on one typical upper floor of that wall, "balconyDoors": "sliding" | "hinged" | null, "windowShape": "tall" | "square" | "wide" | null}]   (one entry for every wall a picture shows clearly),
+ "roofItems": list of what stands on the roof: "glass_lift" (a glass lift or stair house), "lift" (a plain lift overrun), "dog_patch", "fire_table", "lounge" (seating or tables), "umbrella", "planter", "hvac" (air-conditioning units), "solar" (solar panels),
  "seen": two or three short sentences: what you saw and in which picture,
  "sure": "low" | "medium" | "high"}
+
+Windows and doors matter most: the model is drawn from these counts. For every wall you can see, count across ONE whole upper floor from one end to the other: each window, and each balcony with its door (an apartment usually has both: a door out to its balcony AND windows beside it; do not mistake balcony doors for windows or leave the windows out). Count each wall in every picture that shows it, and if two pictures disagree, look again and give the count the clearest picture supports.
 
 Street photos can show other buildings too: the building is the one the camera faces, in the middle. If a picture plainly shows a different building from the others, leave it out and say so in "seen". Aerial photos can be years old: if one shows the site still being built, ignore it for the roof.`;
 
@@ -587,7 +590,8 @@ function details(r) {
     groundFloor: r.groundFloor === "commercial" || r.groundFloor === "residential" ? r.groundFloor : null,
     entrance: spot(r.entrance), garage: spot(r.garage), sign, corner, slope,
     trees: (Array.isArray(r.trees) ? r.trees : []).map(spot).filter(Boolean).slice(0, 12),
-    roofItems: (Array.isArray(r.roofItems) ? r.roofItems : []).filter((t) => ["glass_lift", "lift", "dog_patch", "fire_table", "lounge", "umbrella", "planter", "hvac"].includes(t)).slice(0, 12),
+    facade: (Array.isArray(r.facade) ? r.facade : []).filter((f) => f && w(f.wall)).map((f) => ({ wall: f.wall, windowsPerFloor: Math.min(30, Math.max(0, Math.round(Number(f.windowsPerFloor) || 0))), balconiesPerFloor: Math.min(20, Math.max(0, Math.round(Number(f.balconiesPerFloor) || 0))), balconyDoors: f.balconyDoors === "hinged" ? "hinged" : f.balconyDoors === "sliding" ? "sliding" : null, windowShape: ["tall", "square", "wide"].includes(f.windowShape) ? f.windowShape : null })).slice(0, 4),
+    roofItems: (Array.isArray(r.roofItems) ? r.roofItems : []).filter((t) => ["glass_lift", "lift", "dog_patch", "fire_table", "lounge", "umbrella", "planter", "hvac", "solar"].includes(t)).slice(0, 12),
   };
 }
 async function look(req, env, cors, fail, okOrigin, pass) {
@@ -682,12 +686,25 @@ async function look(req, env, cors, fail, okOrigin, pass) {
   let read = null;
   try { read = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)); } catch {}
   if (!up?.ok || !read) { await count(ipN, allN); return fail(502, "The photo check did not answer. Try again in a minute."); }
+  // a second look: the same pictures, the first reading, and a request to check every count and position against them
+  if (read && up?.ok) {
+    const check = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST", headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
+      body: JSON.stringify({ model: ALLOWED_MODELS[0], max_tokens: 2500, messages: [{ role: "user", content: [...content.slice(0, -1), { type: "text", text: `${LOOK_PROMPT}
+
+A first reading of these pictures is below. Check it picture by picture: recount the windows, balconies and balcony doors on every floor of every wall you can see, look again at the entrance, the sign, the trees, the corner and the roof, and correct anything wrong or missing. Return the corrected JSON only, in the same format.
+
+${JSON.stringify(read)}` }] }] }),
+    }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    const t2 = (check?.content || []).filter((c) => c.type === "text").map((c) => c.text).join(" ");
+    try { const again = JSON.parse(t2.slice(t2.indexOf("{"), t2.lastIndexOf("}") + 1)); if (again && typeof again === "object") read = { ...read, ...again, checked: true }; } catch {}
+  }
   const one = (v, list) => (list.includes(v) ? v : null), yn = (v) => (typeof v === "boolean" ? v : null);
   const out = {
     read: { storeys: Number.isInteger(read.storeys) && read.storeys > 0 && read.storeys <= 60 ? read.storeys : null, roof: one(read.roof, ["flat", "gable", "hip"]),
       terrace: yn(read.terrace), balconies: yn(read.balconies), balconySide: one(read.balconySide, ["front", "back", "side", "several"]), awnings: yn(read.awnings),
       wall: one(read.wall, ["red", "buff", "grey", "render", "cladding", "siding"]), seen: String(read.seen || "").slice(0, 900), sure: one(read.sure, ["low", "medium", "high"]) || "low",
-      ...details(read) },
+      ...details(read), checked: !!read.checked },
     aerial: aerial && `data:${aerial.mime};base64,${aerial.data}`, aerialOutline,
     street: street.map(({ thumb, link, by, at, wall }) => ({ thumb, link, by, at, wall })),
     used: { aerial: !!aerial, street: street.length, photos: photos.length },
