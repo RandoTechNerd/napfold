@@ -145,7 +145,7 @@ export function elevationsSVG(M, { neighbours = false } = {}) {
   const parts = buildScene(M, { view: "full", furnish: false });
   const o = M.outer, span = Math.max(o[2] - o[0], o[3] - o[1]) + 1;
   // the tallest thing drawn, not just the roof: a rooftop pavilion or a rail stands above it and would run off the sheet
-  const top = Math.max(...parts.filter((p) => !["furniture", "floors", "fittings"].includes(p.group) && p.group !== "site").flatMap((p) => (p.verts || [p.max]).map((v) => v[2])), (M.levels || [M]).at(-1).z + M.S.ceiling);
+  const top = Math.max(...parts.filter((p) => !["furniture", "floors", "fittings"].includes(p.group) && p.group !== "site").flatMap((p) => (p.verts || (p.max ? [p.max] : [])).map((v) => v[2])), (M.levels || [M]).at(-1).z + M.S.ceiling);
   const cellW = 140, cellH = 125;
   const sc = [50, 75, 100, 125, 150, 200].find((s) => span * (1000 / s) <= cellW - 40 && (top + 0.6) * (1000 / s) <= cellH - 22) || 250;
   const k = 1000 / sc;
