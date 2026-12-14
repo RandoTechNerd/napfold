@@ -44,6 +44,16 @@
   select.btn { padding:0 8px; }
   main { display:grid; grid-template-columns: 360px 1fr; gap:16px; padding:14px 20px; height:calc(100vh - 53px); }
   .col { display:flex; flex-direction:column; gap:14px; min-height:0; }
+  .credit3d { position:absolute; right:8px; bottom:6px; z-index:4; padding:1px 7px; font-size:11px; color:#333; background:rgba(255,255,255,.8); border-radius:6px; pointer-events:none; }
+  .walkhud { position:absolute; left:50%; bottom:14px; transform:translateX(-50%); z-index:6; display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center; justify-content:center; max-width:calc(100% - 24px); padding:8px 12px; background:rgba(255,255,255,.94); border:1px solid var(--line); border-radius:12px; box-shadow:0 8px 24px -10px rgba(11,29,63,.4); font-size:13px; }
+  .walkhud span { color:var(--dim); flex:1 1 220px; } .walkhud.brief:not(:hover) span { display:none; } .walkhud select { max-width:220px; }
+  #p-3d.walking .bar3d, #p-3d.walking .pickchip { display:none; } #p-3d.walking #view3d { cursor:grab; }
+  #chat { position:sticky; bottom:12px; z-index:2; box-shadow:0 8px 24px -12px rgba(11,29,63,.3); }
+  #chat-log { max-height:min(220px, 28vh); overflow-y:auto; display:flex; flex-direction:column; gap:6px; margin:6px 0 8px; font-size:14px; }
+  #chat-log .msg { padding:7px 10px; border-radius:10px; line-height:1.35; max-width:92%; white-space:pre-wrap; overflow-wrap:anywhere; }
+  #chat-log .bot { background:var(--line); align-self:flex-start; } #chat-log .me { background:var(--acc); color:#fff; align-self:flex-end; }
+  #chat-log .bot.busy { opacity:.7; } #chat-log .msg a { color:inherit; }
+  #chat-form { display:flex; gap:6px; align-items:flex-end; } #chat-form textarea { flex:1; min-width:0; resize:vertical; background:var(--bg); border:1px solid var(--line); border-radius:var(--r); padding:7px 8px; font-size:14px; }
   .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px; }
   .card h2 { font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); margin:0 0 10px; font-weight:600; }
   #sketch img { width:100%; max-height:24vh; object-fit:contain; border-radius:6px; display:block; background:#fff; }
@@ -211,6 +221,11 @@
   @media (prefers-reduced-motion: reduce) { #site-map.busy .ring, #site-steps li.now::before { animation:none; } #site-map.busy .ring { opacity:.6; transform:scale(.5); } }
   #site-prev { margin:12px 0 6px; }
   #site-dlg .site-has { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; margin:4px 0 10px; font-size:14px; color:var(--dim); } #site-dlg .site-has label { display:flex; gap:6px; align-items:center; color:var(--text); cursor:pointer; } #site-prev svg { display:block; width:100%; height:auto; border-radius:8px; }
+  #site-dlg .site-conf, #site-dlg .site-alt { min-width:0; margin:0 0 8px; padding:10px 12px; border:1px solid var(--line2); border-radius:10px; }
+  #site-dlg .site-conf { border-color:var(--acc); } #site-dlg .site-alt { display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--dim); } #site-dlg .site-alt .inl { display:flex; gap:8px; }
+  #site-dlg .site-conf .site-has { margin:10px 0 6px; } #site-dlg .site-conf .lk-row .dim { font-size:13px; color:var(--dim); flex:1; min-width:200px; }
+  #site-dlg i.src { font-style:normal; font-size:11px; padding:1px 6px; border-radius:9px; background:var(--line); color:var(--dim); } #site-dlg i.src:empty { display:none; } #site-dlg i.src.guess { background:#fdf0d5; color:#8a5a00; }
+  #site-shots img { cursor:zoom-in; } #site-zoom { position:relative; margin:6px 0; } #site-zoom img { display:block; width:100%; height:auto; border-radius:8px; cursor:zoom-out; } #site-zoom svg { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; } #site-zoom figcaption { font-size:12px; color:var(--dim); }
   #site-dlg .site-look { min-width:0; overflow:hidden; margin:4px 0 8px; padding:10px 12px; border:1px solid var(--line2); border-radius:10px; }
   #site-dlg .lk-head { display:flex; flex-direction:column; gap:2px; font-size:14px; } #site-dlg .lk-head span, #site-dlg .lk-tip, #site-files { color:var(--dim); font-size:13px; }
   #site-dlg .lk-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0 4px; }
@@ -418,6 +433,8 @@
   <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></symbol>
   <symbol id="i-blender" viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7z"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></symbol>
+  <symbol id="i-walk" viewBox="0 0 24 24"><circle cx="13" cy="4" r="2"/><path d="m9 21 3-7 3 3v4"/><path d="M7 12l3-4h4l3 4"/><path d="m12 8-1 6"/></symbol>
+  <symbol id="i-tree" viewBox="0 0 24 24"><path d="M12 22v-6"/><path d="M12 16c-4 0-7-2.5-7-6a7 7 0 0 1 14 0c0 3.5-3 6-7 6z"/></symbol>
   <symbol id="i-umbrella" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 18 0z"/><path d="M12 3v1M12 12v6.5a2 2 0 0 1-4 0"/></symbol>
   <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7.5" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/></symbol>
   <symbol id="i-sheet" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h8M12 13v8"/></symbol>
@@ -468,6 +485,10 @@
   <div class="col">
     <div class="card" id="sketch"><h2>Sketch</h2><img id="sketch-img" alt="hand sketch"></div>
     <div class="card" id="walk"><h2>Walkthrough</h2><div id="q"></div><div id="answered" class="answered"></div></div>
+    <div class="card" id="chat"><h2>Change it</h2>
+      <div id="chat-log" aria-live="polite"><div class="msg bot">Tell me what to change: "make it 4 storeys", "add three trees along the back", "a flower bed by the front door", "balconies on the left side". Every change can be undone.</div></div>
+      <form id="chat-form"><textarea id="chat-in" rows="2" placeholder="What should change?"></textarea><button class="btn primary" id="chat-send" type="submit">Send</button></form>
+    </div>
   </div>
   <div class="right">
     <div class="tabs">
@@ -504,19 +525,24 @@
     </div>
     <div class="pane" id="p-3d">
       <div id="view3d"></div>
+      <div class="credit3d hide" id="groundcredit"></div>
+      <div class="walkhud hide" id="walkhud" role="status"><b>Walking inside</b><span>Drag to look round. W A S D or the arrow keys to walk (Shift to hurry). Double-click a floor or doorway to go there.</span><select class="btn" id="walk-room" aria-label="Go to a room"></select><button class="btn primary" id="walk-exit" type="button">Done</button></div>
       <div class="pickchip hide" id="pickchip" role="status"><b id="pick-n"></b><span id="pick-s"></span><button class="btn" id="pick-del">Remove</button><button class="btn" id="pick-x">Done</button></div>
       <div class="bar3d">
         <div class="seg" id="viewseg"><button data-v="full" class="on" title="Whole house"><svg class="i"><use href="#i-roof"/></svg>Roof on</button><button data-v="open" title="Look in from above"><svg class="i"><use href="#i-open"/></svg>Roof off</button><button data-v="cut" title="Slice like a floor plan"><svg class="i"><use href="#i-cut"/></svg>Cut</button></div>
+        <button class="btn" id="walk-btn" title="Walk inside: step into the rooms at eye height" style="height:34px"><svg class="i"><use href="#i-walk"/></svg><span class="lf">Walk inside</span></button>
         <div class="seg hide" id="phaseseg" title="The house as it is, or with the addition"><button data-p="existing"><span class="lf">As it is</span><span class="ls">Now</span></button><button data-p="new" class="on"><span class="lf">With addition</span><span class="ls">New</span></button></div>
         <div class="seg hide" id="levelseg" title="Which floor to look into"></div>
         <label class="chip hide" id="levelpick" title="Which floor to look into"><svg class="i"><use href="#i-layers"/></svg><b id="levelpick-v">G</b><svg class="i chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg><select id="levelsel" aria-label="Floor"></select></label>
         <label class="chip hide" id="cutchip"><svg class="i"><use href="#i-cut"/></svg><input type="range" id="cuth" min="0.3" max="2.4" step="0.05" value="1.2" aria-label="Cut height"><span id="cutv">1.20 m</span></label>
         <div class="menuwrap"><button class="btn icon" id="looks-btn" title="Looks: walls and roof" aria-haspopup="menu" aria-expanded="false" style="height:34px;width:34px"><svg class="i"><use href="#i-palette"/></svg></button><div class="menu hide drop" id="looks-menu" role="menu"></div></div>
         <div class="menuwrap hide" id="roofwrap"><button class="btn" id="roof-btn" title="The roof terrace: add, move and remove things" aria-haspopup="menu" aria-expanded="false" style="height:34px"><svg class="i"><use href="#i-umbrella"/></svg><span class="lf">Rooftop</span></button><div class="menu hide drop" id="roof-menu" role="menu"></div></div>
+        <div class="menuwrap" id="gardenwrap"><button class="btn" id="garden-btn" title="The garden: add trees, shrubs and flower beds, then drag them where you want them" aria-haspopup="menu" aria-expanded="false" style="height:34px"><svg class="i"><use href="#i-tree"/></svg><span class="lf">Garden</span></button><div class="menu hide drop" id="garden-menu" role="menu"></div></div>
         <button class="btn" id="photo-btn" title="Make a photoreal picture of this view with Gemini" style="height:34px"><svg class="i"><use href="#i-camera"/></svg>Photo</button>
         <button class="btn icon toggle on" id="furn" title="Furniture" aria-pressed="true" style="height:34px;width:34px"><svg class="i"><use href="#i-sofa"/></svg></button>
         <span class="sp"></span>
         <div class="chip summary" id="summary" title="Floor area inside the walls"></div>
+        <label class="chip hide" id="groundwrap" title="The ground round the site"><select id="groundsel" aria-label="Ground" style="border:0;background:transparent;font:inherit;color:inherit;max-width:130px"><option value="drawn">Drawn streets</option><option value="map">Street map</option><option value="aerial">Aerial photo</option></select></label>
         <label class="chip" title="Background round the site"><select id="bgsel" aria-label="Background" style="border:0;background:transparent;font:inherit;color:inherit;max-width:130px"><option value="">No background</option><option value="demo/layers/back-0.jpg">Park</option><option value="demo/layers/back-1.jpg">Suburb at dusk</option><option value="demo/layers/back-2.jpg">Coast</option></select></label>
         <label class="chip" title="Time of day"><svg class="i"><use href="#i-sun"/></svg><input type="range" id="sun" min="0.05" max="0.95" step="0.01" value="0.35" aria-label="Sun"></label>
       </div>
@@ -619,16 +645,26 @@
   <div id="site-prev" class="hide"></div>
   <div id="site-pick" class="hide">
     <div class="site-look">
-      <div class="lk-head"><b>Check it from photos</b><span>The map has the outline. Photos show the rest: storeys, roof, a roof terrace, balconies.</span></div>
-      <div class="lk-row"><label class="btn" for="site-photos">Add your street photos</label><input type="file" id="site-photos" accept="image/*" multiple hidden><button class="btn primary" id="site-look" type="button">Read the building</button><span id="site-files" class="dim"></span></div>
-      <div class="lk-tip">Your own photos of the front give the most accurate building (up to 4). Without them it uses the aerial photo (US) and street photos near you, when there are any. Photos are read once and not kept.</div>
+      <div class="lk-head"><b>Photos of it</b><span id="site-look-state">The map has the outline. Photos show the rest.</span></div>
       <div id="site-shots" class="hide"></div>
+      <div id="site-zoom" class="hide"></div>
       <div id="site-read" class="hide"></div>
+      <div class="lk-row"><label class="btn" for="site-photos">Add your own photos</label><input type="file" id="site-photos" accept="image/*" multiple hidden><button class="btn" id="site-look" type="button">Read again</button><span id="site-files" class="dim"></span></div>
+      <div class="lk-tip">Your own photos of the front give the most accurate building (up to 4). Photos are read once and never kept.</div>
     </div>
-    <div class="site-has"><span>It has</span><label><input type="number" id="site-storeys" min="1" max="60" step="1"> storeys</label><label><input type="checkbox" id="site-terrace"> a roof terrace</label><label><input type="checkbox" id="site-balc"> balconies</label></div>
-    <button class="btn choice" id="site-keep" type="button"><b>Keep it</b><small>The building there becomes your plan: one open space per floor, ready to add on to or draw rooms in.</small></button>
-    <div class="btn choice"><b>Clear it and build new</b><small>The old building is marked to be demolished, and a plan goes where it stood.</small>
-      <span class="inl"><select class="btn" id="site-plan"></select><button class="btn primary" id="site-place" type="button">Put it here</button></span></div>
+    <div class="site-conf">
+      <div class="lk-head"><b>What Napfold will build</b><span>Check these and change anything that is wrong. Where it says guess, nothing showed it: fix it, or leave the best guess.</span></div>
+      <div class="site-has">
+        <label><input type="number" id="site-storeys" min="1" max="60" step="1"> storeys <i class="src" id="src-storeys"></i></label>
+        <label>Roof <select class="btn" id="site-roof"><option value="flat">flat</option><option value="gable">gable</option><option value="hip">hip</option></select> <i class="src" id="src-roof"></i></label>
+        <label>Walls <select class="btn" id="site-wall"><option value="red">red brick</option><option value="buff">buff brick</option><option value="grey">grey brick</option><option value="render">pale render</option><option value="cladding">timber cladding</option><option value="siding">siding</option></select> <i class="src" id="src-wall"></i></label>
+        <label><input type="checkbox" id="site-terrace"> a roof terrace <i class="src" id="src-terrace"></i></label>
+        <label><input type="checkbox" id="site-balc"> balconies <i class="src" id="src-balc"></i></label>
+      </div>
+      <div class="lk-row"><button class="btn primary" id="site-keep" type="button">Build it</button><span class="dim">A new plan of the building as it stands: one open space per floor, ready to draw rooms in or add on to.</span></div>
+    </div>
+    <div class="site-alt"><span>Or put a different plan here (the old building is marked to be demolished):</span>
+      <span class="inl"><select class="btn" id="site-plan"></select><button class="btn" id="site-place" type="button">Put it here</button></span></div>
   </div>
   <div class="row"><button class="btn" id="site-cancel" type="button">Close</button></div>
 </dialog>
@@ -752,6 +788,7 @@ $("plan-pick").onchange = (e) => loadPlan(e.target.value);
 
 // ---------- build everything from the plan + answers ----------
 const viewer = createViewer($("view3d"));
+if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) window.__viewer = viewer;   // local testing only
 
 // ---------- editor ----------
 let editLevel = 0, undo = [];
@@ -916,6 +953,7 @@ function rebuild(reframe = false) {
 function show3d(reframe) {
   const M = out.model;
   viewer.show(buildScene(M, { view, cutH, furnish: furnOn, level, curtains: true, weather: !CLASSIC }), { facade: M.envEdges, floors: (M.levels || [M]).map((L) => ({ env: L.env, z0: L.z || 0, z1: (L.z || 0) + (L.wallH ?? M.S.ceiling) })), region: M.S.region, looks: M.S.looks || {} });
+  syncGround();
   const FL = (M.levels || [M])[Math.min(level ?? 0, (M.levels || [M]).length - 1)];
   const us = M.S.region === "us";
   const area = (a) => (us ? `${Math.round(a * 10.7639)} sq ft` : `${a.toFixed(1)} m²`);
@@ -1071,6 +1109,7 @@ function stdLeft() { return out.questions.filter((q) => answers[q.id] === undefi
 
 // ---------- 3D controls ----------
 function setView(v) {
+  if (viewer.walking()) viewer.walkExit();
   view = v;
   document.querySelectorAll("#viewseg button").forEach((x) => x.classList.toggle("on", x.dataset.v === v));
   $("cutchip").classList.toggle("hide", view !== "cut");
@@ -1121,7 +1160,7 @@ looksMenu.onclick = (e) => {
 };
 document.addEventListener("click", () => { looksMenu.classList.add("hide"); looksBtn.setAttribute("aria-expanded", false); });
 // ---------- moving things in the 3D view: the trees, and what stands on the roof terrace ----------
-const ROOF_ITEMS = { umbrella: "Umbrella", grill: "Grill", firepit: "Fire pit", planter: "Planter", turf: "Lawn patch", pavilion: "Pavilion" };
+const ROOF_ITEMS = { umbrella: "Umbrella", grill: "Grill", firepit: "Fire pit", planter: "Planter", turf: "Lawn patch", pavilion: "Pavilion", hvac: "AC unit", lift: "Lift overrun" };
 const r2 = (v) => Math.round(v * 20) / 20;
 const clonePlan = (p) => JSON.parse(JSON.stringify(p));
 // a flat top roof can carry a terrace (it shows with the roof on)
@@ -1144,12 +1183,16 @@ function keepOnRoof(it) {
   it.rect = [r2(x0), r2(y0), r2(x0 + w), r2(y0 + d)];
 }
 // the garden's own trees become the plan's the first time one is moved or removed, so the rest stay where they are
+// ... and the same for the shrubs; flower beds the owner added live in plan.extras.garden.beds
 function treesOf(plan, info) {
   if (info.src === "site") return plan.extras.site.trees;
   const g = ((plan.extras ||= {}).garden ||= {});
+  if (info.src === "bed") return (g.beds ||= []);
+  if (info.src === "shrub") { if (!Array.isArray(g.shrubs)) g.shrubs = viewer.autoShrubs().map((t) => [...t]); return g.shrubs; }
   if (!Array.isArray(g.trees)) g.trees = viewer.autoTrees().map((t) => [...t]);
   return g.trees;
 }
+const pickName = (info) => info.kind === "tree" ? { shrub: "Shrub", bed: "Flower bed" }[info.src] || "Tree" : ROOF_ITEMS[info.type];
 let picked = null;
 function pickNone() { picked = null; $("pickchip").classList.add("hide"); viewer.select(null); }
 function removePicked() {
@@ -1158,24 +1201,25 @@ function removePicked() {
   if (info.kind === "tree") treesOf(plan, info).splice(info.i, 1);
   else roofOf(plan).items.splice(info.k, 1);
   pickNone();
-  commitEdit(plan, `${info.kind === "tree" ? "Tree" : ROOF_ITEMS[info.type]} removed. Ctrl+Z brings it back.`);
+  commitEdit(plan, `${pickName(info)} removed. Ctrl+Z brings it back.`);
 }
 viewer.setPicker({
   onMove(info, dx, dy) {
     const plan = clonePlan(base);
-    if (info.kind === "tree") { const t = treesOf(plan, info)[info.i]; if (!t) return; t[0] = r2(t[0] + dx); t[1] = r2(t[1] + dy); }
+    if (info.kind === "tree" && info.src === "bed") { const b = treesOf(plan, info)[info.i]; if (!b) return; for (let j = 0; j < 4; j++) b[j] = r2(b[j] + (j % 2 ? dy : dx)); }
+    else if (info.kind === "tree") { const t = treesOf(plan, info)[info.i]; if (!t) return; t[0] = r2(t[0] + dx); t[1] = r2(t[1] + dy); }
     else {
       const it = roofOf(plan).items[info.k]; if (!it) return;
       if (it.at) it.at = [it.at[0] + dx, it.at[1] + dy]; else it.rect = [it.rect[0] + dx, it.rect[1] + dy, it.rect[2] + dx, it.rect[3] + dy];
       keepOnRoof(it);
     }
     pickNone();
-    commitEdit(plan, `${info.kind === "tree" ? "Tree" : ROOF_ITEMS[info.type]} moved. Ctrl+Z puts it back.`);
+    commitEdit(plan, `${pickName(info)} moved. Ctrl+Z puts it back.`);
   },
   onSelect(info) {
     picked = info;
     if (!info) { $("pickchip").classList.add("hide"); return; }
-    $("pick-n").textContent = info.kind === "tree" ? "Tree" : ROOF_ITEMS[info.type];
+    $("pick-n").textContent = pickName(info);
     $("pick-s").textContent = info.kind === "tree" ? "Drag it to move it" : "On the roof. Drag it to move it";
     $("pickchip").classList.remove("hide");
   },
@@ -1188,8 +1232,8 @@ const tickSVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stro
 function renderRoofMenu() {
   const R = base.extras?.roof, deck = !!R?.deck, rail = R ? R.rail !== false : false, items = R?.items || [];
   const tick = (on) => `<span class="tick ${on ? "on" : ""}">${on ? tickSVG : ""}</span>`;
-  const add = Object.entries(ROOF_ITEMS).filter(([t]) => t !== "pavilion" || !items.some((i) => i.type === "pavilion"))
-    .map(([t, n]) => `<button role="menuitem" data-add="${t}" class="sw"><i style="background:${{ umbrella: "#1f4fd8", grill: "#3a3f47", firepit: "#c2643a", planter: "#7a6a52", turf: "#6fae4f", pavilion: "#bcd6ee" }[t]}"></i>${n}</button>`).join("");
+  const add = Object.entries(ROOF_ITEMS).filter(([t]) => (t !== "pavilion" && t !== "lift") || !items.some((i) => i.type === t))
+    .map(([t, n]) => `<button role="menuitem" data-add="${t}" class="sw"><i style="background:${{ umbrella: "#1f4fd8", grill: "#3a3f47", firepit: "#c2643a", planter: "#7a6a52", turf: "#6fae4f", pavilion: "#bcd6ee", hvac: "#d9dde2", lift: "#ece7dc" }[t]}"></i>${n}</button>`).join("");
   roofMenu.innerHTML = `<h4>Roof terrace</h4>
     <button role="menuitemcheckbox" aria-checked="${deck}" data-tog="deck">${tick(deck)}<span><b>Timber deck</b></span></button>
     <button role="menuitemcheckbox" aria-checked="${rail}" data-tog="rail">${tick(rail)}<span><b>Glass railing</b></span></button>
@@ -1208,7 +1252,7 @@ roofMenu.onclick = (e) => {
   if (b.dataset.tog === "deck") { if (R.deck) delete R.deck; else R.deck = [r2(o[0] + 0.1), r2(o[1] + 0.1), r2(o[2] - 0.1), r2(o[3] - 0.1)]; commitEdit(plan); }
   else if (b.dataset.tog === "rail") { R.rail = R.rail === false; commitEdit(plan); }
   else if (b.dataset.add) {
-    const t = b.dataset.add, size = { planter: [0.5, 2.5], turf: [3, 3], pavilion: [3, 3.5] }[t];
+    const t = b.dataset.add, size = { planter: [0.5, 2.5], turf: [3, 3], pavilion: [3, 3.5], lift: [3, 2.6] }[t];
     // the free spot: the point on a 1 m grid furthest from everything already up there
     const taken = R.items.map((i) => i.at || [(i.rect[0] + i.rect[2]) / 2, (i.rect[1] + i.rect[3]) / 2]);
     let best = [(o[0] + o[2]) / 2, (o[1] + o[3]) / 2], bestD = -1;
@@ -1223,6 +1267,125 @@ roofMenu.onclick = (e) => {
   renderRoofMenu();
 };
 document.addEventListener("click", () => { roofMenu.classList.add("hide"); roofBtn.setAttribute("aria-expanded", false); });
+// ---------- the chat: changes by asking ("add three trees along the back"), on the reader's model ----------
+// The plan goes with the request (minus the mapped neighbourhood, which stays as it is); the model answers with a short
+// reply and JSON Patch edits, which are applied as one undoable change. No access: it says how to get it.
+const chatLog = $("chat-log"), chatHist = [];
+function chatSay(text, who = "bot", html = false) { const d = document.createElement("div"); d.className = "msg " + who; if (html) d.innerHTML = text; else d.textContent = text; chatLog.append(d); chatLog.scrollTop = chatLog.scrollHeight; return d; }
+const CHAT_GUIDE = `You change a Napfold floor plan when the owner asks. Units are metres. x runs to the right, y up the page; the bottom of the plan (low y) is the front, the street side.
+The plan JSON (below) has: rooms (ground floor; each has rects [x0,y0,x1,y1]), levels (upper floors, same shape), openings (doors and windows: room, side "bottom"|"top"|"left"|"right", at = position along that side, width), settings (roof: {type "gable"|"hip"|"flat", pitch}, looks: {wall: "red"|"buff"|"grey"|"render"|"cladding"|"siding"}), decks, and extras:
+- extras.garden.trees: [[x, y, height]], extras.garden.shrubs: [[x, y, size about 0.6 to 1.5]], extras.garden.beds: [[x0, y0, x1, y1]] flower beds. Keep plants at least 1 m outside the walls (the outer box is given) and off the decks.
+- extras.balconies: [{level (1 = first upper floor), side, at, width, depth}]; extras.awnings: [{side, at, width, depth, z}] over the ground floor.
+- extras.roof: {rail: true|false|"deck", deck: [x0,y0,x1,y1], items: [{type "umbrella"|"grill"|"firepit"|"hvac" (an AC unit), at:[x,y]} or {type "planter"|"turf" (a lawn or dog patch)|"pavilion"|"lift" (the lift overrun or stair head, about 3 x 2.6 m), rect:[x0,y0,x1,y1]}]} for a flat roof.
+- extras.site.ramp: {side, at, width (about 3.5), length (about 8)}: a ramp down to an underground garage beside that wall (one only). A door to the outside is an opening {id, type "door", room, side, at, width 0.9}.
+- extras.awnings items may carry "sign": short text for a sign board on the awning's front edge.
+- A new storey: copy the top level with a new id and name. Fewer storeys: remove levels from the end.
+Answer with JSON only: {"reply": one or two plain sentences saying what you changed (or why you could not), "ops": [JSON Patch operations (RFC 6902: add, replace, remove; "-" appends to an array) on the plan]}.
+Make only the change asked for. If the request is unclear, ask one short question in "reply" with "ops": []. Never put an address in the plan.`;
+function applyPatch(doc, ops) {
+  const parts = (p) => p.split("/").slice(1).map((k) => k.replace(/~1/g, "/").replace(/~0/g, "~"));
+  for (const op of ops) {
+    const ks = parts(String(op.path || "")); if (!ks.length) throw new Error("A change had no path.");
+    let o = doc;
+    for (let i = 0; i < ks.length - 1; i++) { const k = Array.isArray(o) ? +ks[i] : ks[i]; if (o[k] == null && op.op === "add") o[k] = /^\d+$/.test(ks[i + 1]) || ks[i + 1] === "-" ? [] : {}; o = o[k]; if (o == null) throw new Error(`No ${op.path} in the plan.`); }
+    const last = ks.at(-1);
+    if (Array.isArray(o)) {
+      const i = last === "-" ? o.length : +last;
+      if (op.op === "add") o.splice(i, 0, op.value); else if (op.op === "replace") o[i] = op.value; else if (op.op === "remove") o.splice(i, 1); else throw new Error("Unknown change: " + op.op);
+    } else if (op.op === "add" || op.op === "replace") o[last] = op.value; else if (op.op === "remove") delete o[last]; else throw new Error("Unknown change: " + op.op);
+  }
+  return doc;
+}
+$("chat-in").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("chat-form").requestSubmit(); } });
+$("chat-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const ask = $("chat-in").value.trim(); if (!ask) return;
+  const key = localStorage.getItem(KEY), proxy = proxyURL() || "https://api.napfold.com", local = localModel();
+  chatSay(ask, "me"); $("chat-in").value = "";
+  if (!local && !key && !getPass()) {
+    chatSay(`Changes by chat need the demo access code or your own Claude API key. For a code, email <a href="mailto:RandoTechNerd@gmail.com">RandoTechNerd@gmail.com</a>. <button class="linkbtn" type="button" data-unlock>Enter a code</button> or <button class="linkbtn" type="button" data-keys>add your key</button>. Meanwhile the Garden and Rooftop menus and Edit work without one.`, "bot", true);
+    return;
+  }
+  if (!base) { chatSay("Open a plan first."); return; }
+  const busy = chatSay("Working on it...", "bot busy"); $("chat-send").disabled = true;
+  try {
+    const { default: Anthropic } = local ? {} : await import("@anthropic-ai/sdk");
+    const client = local ? (await import("./src/local.js")).localClient(local)
+      : key ? new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true })
+      : new Anthropic({ apiKey: "via-proxy", baseURL: proxy, dangerouslyAllowBrowser: true, defaultHeaders: { "x-fpl-read": crypto.randomUUID(), "x-napfold-token": getPass() } });
+    // the garden's own trees and shrubs become the plan's, so the model sees and edits the real lists
+    const plan = clonePlan(base), G = ((plan.extras ||= {}).garden ||= {});
+    if (!Array.isArray(G.trees)) G.trees = viewer.autoTrees().map((t) => [...t]);
+    if (!Array.isArray(G.shrubs)) G.shrubs = viewer.autoShrubs().map((t) => [...t]);
+    const sent = clonePlan(plan); if (sent.extras?.site) sent.extras.site = { trees: sent.extras.site.trees || [], note: "the mapped neighbourhood: read-only" };
+    const o = out.model.outer;
+    const msg = await client.messages.stream({ model: (await import("./src/read.js")).MODEL, max_tokens: 16000, system: CHAT_GUIDE,
+      messages: [...chatHist.slice(-6), { role: "user", content: `The outer walls' box: [${o.map((v) => Math.round(v * 100) / 100).join(", ")}]. Storeys: ${(plan.levels || []).length + 1}.\n\nThe plan:\n${JSON.stringify(sent)}\n\nThe owner asks: ${ask}` }] }).finalMessage();
+    const text = (msg.content || []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
+    const ans = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+    const ops = Array.isArray(ans.ops) ? ans.ops : [];
+    busy.remove();
+    if (ops.length) {
+      const next = applyPatch(plan, ops);
+      try { commitEdit(next, "Changed from the chat. Ctrl+Z undoes it."); }
+      catch (err) { doUndo(); throw new Error("That change did not build (" + (err.message || err) + "), so it was undone."); }
+    }
+    chatSay(String(ans.reply || (ops.length ? "Done." : "Nothing changed.")));
+    chatHist.push({ role: "user", content: ask }, { role: "assistant", content: String(ans.reply || "") });
+  } catch (err) {
+    busy.remove();
+    const m = err?.error?.error?.message || err?.message || String(err);
+    chatSay(/access code|401/.test(m) ? "The access code has run out. Enter it again (the lock, top right), or email RandoTechNerd@gmail.com for one." : /429|today/.test(m) ? m : "That did not work: " + m);
+  } finally { $("chat-send").disabled = false; }
+};
+chatLog.addEventListener("click", (e) => { if (e.target.closest("[data-unlock]")) askUnlock(); if (e.target.closest("[data-keys]")) $("key-btn")?.click(); });
+
+// ---------- walking inside: step into a room at eye height ----------
+// Every room on every floor, by name; the place to stand is the middle of the room's biggest rectangle
+function walkRooms() {
+  const M = out.model, Ls = M.levels || [M], names = [base.groundName || "Ground floor", ...(base.levels || []).map((l) => l.name)];
+  return Ls.flatMap((L, li) => (L.rooms || []).map((rm) => {
+    const r = [...rm.rects].sort((a, b) => (b[2] - b[0]) * (b[3] - b[1]) - (a[2] - a[0]) * (a[3] - a[1]))[0];
+    return { id: rm.id, li, label: (Ls.length > 1 ? (names[li] || `Floor ${li + 1}`) + ": " : "") + (rm.name || "Room"), x: (r[0] + r[2]) / 2, y: (r[1] + r[3]) / 2, z: L.z || 0 };
+  }));
+}
+let walkTip = 0;
+function walkTo(rm) { viewer.walkEnter({ x: rm.x, y: rm.y, z: rm.z, heading: 0 }, walkDone); }
+function walkDone() { $("p-3d").classList.remove("walking"); $("walkhud").classList.add("hide"); }
+$("walk-btn").onclick = () => {
+  if (view !== "full") setView("full");
+  pickNone();
+  const list = walkRooms(); if (!list.length) { toast("This plan has no rooms to walk into yet.", true); return; }
+  // start where you would come in: the room with the front door, else the biggest room on the ground floor
+  const door = (base.openings || []).find((o) => o.type === "entry");
+  const first = list.find((r) => r.li === 0 && door && r.id === door.room) || list.filter((r) => r.li === 0)[0] || list[0];
+  $("walk-room").innerHTML = list.map((r, i) => `<option value="${i}" ${r === first ? "selected" : ""}>${esc(r.label)}</option>`).join("");
+  $("walk-room").onchange = () => { walkTo(list[+$("walk-room").value]); $("walk-room").blur(); };
+  $("p-3d").classList.add("walking"); $("walkhud").classList.remove("hide", "brief");
+  // the how-to folds away after a few seconds, leaving the room list and Done (hover the bar to see it again)
+  clearTimeout(walkTip); walkTip = setTimeout(() => $("walkhud").classList.add("brief"), 7000);
+  walkTo(first);
+};
+$("walk-exit").onclick = () => viewer.walkExit();
+
+// the garden menu: add a tree, a shrub or a flower bed beside the house, then drag it into place (or ask in the chat)
+const GARDEN = { tree: ["Tree", "#4f7f37"], shrub: ["Shrub", "#5d8a3c"], bed: ["Flower bed", "#d94f70"] };
+const gardenMenu = $("garden-menu"), gardenBtn = $("garden-btn");
+function renderGardenMenu() {
+  gardenMenu.innerHTML = `<h4>Add to the garden</h4><div class="swatches">${Object.entries(GARDEN).map(([t, [n, c]]) => `<button role="menuitem" data-add="${t}" class="sw"><i style="background:${c}"></i>${n}</button>`).join("")}</div>
+    <p class="note" style="margin:8px 4px 2px">It goes in beside the house: drag it where you want it. Click any tree, shrub or bed to remove it. Or describe it in the chat ("a row of shrubs along the front").</p>`;
+}
+gardenBtn.onclick = (e) => { e.stopPropagation(); const on = gardenMenu.classList.contains("hide"); if (on) renderGardenMenu(); gardenMenu.classList.toggle("hide", !on); gardenBtn.setAttribute("aria-expanded", on); };
+gardenMenu.onclick = (e) => {
+  e.stopPropagation();
+  const b = e.target.closest("button[data-add]"); if (!b) return;
+  const t = b.dataset.add, plan = clonePlan(base), o = out.model.outer, list = treesOf(plan, { kind: "tree", src: t === "tree" ? "auto" : t });
+  // in front of the house, a little further along for each one already added there
+  const n = list.length, x = r2(o[0] + 1.5 + (n % 6) * 2), y = r2(o[1] - (t === "tree" ? 5 : 2.2) - Math.floor(n / 6) * 2);
+  list.push(t === "bed" ? [x - 1, y - 0.5, x + 1, y + 0.5].map(r2) : t === "shrub" ? [x, y, 0.9] : [x, y, 4.5]);
+  commitEdit(plan, `${GARDEN[t][0]} added in front of the house. Drag it where you want it.`);
+};
+document.addEventListener("click", () => { gardenMenu.classList.add("hide"); gardenBtn.setAttribute("aria-expanded", false); });
 function toast(t, bad = false) { const d = Object.assign(document.createElement("div"), { className: "toast" + (bad ? " bad" : ""), textContent: t }); document.body.append(d); setTimeout(() => d.remove(), bad ? 3500 : 2400); }
 const EXPORTS = {
   png: async () => download(`${stem()}-${view}.png`, await (await fetch(viewer.snapshot(2))).blob()),
@@ -1578,7 +1741,7 @@ $("np-site-btn").onclick = () => { $("new-dlg").close(); openSite(); };
 function openSite() {
   siteRes = null; $("site-status").textContent = ""; $("site-prev").classList.add("hide"); $("site-pick").classList.add("hide");
   sitePick = null; showSugg([]); $("site-map").classList.add("hide"); $("site-steps").classList.add("hide");
-  siteLook = null; $("site-photos").value = ""; $("site-files").textContent = ""; $("site-shots").classList.add("hide"); $("site-read").classList.add("hide");
+  siteLook = null; lookRun++; $("site-photos").value = ""; $("site-files").textContent = ""; $("site-shots").classList.add("hide"); $("site-read").classList.add("hide"); $("site-zoom").classList.add("hide");
   const plans = [["@here", `This plan (${base?.name || "open now"})`], ...SAMPLES.map(([id, n]) => [id, n]), ...Object.entries(myPlans).filter(([id]) => !SAMPLES.some(([x]) => x === id) && id !== current).map(([id, p]) => [id, p.name]), ["@sketch", "A sketch I read next"]];
   $("site-plan").innerHTML = plans.map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join("");
   $("site-dlg").showModal(); $("site-addr").focus();
@@ -1636,15 +1799,15 @@ function showFound() {
   const S = siteMod, st = $("site-status");
   $("site-prev").innerHTML = S.previewSVG(siteRes, 520, 300); $("site-prev").classList.remove("hide"); $("site-pick").classList.remove("hide");
   const b = siteRes.building, g = siteRes.ground;
-  $("site-storeys").value = siteLook?.read?.storeys || S.storeysFor(siteRes);
+  setGuesses();
   st.className = "note";
-  st.textContent = `Found it: your building in blue, ${siteRes.others.length} round it in grey. Not the right one? Click yours on the map. ${b.storeys ? b.storeys + " storeys" : `Storeys not mapped (${/^(apartments|residential|dormitory|hotel|office|commercial|hospital|university|college)$/.test(b.kind || "") ? "4 assumed for flats or offices" : "2 assumed for a house"})`}. ` +
-    (g ? `Ground from ${g.source}.` : "No ground heights came back, so it starts level.") + ` Then keep it, or put your own plan there. ${siteRes.attribution}`;
+  st.textContent = `Found it: your building in blue, ${siteRes.others.length} round it in grey. Not the right one? Click yours on the map. ${b.storeys ? b.storeys + " storeys on the map" : "The map does not say how many storeys"}. ` +
+    (g ? `Ground from ${g.source}.` : "No ground heights came back, so it starts level.") + ` ${siteRes.attribution}`;
 }
 let siteMod = null;
 $("site-prev").onclick = (e) => {
   const r = e.target.closest("rect[data-i]"); if (!r || !siteRes || !siteMod) return;
-  siteRes = siteMod.pickBuilding(siteRes, +r.dataset.i); siteLook = null; $("site-shots").classList.add("hide"); $("site-read").classList.add("hide"); showFound();
+  siteRes = siteMod.pickBuilding(siteRes, +r.dataset.i); siteLook = null; $("site-shots").classList.add("hide"); $("site-read").classList.add("hide"); showFound(); runLook();
 };
 $("site-go").onclick = async () => {
   const addr = $("site-addr").value.trim(), st = $("site-status");
@@ -1669,23 +1832,79 @@ $("site-go").onclick = async () => {
     try { siteRes = await S.lookupSite(addr, { proxy, pass: getPass(), pick }); } finally { clearTimeout(later); }
     steps.go(3); showFound(); steps.end();
     $("site-map").classList.add("hide"); $("site-map").classList.remove("busy");
+    runLook();
   } catch (e) {
     steps.stop(); $("site-map").classList.remove("busy");
     st.className = "err"; st.textContent = e.message || String(e);
     if (/access code/.test(e.message || "")) { localStorage.removeItem(PASS); showLock(); }
   } finally { $("site-go").disabled = false; }
 };
-async function addPlan(plan) { const id = "local:" + Date.now(); myPlans[id] = plan; store.set("fpl-plans", myPlans); $("site-dlg").close(); await loadPlan(id); }
-// the building from photos: suggestions only, put into the boxes above for the owner to check
-let siteLook = null;
-$("site-photos").onchange = () => { const n = $("site-photos").files.length; $("site-files").textContent = n ? `${Math.min(n, 4)} photo${n > 1 ? "s" : ""} ready${n > 4 ? " (the first 4 are used)" : ""}` : ""; };
-$("site-look").onclick = async () => {
+async function addPlan(plan) {
+  const id = "local:" + Date.now();
+  // a plan from an address: the street map and (US) the aerial photo round it, kept on this device only, so the 3D
+  // ground can show the real streets, sidewalks and alleys (Ground menu in 3D). Best effort: the plan opens either way.
+  const at = plan.extras?.site?.at;
+  if (at && siteRes?.look && getPass()) {
+    $("site-status").className = "note"; $("site-status").textContent = "Laying the street map and the aerial photo round it...";
+    const [S, P] = await Promise.all([import("./src/site.js"), import("./src/props3d.js")]), got = {};
+    await Promise.all(["map", "aerial"].map(async (kind) => {
+      try { const g = await S.groundPicture(siteRes, at, { proxy: proxyURL() || "https://api.napfold.com", pass: getPass(), kind }); await P.saveBlob(id, "ground-" + kind, g.blob); got[kind] = g; } catch {}
+    }));
+    const kinds = Object.keys(got);
+    if (kinds.length) plan.extras.site.ground = { rect: got[kinds[0]].rect, kinds, use: got.map ? "map" : kinds[0], credits: Object.fromEntries(kinds.map((k) => [k, got[k].credit])) };
+  }
+  myPlans[id] = plan; store.set("fpl-plans", myPlans); $("site-dlg").close(); await loadPlan(id);
+}
+// the ground round an address: drawn streets, the street map or the aerial photo (pictures kept on this device)
+const groundURLs = new Map();
+async function syncGround() {
+  const G = base?.extras?.site?.ground, use = G?.use || "drawn", sel = $("groundsel");
+  $("groundwrap").classList.toggle("hide", !G);
+  if (G) { for (const o of sel.options) o.disabled = o.value !== "drawn" && !G.kinds.includes(o.value); sel.value = use; }
+  const credit = $("groundcredit");
+  if (!G || use === "drawn") { viewer.setGroundMap(null); credit.classList.add("hide"); return; }
+  const key = current + "|" + use, id = current;
+  let url = groundURLs.get(key);
+  if (!url) {
+    const b = await (await import("./src/props3d.js")).loadBlob(id, "ground-" + use).catch(() => null);
+    if (id !== current) return;
+    if (!b) { viewer.setGroundMap(null); credit.textContent = "The map ground is kept on the device it was made on: look the address up again here to see it."; credit.classList.remove("hide"); return; }
+    url = URL.createObjectURL(b); groundURLs.set(key, url);
+  }
+  viewer.setGroundMap({ url, rect: G.rect, key });
+  credit.textContent = G.credits?.[use] || ""; credit.classList.toggle("hide", !credit.textContent);
+}
+$("groundsel").onchange = () => {
+  const plan = clonePlan(base); plan.extras.site.ground.use = $("groundsel").value;
+  commitEdit(plan, { drawn: "Ground: the streets drawn from the map", map: "Ground: the street map", aerial: "Ground: the aerial photo" }[$("groundsel").value]);
+};
+// the building from photos, run as soon as the site is found: suggestions only, put into the "What Napfold will build"
+// boxes, each marked where it came from (photos, the map, or a guess) for the owner to check
+let siteLook = null, lookRun = 0;
+const SRC = { photos: "from photos", map: "from the map", guess: "guess", you: "" };
+const setSrc = (k, v) => { const e = $("src-" + k); e.textContent = SRC[v]; e.classList.toggle("guess", v === "guess"); };
+function setGuesses() {
+  const G = siteMod.siteGuess(siteRes);
+  $("site-storeys").value = G.storeys; setSrc("storeys", G.mapped ? "map" : "guess");
+  $("site-roof").value = G.roof; setSrc("roof", "guess");
+  $("site-wall").value = G.wall; setSrc("wall", "guess");
+  $("site-terrace").checked = false; setSrc("terrace", "guess");
+  $("site-balc").checked = false; setSrc("balc", "guess");
+}
+for (const [id, k] of [["site-storeys", "storeys"], ["site-roof", "roof"], ["site-wall", "wall"], ["site-terrace", "terrace"], ["site-balc", "balc"]]) $(id).addEventListener("input", () => setSrc(k, "you"));
+$("site-photos").onchange = () => { const n = $("site-photos").files.length; $("site-files").textContent = n ? `${Math.min(n, 4)} photo${n > 1 ? "s" : ""}${n > 4 ? " (the first 4 are used)" : ""}` : ""; if (n) runLook(); };
+$("site-look").onclick = () => runLook();
+// click a photo to see it big; click the big one to close it
+$("site-shots").onclick = (e) => { const f = e.target.closest("figure"); if (!f) return; const z = $("site-zoom"); z.innerHTML = f.outerHTML; z.classList.remove("hide"); };
+$("site-zoom").onclick = (e) => { if (e.target.closest("a")) return; $("site-zoom").classList.add("hide"); };
+async function runLook() {
   if (!siteRes) return;
-  const st = $("site-status"), btn = $("site-look"), files = $("site-photos").files;
-  btn.disabled = true; const was = btn.textContent; btn.textContent = files.length ? "Reading your photos..." : "Finding photos of it...";
+  const run = ++lookRun, st = $("site-look-state"), btn = $("site-look"), files = $("site-photos").files;
+  btn.disabled = true; st.textContent = files.length ? "Reading your photos..." : "Finding photos of it from above and from the street..."; $("site-zoom").classList.add("hide");
   try {
-    const S = await import("./src/site.js");
-    const d = siteLook = await S.lookBuilding(siteRes, { proxy: proxyURL() || "https://api.napfold.com", pass: getPass(), files });
+    const d = await siteMod.lookBuilding(siteRes, { proxy: proxyURL() || "https://api.napfold.com", pass: getPass(), files });
+    if (run !== lookRun) return;
+    siteLook = d;
     const shots = [];
     if (d.aerial) {
       const pts = (d.aerialOutline || []).map((p) => p.join(",")).join(" ");
@@ -1694,23 +1913,28 @@ $("site-look").onclick = async () => {
     for (const s2 of d.street || []) shots.push(`<figure><img src="${esc(s2.thumb)}" alt="Street photo near the building" referrerpolicy="no-referrer"><figcaption><a href="${esc(s2.link)}" target="_blank" rel="noopener">${esc(s2.by)}${s2.at ? ", " + esc(s2.at) : ""}, Mapillary, CC BY-SA</a></figcaption></figure>`);
     for (const f of [...files].slice(0, 4)) shots.push(`<figure><img src="${URL.createObjectURL(f)}" alt="Your photo"><figcaption>Your photo</figcaption></figure>`);
     $("site-shots").innerHTML = shots.join(""); $("site-shots").classList.toggle("hide", !shots.length);
-    const R = d.read, said = [];
-    if (R.storeys) { $("site-storeys").value = R.storeys; said.push(`${R.storeys} storeys`); }
-    if (R.roof) said.push(`a ${R.roof} roof`);
-    if (R.terrace != null) { $("site-terrace").checked = R.terrace; said.push(R.terrace ? "a roof terrace" : "no roof terrace"); }
-    if (R.balconies != null) { $("site-balc").checked = R.balconies; said.push(R.balconies ? `balconies${R.balconySide && R.balconySide !== "front" ? ` (${R.balconySide}; Napfold puts them on the street side, move them in Edit)` : ""}` : "no balconies"); }
-    if (R.awnings) said.push("awnings over the ground floor");
-    if (R.wall) said.push({ red: "red brick", buff: "buff brick", grey: "grey brick", render: "pale render", cladding: "timber cladding", siding: "siding" }[R.wall] + " walls");
-    $("site-read").innerHTML = `<div><b>From the photos (${esc(R.sure)} confidence):</b> ${said.length ? esc(said.join(", ")) : "nothing it could be sure of"}. The boxes below are set to match: change anything that is wrong.</div>` +
-      (R.seen ? `<div class="seen">${esc(R.seen)}</div>` : "") + (d.credits ? `<div class="seen">${esc(d.credits)}</div>` : "");
-    $("site-read").classList.remove("hide");
-  } catch (e) { st.className = "err"; st.textContent = e.message || String(e); if (/access code/.test(e.message || "")) { localStorage.removeItem(PASS); showLock(); } }
-  finally { btn.disabled = false; btn.textContent = was; }
-};
+    const R = d.read;
+    if (R.storeys) { $("site-storeys").value = R.storeys; setSrc("storeys", "photos"); }
+    if (R.roof) { $("site-roof").value = R.roof; setSrc("roof", "photos"); }
+    if (R.wall) { $("site-wall").value = R.wall; setSrc("wall", "photos"); }
+    if (R.terrace != null) { $("site-terrace").checked = R.terrace; setSrc("terrace", "photos"); }
+    if (R.balconies != null) { $("site-balc").checked = R.balconies; setSrc("balc", "photos"); }
+    const n = shots.length;
+    st.textContent = `${n} photo${n === 1 ? "" : "s"} read (${R.sure} confidence). Click one to see it big.`;
+    $("site-read").innerHTML = (R.seen ? `<div class="seen">${esc(R.seen)}</div>` : "") +
+      (R.balconies && R.balconySide && R.balconySide !== "front" ? `<div class="seen">Balconies are on ${esc(R.balconySide === "several" ? "more than one side" : "the " + R.balconySide)}: Napfold puts them on the street side; move them in Edit.</div>` : "") +
+      (R.awnings ? `<div class="seen">It has awnings over the ground floor: add them in Edit if you want them in the model.</div>` : "") +
+      (d.credits ? `<div class="seen">${esc(d.credits)}</div>` : "");
+    $("site-read").classList.toggle("hide", !$("site-read").innerHTML);
+  } catch (e) {
+    if (run !== lookRun) return;
+    st.textContent = (e.message || String(e)) + " The boxes below keep the map's best guesses.";
+    if (/access code/.test(e.message || "")) { localStorage.removeItem(PASS); showLock(); }
+  } finally { if (run === lookRun) btn.disabled = false; }
+}
 $("site-keep").onclick = async () => {
   if (!siteRes) return;
-  const R = siteLook?.read || {};
-  try { const S = await import("./src/site.js"); await addPlan(S.existingPlan(siteRes, { terrace: $("site-terrace").checked, balconies: $("site-balc").checked, storeys: +$("site-storeys").value || 0, roof: R.roof, wall: R.wall })); toast("Started from the building that is there now"); }
+  try { const S = await import("./src/site.js"); await addPlan(S.existingPlan(siteRes, { terrace: $("site-terrace").checked, balconies: $("site-balc").checked, storeys: +$("site-storeys").value || 0, roof: $("site-roof").value, wall: $("site-wall").value })); toast("Built from the building that is there now"); }
   catch (e) { $("site-status").className = "err"; $("site-status").textContent = e.message || String(e); }
 };
 $("site-place").onclick = async () => {

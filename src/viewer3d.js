@@ -113,6 +113,30 @@ export function createViewer(el) {
   ground.receiveShadow = true;
   ground.name = "Ground";
   scene.add(ground);
+  // zoomed right out, the site is a little world: the lawn sits on a rounded dome of earth and rock, so the edge of
+  // the ground reads as made on purpose rather than a disc in empty sky. Built in the ground's own flat coordinates
+  // (x, y across, z up) as its child; its top rim follows a sloping site's edge. Under the ground, so unseen from above.
+  let lastM = null, globe = null;
+  function makeGlobe(R, H) {
+    if (globe) { ground.remove(globe); globe.geometry.dispose(); globe.material.dispose(); }
+    const A = 96, K = 18, depth = R * 0.42, pos = [], col = [], idx = [], rnd = (i) => { const x = Math.sin(i * 12.9898) * 43758.5453; return x - Math.floor(x); };
+    for (let k = 0; k <= K; k++) {
+      const t = (k / K) * (Math.PI / 2), rr = R * Math.cos(t);
+      for (let a = 0; a <= A; a++) {
+        const ang = (a / A) * Math.PI * 2, x = rr * Math.cos(ang), y = rr * Math.sin(ang);
+        const top = H ? H(R * Math.cos(ang), R * Math.sin(ang)) : 0;
+        // a lip of turf, then soil, then rock further down, with a little speckle
+        pos.push(x, y, top * (1 - k / K) - 0.02 - depth * Math.sin(t) - (k ? 0.6 : 0));
+        const f = k / K, n = (rnd(k * 131 + a) - 0.5) * 0.08;
+        const c = k === 0 ? [0.2, 0.3, 0.12] : f < 0.3 ? [0.24 + n, 0.15 + n, 0.09 + n] : [0.3 + n - f * 0.1, 0.27 + n - f * 0.1, 0.24 + n - f * 0.08];
+        col.push(...c);
+      }
+    }
+    for (let k = 0; k < K; k++) for (let a = 0; a < A; a++) { const i = k * (A + 1) + a, j = i + A + 1; idx.push(i, j, i + 1, i + 1, j, j + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+    globe = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide, emissive: new THREE.Color("#1c1712"), emissiveIntensity: 0.4 }));
+    globe.name = "Ground_globe"; ground.add(globe);
+  }
 
   // the house lives in a z-up group turned to three's y-up world
   const house = new THREE.Group();
@@ -151,6 +175,8 @@ export function createViewer(el) {
     // a real site's neighbours can stand further out than the picture background: move the background out past them
     const f = backdropFit();
     if (backdropURL && (Math.abs(f.R - backdropR) > 1 || f.c.distanceTo(backdropC) > 1)) setBackdrop(backdropURL);
+    if (walk) walk.solids = solids();
+    hideDrawn();
   }
 
   // floating room names (shown when the roof is off): a canvas label per room, always facing the camera
@@ -224,7 +250,12 @@ export function createViewer(el) {
     garden = M ? buildGarden(M, { leafTexture }) : null;
     // a city site is paved to the edge; everywhere else, lawn
     // (a city site is also paved further out, 125 m, so the map's streets never run off the edge of the ground)
-    const paved = pavedSite = !!M?.plan.extras?.site?.paved, GR = paved ? 125 : 60;
+    lastM = M;
+    // the lot: 60 m of lawn inside a picture background; with none, a wider 100 m (there is no picture to meet), so
+    // the edge is further off; a city site is paved out to 125 m
+    const paved = pavedSite = !!M?.plan.extras?.site?.paved, GR = paved ? 125 : backdropURL ? 60 : 100;
+    const lr = lawnMat.map && (lawnMat.userData.rep ??= lawnMat.map.repeat.clone());
+    if (lr) for (const t of [lawnMat.map, lawnMat.bumpMap]) t?.repeat.copy(lr).multiplyScalar(GR / 60);
     if (paved !== !!ground.userData.paved) { ground.material = paved ? (PAVED ??= pavedMaterial(125)) : lawnMat; ground.userData.paved = paved; }
     if (garden) scene.add(garden);
     // a ramp down to a garage needs a hole in the grass
@@ -244,9 +275,10 @@ export function createViewer(el) {
       for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) + GR) / (2 * GR), (uv.getY(i) + GR) / (2 * GR));
       ground.geometry = g;
     }
+    makeGlobe(GR, H && !holes.length ? H : null);
       if (backdropURL) { const f = backdropFit(); if (Math.abs(f.R - backdropR) > 1 || f.c.distanceTo(backdropC) > 1) setBackdrop(backdropURL); }
   }
-  renderer.setAnimationLoop(() => { garden?.userData.tick?.(clock.getElapsedTime()); controls.update(); fitDepth(); if (backdrop) backdrop.visible = Math.hypot(camera.position.x - backdropC.x, camera.position.z - backdropC.z) < backdropR * 0.95; draw(); });
+  renderer.setAnimationLoop(() => { garden?.userData.tick?.(clock.getElapsedTime()); if (walk) walkTick(); else { controls.update(); fitDepth(); } if (backdrop) backdrop.visible = Math.hypot(camera.position.x - backdropC.x, camera.position.z - backdropC.z) < backdropR * 0.95; draw(); });
 
   function snapshot(scale = 2) {
     const w = el.clientWidth, h = el.clientHeight;
@@ -331,7 +363,7 @@ export function createViewer(el) {
   // across its own level; a click selects it. The app gets onMove(info, dx, dy) in plan metres and onSelect(info|null).
   let picker = null, drag = null, sel = null, selBox = null, hoverT = 0;
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
-  const ROOFITEM = /^Roof_(umbrella|grill|firepit|planter|turf|pavilion)_(\d+)$/;
+  const ROOFITEM = /^Roof_(umbrella|grill|firepit|planter|turf|pavilion|hvac|lift)_(\d+)$/;
   function infoOf(o) {
     for (let x = o; x && x !== scene; x = x.parent) {
       if (x.userData?.tree) return { kind: "tree", ...x.userData.tree, objs: [x] };
@@ -359,7 +391,7 @@ export function createViewer(el) {
   let down = null;
   cv.addEventListener("pointerdown", (e) => {
     down = { x: e.clientX, y: e.clientY };
-    if (!picker || e.button !== 0) return;
+    if (!picker || walk || e.button !== 0) return;
     const h = hitAt(e);
     if (!h?.info) return;
     e.stopImmediatePropagation(); controls.enabled = false; try { cv.setPointerCapture(e.pointerId); } catch {}
@@ -413,7 +445,10 @@ export function createViewer(el) {
     return { c, R: Math.min(110, Math.max(57, Math.ceil(reach + 12))) };
   }
   async function setBackdrop(url) {
+    const had = !!backdropURL;
     backdropURL = url || null;
+    // the lot is wider with no picture: rebuild the ground when that changes
+    if (had !== !!backdropURL && lastM !== null) setGarden(lastM);
     const f = backdropFit(); backdropR = f.R; backdropC.copy(f.c);
     if (backdrop) { scene.remove(backdrop); backdrop.geometry.dispose(); backdrop.material.map.dispose(); backdrop.material.dispose(); backdrop = null; }
     if (!url) { lawnMat.color.set("#ffffff"); return; }
@@ -425,27 +460,42 @@ export function createViewer(el) {
     // Rows are stretched so the canvas height follows the profile's length, which is how the lathe lays out v.
     const RB = backdropR, R0 = pavedSite ? RB - 40 : Math.min(RB - 23, 45), HB = Math.min(RB, 70) * 0.45, A = 0.42, B = 0.6, Y0 = -0.235;
     const bw = 1024, px = bw / 30, wallH = Math.round(HB * px), ringH = Math.round((RB - R0) * px), bh = wallH + ringH, cv = document.createElement("canvas");
-    cv.width = bw * 4; cv.height = bh; const g = cv.getContext("2d");
-    for (let i = 0; i < 4; i++) {
-      g.save(); if (i % 2) { g.translate(bw * (i + 1), 0); g.scale(-1, 1); } else g.translate(bw * i, 0);
-      g.drawImage(img, 0, 0, img.width, img.height * A, 0, 0, bw, wallH);
-      g.drawImage(img, 0, img.height * A, img.width, img.height * (B - A), 0, wallH, bw, ringH);
-      g.restore();
-    }
+    // four copies round the bowl, each overlapping the one before by a third of its width and faded in across that
+    // overlap: the picture's right end melts into its left end. (Mirrored copies met without a seam but made every
+    // tree and headland at the join into an obvious symmetric double.)
+    const OV = 0.34, step = Math.round(bw * (1 - OV)), tile = document.createElement("canvas"), faded = document.createElement("canvas");
+    tile.width = faded.width = bw; tile.height = faded.height = bh;
+    { const t = tile.getContext("2d"); t.drawImage(img, 0, 0, img.width, img.height * A, 0, 0, bw, wallH); t.drawImage(img, 0, img.height * A, img.width, img.height * (B - A), 0, wallH, bw, ringH); }
+    { const f = faded.getContext("2d"); f.drawImage(tile, 0, 0); f.globalCompositeOperation = "destination-in";
+      const gr = f.createLinearGradient(0, 0, bw * OV, 0); gr.addColorStop(0, "rgba(0,0,0,0)"); gr.addColorStop(1, "rgba(0,0,0,1)"); f.fillStyle = gr; f.fillRect(0, 0, bw, bh); }
+    cv.width = step * 4; cv.height = bh; const g = cv.getContext("2d");
+    g.drawImage(tile, -step, 0);   // the last copy's end, wrapped round to under the first copy's fade
+    for (let i = 0; i < 4; i++) g.drawImage(faded, step * i, 0);
     g.globalCompositeOperation = "destination-out";
     const fade = g.createLinearGradient(0, 0, 0, wallH * 0.45); fade.addColorStop(0, "rgba(0,0,0,1)"); fade.addColorStop(1, "rgba(0,0,0,0)");
     g.fillStyle = fade; g.fillRect(0, 0, cv.width, wallH * 0.45);
     const inner = g.createLinearGradient(0, bh - ringH * 0.7, 0, bh); inner.addColorStop(0, "rgba(0,0,0,0)"); inner.addColorStop(1, "rgba(0,0,0,1)");
     g.fillStyle = inner; g.fillRect(0, bh - ringH * 0.7, cv.width, ringH * 0.7);
     g.globalCompositeOperation = "source-over";
-    // the empty plate's own building slab, paths and roads are grey: on the ground ring they read as stray concrete far
-    // out, so grey pixels there are cleared (softly, by how little colour they have) and our lawn shows through
+    // the picture's grass colour (the average of the green pixels in its lawn rows): our lawn is tinted to it below,
+    // and grey or pale ground on the ring is painted with it
+    const grass = (() => {
+      const sc = document.createElement("canvas"); sc.width = 160; sc.height = 40; const sg = sc.getContext("2d");
+      sg.drawImage(img, 0, img.height * A, img.width, img.height * (B - A), 0, 0, 160, 40);
+      const d = sg.getImageData(0, 0, 160, 40).data, sum = [0, 0, 0]; let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i + 1] >= d[i] && d[i + 1] > d[i + 2] * 1.05) { sum[0] += d[i]; sum[1] += d[i + 1]; sum[2] += d[i + 2]; n++; }
+      return n > 200 ? sum.map((v) => v / n) : null;
+    })();
+    // the empty plate's own building slab, paths, roads, roofs and surf are grey or pale: on the ground ring they read as
+    // stray concrete far out. They are painted over with the picture's grass (softly, by how little colour they have),
+    // not cleared: past the edge of our lawn there is nothing under the ring, and a cleared pixel showed the sky's
+    // colour as a white hole
     {
-      const d = g.getImageData(0, wallH, cv.width, ringH), a = d.data;
+      const gr = grass || [96, 124, 70], d = g.getImageData(0, wallH, cv.width, ringH), a = d.data;
       for (let i = 0; i < a.length; i += 4) {
         const mx = Math.max(a[i], a[i + 1], a[i + 2]), mn = Math.min(a[i], a[i + 1], a[i + 2]), sat = mx ? (mx - mn) / mx : 0;
         const keep = Math.min(1, Math.max(0, (sat - 0.12) / 0.14)) * (a[i + 1] >= a[i + 2] ? 1 : 0.6);
-        a[i + 3] = Math.round(a[i + 3] * keep);
+        for (let c = 0; c < 3; c++) a[i + c] = Math.round(a[i + c] * keep + gr[c] * (1 - keep));
       }
       g.putImageData(d, 0, wallH);
     }
@@ -465,12 +515,8 @@ export function createViewer(el) {
     // our own lawn takes the picture's grass colour, so the two meet without a seam: the average of the green pixels in
     // the picture's lawn rows against our grass texture's own average (both linear)
     {
-      const sc = document.createElement("canvas"); sc.width = 160; sc.height = 40; const sg = sc.getContext("2d");
-      sg.drawImage(img, 0, img.height * A, img.width, img.height * (B - A), 0, 0, 160, 40);
-      const d = sg.getImageData(0, 0, 160, 40).data, sum = [0, 0, 0]; let n = 0;
-      for (let i = 0; i < d.length; i += 4) if (d[i + 1] >= d[i] && d[i + 1] > d[i + 2] * 1.05) { sum[0] += d[i]; sum[1] += d[i + 1]; sum[2] += d[i + 2]; n++; }
-      if (n > 200) {
-        const pic = new THREE.Color().setRGB(sum[0] / n / 255, sum[1] / n / 255, sum[2] / n / 255, THREE.SRGBColorSpace), own = new THREE.Color("#6f8f4e");
+      if (grass) {
+        const pic = new THREE.Color().setRGB(grass[0] / 255, grass[1] / 255, grass[2] / 255, THREE.SRGBColorSpace), own = new THREE.Color("#6f8f4e");
         const k = (a, b) => Math.min(1.5, Math.max(0.45, a / b));
         lawnMat.color.setRGB(k(pic.r, own.r), k(pic.g, own.g), k(pic.b, own.b));
       } else lawnMat.color.set("#ffffff");
@@ -484,5 +530,111 @@ export function createViewer(el) {
     scene.add(backdrop);
   }
 
-  return { draw, setPicker, setBackdrop, select, autoTrees: () => garden?.userData.autoTrees || [], show, frame, setSun, snapshot, depthSnapshot, exportGLB, printMesh, setLabels, setGarden, setProps, three: { scene, camera, renderer, controls, house, composer, gtao } };
+  // ---- the ground as the map draws it: a picture (the street map or the aerial photo round an address, made by the
+  // page) laid on the ground over rect [x0, y0, x1, y1] in plan metres, following the slope, fading out at its edge.
+  // While it shows, the drawn street and path strips and the mapped lawns hide: the picture has them, better.
+  let groundPic = null, groundKey = null;
+  function hideDrawn() { house.traverse((o) => { if (/^Map_(streets|paths|green)/.test(o.name || "")) o.visible = !groundPic; }); }
+  function setGroundMap(m) {
+    if (m && m.key === groundKey && groundPic) { hideDrawn(); return; }
+    if (groundPic) { scene.remove(groundPic); groundPic.geometry.dispose(); groundPic.material.map?.dispose(); groundPic.material.alphaMap?.dispose(); groundPic.material.dispose(); groundPic = null; }
+    groundKey = m?.key || null;
+    if (!m) { hideDrawn(); return; }
+    const [x0, y0, x1, y1] = m.rect, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, N = 72, H = lastM ? heightFn(lastM) : null;
+    const g = new THREE.PlaneGeometry(x1 - x0, y1 - y0, N, N), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i) + cx, y = p.getY(i) + cy; p.setXYZ(i, x, y, (H ? H(x, y) : 0) + 0.025); }
+    g.computeVertexNormals();
+    const tex = new THREE.TextureLoader().load(m.url, () => draw()); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    // the soft edge: solid out to two thirds of the way, then fading to nothing at the square's inscribed circle
+    const a = document.createElement("canvas"); a.width = a.height = 256; const ag = a.getContext("2d"), rg = ag.createRadialGradient(128, 128, 128 * 0.66, 128, 128, 128);
+    rg.addColorStop(0, "#fff"); rg.addColorStop(1, "#000"); ag.fillStyle = rg; ag.fillRect(0, 0, 256, 256);
+    const alpha = new THREE.CanvasTexture(a);
+    groundPic = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, alphaMap: alpha, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    groundPic.rotation.x = -Math.PI / 2; groundPic.position.y = -0.251; groundPic.receiveShadow = true; groundPic.renderOrder = 0; groundPic.name = "Ground_map";
+    scene.add(groundPic); hideDrawn();
+  }
+
+  // ---- walking inside: the camera at eye height in a room. Drag to look round, W A S D or the arrow keys to walk
+  // (Shift to hurry), the wheel steps forward and back, a double-click on a floor goes there (through a doorway, or
+  // up the stairs to another floor). Walls, glass and furniture stop you; the floor under you is followed, so stairs
+  // carry you up and down. Plan coordinates in and out: x right, y up the page, z up.
+  const EYE = 1.6;
+  let walk = null;
+  const walkRay = new THREE.Raycaster(), DOWN = new THREE.Vector3(0, -1, 0);
+  function solids() { const list = []; house.traverse((o) => { if (o.isMesh && o.visible && !/^(Neighbour_|Map_)/.test(o.name)) list.push(o); }); return list; }
+  function floorBelow(p, up = 0.6, reach = 2.5) {
+    walkRay.set(new THREE.Vector3(p.x, p.y + up, p.z), DOWN); walkRay.far = up + reach;
+    const h = walkRay.intersectObjects([...walk.solids, ground], false).find((i) => i.face && i.face.normal.clone().transformDirection(i.object.matrixWorld).y > 0.6);
+    return h ? h.point.y : null;
+  }
+  function blocked(from, dir, dist) {
+    for (const lift of [0.45, 1.1, 1.55]) {
+      walkRay.set(new THREE.Vector3(from.x, from.y - EYE + lift, from.z), dir); walkRay.far = dist + 0.3;
+      const hit = walkRay.intersectObjects(walk.solids, false)[0];
+      if (hit) { walk.hit = `${hit.object.name || hit.object.parent?.name} at ${lift}`; return true; }
+    }
+    return false;
+  }
+  function walkEnter({ x, y, z = 0, heading = 0 }, onExit) {
+    if (walk) walkExit(true);
+    walk = { saved: { pos: camera.position.clone(), target: controls.target.clone(), fov: camera.fov }, yaw: heading, pitch: -0.05, keys: new Set(), last: performance.now(), onExit, solids: solids(), lamp: new THREE.PointLight("#fff2dc", 0.8, 10, 2) };
+    controls.enabled = false; showSel(null); labels.visible = false;
+    camera.fov = 68; camera.near = 0.05; camera.far = 600; camera.updateProjectionMatrix();
+    const p = new THREE.Vector3(x, z, -y), f = floorBelow(p, 0.3, 1.5);
+    camera.position.set(x, (f ?? z) + EYE, -y);
+    walk.lamp.position.set(0, 0.2, 0); camera.add(walk.lamp); if (!camera.parent) scene.add(camera);
+    const el = renderer.domElement, W = walk;
+    W.down = (e) => { if (e.button !== 0) return; W.drag = [e.clientX, e.clientY]; el.setPointerCapture?.(e.pointerId); };
+    W.move = (e) => { if (!W.drag) return; W.yaw -= (e.clientX - W.drag[0]) * 0.0042; W.pitch = Math.max(-1.2, Math.min(1.2, W.pitch - (e.clientY - W.drag[1]) * 0.0042)); W.drag = [e.clientX, e.clientY]; };
+    W.up = () => { W.drag = null; };
+    W.wheel = (e) => { e.preventDefault(); step(e.deltaY < 0 ? 0.6 : -0.6, 0); };
+    W.dbl = (e) => {
+      const r = el.getBoundingClientRect(); walkRay.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera); walkRay.far = 60;
+      const h = walkRay.intersectObjects(W.solids, false)[0]; if (!h) return;
+      const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : new THREE.Vector3(0, 1, 0);
+      // a floor: stand on it; a wall: stop half a metre short of it, on the floor there
+      const to = n.y > 0.6 ? h.point.clone() : h.point.clone().add(new THREE.Vector3(n.x, 0, n.z).normalize().multiplyScalar(0.5));
+      const fy = n.y > 0.6 ? h.point.y : floorBelow(new THREE.Vector3(to.x, camera.position.y - EYE, to.z), 0.6, 2);
+      W.glide = { from: camera.position.clone(), to: new THREE.Vector3(to.x, (fy ?? camera.position.y - EYE) + EYE, to.z), t: 0 };
+    };
+    W.key = (e) => { if (/input|select|textarea/i.test(document.activeElement?.tagName || "")) return; const k = e.key.toLowerCase(); if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"].includes(k)) { e.type === "keydown" ? W.keys.add(k) : W.keys.delete(k); if (k.startsWith("arrow")) e.preventDefault(); } if (e.type === "keydown" && k === "escape") walkExit(); };
+    el.addEventListener("pointerdown", W.down); el.addEventListener("pointermove", W.move); el.addEventListener("pointerup", W.up); el.addEventListener("wheel", W.wheel, { passive: false }); el.addEventListener("dblclick", W.dbl);
+    addEventListener("keydown", W.key); addEventListener("keyup", W.key);
+    walkLook();
+  }
+  function walkLook() { const W = walk, d = new THREE.Vector3(Math.sin(W.yaw) * Math.cos(W.pitch), Math.sin(W.pitch), -Math.cos(W.yaw) * Math.cos(W.pitch)); camera.lookAt(camera.position.clone().add(d)); }
+  // move forward/back (f) and sideways (s) in metres, sliding along a wall rather than stopping dead
+  function step(f, sd) {
+    const W = walk, fw = new THREE.Vector3(Math.sin(W.yaw), 0, -Math.cos(W.yaw)), rt = new THREE.Vector3(Math.cos(W.yaw), 0, Math.sin(W.yaw));
+    const mv = fw.multiplyScalar(f).add(rt.multiplyScalar(sd)); if (mv.lengthSq() < 1e-8) return;
+    for (const m of [mv, new THREE.Vector3(mv.x, 0, 0), new THREE.Vector3(0, 0, mv.z)]) {
+      const L = m.length(); if (L < 1e-5 || blocked(camera.position, m.clone().normalize(), L)) continue;
+      const next = camera.position.clone().add(m), fy = floorBelow(new THREE.Vector3(next.x, camera.position.y - EYE, next.z), 0.5, 1.2);
+      if (fy === null) { walk.hit = "no floor"; continue; }   // no floor there: the edge of a stair well or a balcony
+      camera.position.set(next.x, fy + EYE, next.z); return;
+    }
+  }
+  function walkTick() {
+    const W = walk, now = performance.now(), dt = Math.min(0.05, (now - W.last) / 1000); W.last = now;
+    if (W.glide) { W.glide.t = Math.min(1, W.glide.t + dt * 1.6); const t = W.glide.t, e = t * t * (3 - 2 * t); camera.position.lerpVectors(W.glide.from, W.glide.to, e); if (t >= 1) W.glide = null; }
+    const k = W.keys, sp = (k.has("shift") ? 3 : 1.4) * dt;
+    const f = (k.has("w") || k.has("arrowup") ? 1 : 0) - (k.has("s") || k.has("arrowdown") ? 1 : 0), sd = (k.has("d") ? 1 : 0) - (k.has("a") ? 1 : 0);
+    W.yaw += ((k.has("arrowright") ? 1 : 0) - (k.has("arrowleft") ? 1 : 0)) * dt * 1.6;
+    if ((f || sd) && !W.glide) step(f * sp, sd * sp);
+    walkLook();
+  }
+  function walkExit(quiet = false) {
+    if (!walk) return;
+    const W = walk, el = renderer.domElement; walk = null;
+    el.removeEventListener("pointerdown", W.down); el.removeEventListener("pointermove", W.move); el.removeEventListener("pointerup", W.up); el.removeEventListener("wheel", W.wheel); el.removeEventListener("dblclick", W.dbl);
+    removeEventListener("keydown", W.key); removeEventListener("keyup", W.key);
+    camera.remove(W.lamp); W.lamp.dispose();
+    camera.fov = W.saved.fov; camera.position.copy(W.saved.pos); controls.target.copy(W.saved.target); camera.updateProjectionMatrix();
+    controls.enabled = true; labels.visible = true; controls.update();
+    if (!quiet) W.onExit?.();
+  }
+  // a rebuild while walking (an edit, the furniture switch) gives new meshes to bump into
+  const walkRefresh = () => { if (walk) walk.solids = solids(); };
+
+  return { draw, setGroundMap, walkEnter, walkExit, walkRefresh, walking: () => !!walk, walkInfo: () => walk && { hit: walk.hit, pos: camera.position.toArray().map((v) => +v.toFixed(2)), yaw: walk.yaw }, setPicker, setBackdrop, select, autoTrees: () => garden?.userData.autoTrees || [], autoShrubs: () => garden?.userData.autoShrubs || [], show, frame, setSun, snapshot, depthSnapshot, exportGLB, printMesh, setLabels, setGarden, setProps, three: { scene, camera, renderer, controls, house, composer, gtao } };
 }

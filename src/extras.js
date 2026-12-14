@@ -6,7 +6,7 @@ import { toRects } from "./site.js";
 // plan.extras = {
 //   balconies: [{ level, side: "bottom"|"top"|"left"|"right", at, width, depth }],
 //   awnings:   [{ side, at, width, depth, z, sign }],          z = height of the awning's wall edge above the floor
-//   roof:      { rail: true | "deck", deck: [x0,y0,x1,y1], items: [{ type: "pavilion"|"turf"|"planter", rect }, { type: "umbrella"|"grill"|"firepit", at: [x, y] }] },
+//   roof:      { rail: true | "deck", deck: [x0,y0,x1,y1], items: [{ type: "pavilion"|"turf"|"planter"|"lift", rect }, { type: "umbrella"|"grill"|"firepit"|"hvac", at: [x, y] }] },
 //   site:      { paving: 3, curb: true, trees: [[x, y]], ramp: { side, at, width, length, depth } }
 // }
 // Sides are the faces of the outside walls; `at` runs along that face in plan metres.
@@ -139,6 +139,19 @@ export function extrasParts(M, { levelZ, show, roofZ = null }) {
         // the lift shaft, unless the stair needs the room
         const shaft = [r[0] + 0.1, r[3] - 1.1, r[0] + 1.3, r[3] - 0.1];
         if (!holes.some((q) => q[0] < shaft[2] && q[2] > shaft[0] && q[1] < shaft[3] && q[3] > shaft[1])) parts.push(box(nm, "extras", "Wall_Render", shaft, top, top + h));
+      } else if (it.type === "hvac") {
+        // a packaged air-conditioning unit: a pale steel box on rails, two round fans on top
+        const [x, y] = it.at;
+        for (const dy of [-0.38, 0.38]) parts.push(box(nm, "extras", "Metal_Dark", [x - 0.75, y + dy - 0.04, x + 0.75, y + dy + 0.04], top, top + 0.12));
+        parts.push(box(nm, "extras", "Metal_White", [x - 0.7, y - 0.45, x + 0.7, y + 0.45], top + 0.12, top + 1.05));
+        for (const dx of [-0.33, 0.33]) { parts.push(cyl(nm, "extras", "Metal_Dark", x + dx, y, top + 1.05, 0.26, 0.04)); parts.push(cyl(nm, "extras", "Metal_White", x + dx, y, top + 1.09, 0.05, 0.02)); }
+      } else if (it.type === "lift") {
+        // the lift overrun and stair head: a rendered box with a flat cap and a steel door on its longer side
+        const r = it.rect, h = it.h ?? 3.2;
+        parts.push(box(nm, "extras", "Wall_Render", r, top, top + h));
+        parts.push(box(nm, "extras", "Roof_Membrane", [r[0] - 0.12, r[1] - 0.12, r[2] + 0.12, r[3] + 0.12], top + h, top + h + 0.15));
+        const wide = r[2] - r[0] >= r[3] - r[1], c = wide ? (r[0] + r[2]) / 2 : (r[1] + r[3]) / 2;
+        parts.push(box(nm, "extras", "Metal_Dark", wide ? [c - 0.48, r[1] - 0.04, c + 0.48, r[1]] : [r[0] - 0.04, c - 0.48, r[0], c + 0.48], top, top + 2.1));
       } else if (it.type === "turf") {
         const r = it.rect; parts.push(box(nm, "extras", "Turf", r, top, top + 0.05));
         for (const e of [[r[0] - 0.08, r[1] - 0.08, r[2] + 0.08, r[1]], [r[0] - 0.08, r[3], r[2] + 0.08, r[3] + 0.08], [r[0] - 0.08, r[1], r[0], r[3]], [r[2], r[1], r[2] + 0.08, r[3]]]) parts.push(box(nm, "extras", "Wood_Teak", e, top, top + 0.3));

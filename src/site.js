@@ -42,6 +42,28 @@ export async function lookBuilding(res, { proxy, pass, files = [], signal }) {
   return d;
 }
 
+/** The ground round the site as a picture: the street map, or (US) the aerial photo, `half` metres each way from the
+ *  building, laid out in the plan's own metres. Returns { blob (JPEG), rect [x0, y0, x1, y1] in plan metres, credit }.
+ *  `at` is plan.extras.site.at (where the lookup's frame sits in the plan). The picture stays on the device. */
+export async function groundPicture(res, at, { proxy, pass, kind = "map", half = 90, px = 2048 }) {
+  const r = await fetch(proxy.replace(/\/$/, "") + "/groundmap", { method: "POST", headers: { "content-type": "application/json", "x-napfold-token": pass || "" }, body: JSON.stringify({ look: res.look, kind, half }) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d?.error?.message || `Map ground failed (${r.status})`);
+  const c = Object.assign(document.createElement("canvas"), { width: px, height: px }), g = c.getContext("2d"), k = px / (2 * half);
+  g.fillStyle = "#d9d6cf"; g.fillRect(0, 0, px, px);
+  // plan metres (y up) to canvas pixels (y down), centred on the building
+  const P = ([x, y]) => [(x + half) * k, (half - y) * k];
+  await Promise.all(d.pieces.map(async (p) => {
+    const img = new Image(); img.src = p.img; await img.decode();
+    const [o, u, v] = p.at.map(P);   // where the picture's top-left, top-right and bottom-left corners land
+    g.setTransform((u[0] - o[0]) / p.w, (u[1] - o[1]) / p.w, (v[0] - o[0]) / p.h, (v[1] - o[1]) / p.h, o[0], o[1]);
+    g.drawImage(img, 0, 0, p.w + 0.6, p.h + 0.6);   // a hair over size, so neighbouring tiles leave no seam
+    g.setTransform(1, 0, 0, 1, 0, 0);
+  }));
+  const blob = await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.86));
+  return { blob, rect: [at[0] - half, at[1] - half, at[0] + half, at[1] + half], credit: d.credit };
+}
+
 /** Address suggestions while typing: up to 5 { label, lat, lon, cc, exact } (exact = a house number matched). */
 export async function suggestAddress(q, { proxy, pass, signal }) {
   const r = await fetch(proxy.replace(/\/$/, "") + "/suggest", { method: "POST", signal, headers: { "content-type": "application/json", "x-napfold-token": pass || "" }, body: JSON.stringify({ q }) });
@@ -155,7 +177,7 @@ function siteParts(res) {
   }
   // the ground as the map draws it (streets and paths, trees, green areas), shifted the same way
   const map = { ways: (res.ways || []).map((w) => ({ w: w.w, kind: w.kind, pts: w.pts.map(sh) })), greens: (res.greens || []).map((g) => g.map(sh)), trees: (res.trees || []).map(sh) };
-  return { outline, others: near.filter((o) => o.rect[2] - o.rect[0] > 1 && o.rect[3] - o.rect[1] > 1), storeys: storeysOf(res.building), map };
+  return { outline, others: near.filter((o) => o.rect[2] - o.rect[0] > 1 && o.rect[3] - o.rect[1] > 1), storeys: storeysOf(res.building), map, shift: [-x0, -y0] };
 }
 
 const polyArea = (P) => Math.abs(P.reduce((a, p, i) => a + p[0] * P[(i + 1) % P.length][1] - P[(i + 1) % P.length][0] * p[1], 0)) / 2;
@@ -180,7 +202,7 @@ const overlaps = (a, b, m = 0) => a[0] < b[2] + m && a[2] > b[0] - m && a[1] < b
 
 /** Keep it: the building that stands there, as a plan to add on to. */
 export function existingPlan(res, { terrace = false, balconies = false, storeys: told = 0, roof = null, wall = null } = {}) {
-  const parts = siteParts(res), { outline, others, map } = parts, S = { ...clone(DEFAULT_SETTINGS), region: res.region || "us" };
+  const parts = siteParts(res), { outline, others, map, shift } = parts, S = { ...clone(DEFAULT_SETTINGS), region: res.region || "us" };
   // storeys, roof and walls the owner gave (or confirmed from photos) win over the map's guess
   const storeys = told >= 1 ? Math.min(60, Math.round(told)) : parts.storeys;
   const rects = toRects(outline, S.extWall);
@@ -215,7 +237,7 @@ export function existingPlan(res, { terrace = false, balconies = false, storeys:
     rooms: [room(0)], openings: [{ id: "entry", type: "entry", room: "existing", side: "bottom", at: door, width: S.region === "us" ? 0.914 : 0.838 }, ...windows(0, "existing")],
     fixtures: [], labels: [], questions: [], decks: [], groundName: name(0),
     levels: Array.from({ length: storeys - 1 }, (_, i) => ({ id: `l${i + 1}`, name: name(i + 1), rooms: [room(i + 1)], openings: windows(i + 1, `existing-${i + 1}`), fixtures: [] })),
-    extras: { site: { neighbours: others.map((o) => ({ rect: o.rect, poly: o.poly || undefined, storeys: o.storeys, roof: roofOf(o) })), ...mapOf(map, others, res.building.kind), ...(groundOf(res) || {}), from: "address" } },
+    extras: { site: { neighbours: others.map((o) => ({ rect: o.rect, poly: o.poly || undefined, storeys: o.storeys, roof: roofOf(o) })), ...mapOf(map, others, res.building.kind), ...(groundOf(res) || {}), from: "address", at: shift.map(r2) } },
   };
   // what the map cannot say, the owner can: a roof terrace (a deck with a rail on the biggest flat part of the roof,
   // ready for the Rooftop menu's furniture) and balconies along the street side on every upper floor
@@ -234,7 +256,7 @@ export function existingPlan(res, { terrace = false, balconies = false, storeys:
 
 /** Clear it: put `plan` where the old building stood (centre on centre), old outline marked to be demolished. */
 export function placeOnSite(plan0, res) {
-  const plan = clone(plan0), { outline, others, storeys, map } = siteParts(res);
+  const plan = clone(plan0), { outline, others, storeys, map, shift } = siteParts(res);
   const rs = [plan, ...(plan.levels || [])].flatMap((L) => (L.rooms || []).flatMap((r) => r.rects || []));
   const t = plan.settings?.extWall ?? 0.3;
   const bb = [Math.min(...rs.map((r) => r[0])) - t, Math.min(...rs.map((r) => r[1])) - t, Math.max(...rs.map((r) => r[2])) + t, Math.max(...rs.map((r) => r[3])) + t];
@@ -252,6 +274,7 @@ export function placeOnSite(plan0, res) {
   delete site.lot;   // a lot line drawn round the old plan no longer fits the real site
   const g = groundOf(res); if (g) Object.assign(site, g); else { delete site.terrain; delete site.ground; }
   site.from = "address";
+  site.at = [r2(shift[0] + dx), r2(shift[1] + dy)];   // where the lookup's frame (building centre at 0, 0) sits in the plan
   plan.north = res.north || plan.north;
   site.clash = clash;
   if (res.region) plan.settings = { ...(plan.settings || {}), region: res.region };
@@ -263,6 +286,13 @@ export function placeOnSite(plan0, res) {
 /** For the preview: the outline and the houses round it as a small SVG (plan metres, y up). */
 /** The map's storeys for the building, or the guess used when it has none. */
 export const storeysFor = (res) => storeysOf(res.building);
+
+/** What "Keep it" builds before anyone says otherwise: storeys, roof and walls, and whether the map said the storeys. */
+export function siteGuess(res) {
+  const P = res.building.poly, xs = P.map((p) => p[0]), ys = P.map((p) => p[1]);
+  const roof = roofOf({ kind: res.building.kind, rect: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] });
+  return { storeys: storeysOf(res.building), mapped: !!res.building.storeys, roof, wall: roof === "flat" ? "render" : "red" };
+}
 
 /** The owner says another building on the map is theirs: it becomes the building, the old one a neighbour. */
 export function pickBuilding(res, i) {

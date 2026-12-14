@@ -115,34 +115,53 @@ export function buildGarden(M, opts = {}) {
   const flowerCols = ["#d94f70", "#f2c14e", "#f7f3e8", "#9b6fd1", "#e8743b"].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 }));
   const leafMat = new THREE.MeshStandardMaterial({ name: "Leaves", color: "#4d7a36", roughness: 0.9, flatShading: true });
   const front = M.envEdges.filter((e) => e.axis === "h" && Math.abs(e.c - o[1]) < 1e-3);
-  for (const e of site.keepOut.length ? [] : front) {
+  const leafGeo = new THREE.IcosahedronGeometry(0.12, 0), budGeo = new THREE.IcosahedronGeometry(0.045, 0);
+  // one bed of soil and flowers; rr = its own random numbers, so a moved bed keeps its flowers
+  const bedAt = (bed, rr) => {
+    const b = new THREE.Group(); b.name = "Flower_bed";
+    const m = new THREE.Mesh(new THREE.BoxGeometry(bed[2] - bed[0], 0.08, bed[3] - bed[1]), bedMat);
+    m.position.copy(W((bed[0] + bed[2]) / 2, (bed[1] + bed[3]) / 2, 0.03)); m.receiveShadow = true; b.add(m);
+    keepOut.push(grow(bed, 0.05));
+    const flowers = Math.round((bed[2] - bed[0]) * (bed[3] - bed[1]) * 16);
+    for (let i = 0; i < flowers; i++) {
+      const x = bed[0] + 0.1 + rr() * (bed[2] - bed[0] - 0.2), y = bed[1] + 0.1 + rr() * (bed[3] - bed[1] - 0.2);
+      const leaf = new THREE.Mesh(leafGeo, leafMat); leaf.position.copy(W(x, y, 0.12)); leaf.scale.setScalar(0.7 + rr() * 0.6); leaf.castShadow = true; b.add(leaf);
+      const bud = new THREE.Mesh(budGeo, flowerCols[Math.floor(rr() * flowerCols.length)]); bud.position.copy(W(x + (rr() - 0.5) * 0.1, y + (rr() - 0.5) * 0.1, 0.24 + rr() * 0.08)); b.add(bud);
+    }
+    g.add(b); return b;
+  };
+  for (const e of site.keepOut.length || paved ? [] : front) {
     const bed = [e.a + 0.2, o[1] - 1.0, e.b - 0.2, o[1] - 0.15];
     if (bed[2] - bed[0] < 1) continue;
-    const m = new THREE.Mesh(new THREE.BoxGeometry(bed[2] - bed[0], 0.08, bed[3] - bed[1]), bedMat);
-    m.position.copy(W((bed[0] + bed[2]) / 2, (bed[1] + bed[3]) / 2, 0.03)); m.receiveShadow = true; g.add(m);
-    keepOut.push(grow(bed, 0.05));
-    const flowers = Math.round((bed[2] - bed[0]) * 14);
-    const leafGeo = new THREE.IcosahedronGeometry(0.12, 0), budGeo = new THREE.IcosahedronGeometry(0.045, 0);
-    for (let i = 0; i < flowers; i++) {
-      const x = bed[0] + 0.1 + r() * (bed[2] - bed[0] - 0.2), y = bed[1] + 0.1 + r() * (bed[3] - bed[1] - 0.2);
-      const leaf = new THREE.Mesh(leafGeo, leafMat); leaf.position.copy(W(x, y, 0.12)); leaf.scale.setScalar(0.7 + r() * 0.6); leaf.castShadow = true; g.add(leaf);
-      const bud = new THREE.Mesh(budGeo, flowerCols[Math.floor(r() * flowerCols.length)]); bud.position.copy(W(x + (r() - 0.5) * 0.1, y + (r() - 0.5) * 0.1, 0.24 + r() * 0.08)); g.add(bud);
+    bedAt(bed, r);
+  }
+  // the owner's own beds (plan.extras.garden.beds: [x0, y0, x1, y1] in plan metres), added from the Garden menu or chat
+  (M.plan.extras?.garden?.beds || []).forEach((bed, i) => { bedAt(bed, rnd(7001 + i * 53)).userData.tree = { src: "bed", i }; });
+
+  // ---- shrubs: at the outside corners the first time, then kept in plan.extras.garden.shrubs ([x, y, size in m])
+  // once the owner moves, removes or adds one ----
+  const shrubGeo = new THREE.IcosahedronGeometry(0.45, 1);
+  let shrubs = M.plan.extras?.garden?.shrubs;
+  if (!Array.isArray(shrubs)) {
+    shrubs = [];
+    const corners = new Map();
+    for (const e of M.envEdges) for (const [x, y] of e.axis === "h" ? [[e.a, e.c], [e.b, e.c]] : [[e.c, e.a], [e.c, e.b]]) corners.set(`${x.toFixed(2)},${y.toFixed(2)}`, [x, y]);
+    for (const [x, y] of site.keepOut.length || paved ? [] : corners.values()) {
+      const dx = x < cx ? -0.75 : 0.75, dy = y < cy ? -0.75 : 0.75;
+      const px = x + dx, py = y + dy;
+      if (env.some((e) => px > e[0] - 0.2 && px < e[2] + 0.2 && py > e[1] - 0.2 && py < e[3] + 0.2)) continue;   // an inside corner
+      if ((M.plan.decks || []).some((d) => px > d.rect[0] - 0.4 && px < d.rect[2] + 0.4 && py > d.rect[1] - 0.4 && py < d.rect[3] + 0.4)) continue;
+      shrubs.push([Math.round(px * 100) / 100, Math.round(py * 100) / 100, 0.9]);
     }
   }
-
-  // ---- shrubs at the outside corners ----
-  const shrubGeo = new THREE.IcosahedronGeometry(0.45, 1);
-  const corners = new Map();
-  for (const e of M.envEdges) for (const [x, y] of e.axis === "h" ? [[e.a, e.c], [e.b, e.c]] : [[e.c, e.a], [e.c, e.b]]) corners.set(`${x.toFixed(2)},${y.toFixed(2)}`, [x, y]);
-  for (const [x, y] of site.keepOut.length ? [] : corners.values()) {
-    const dx = x < cx ? -0.75 : 0.75, dy = y < cy ? -0.75 : 0.75;
-    const px = x + dx, py = y + dy;
-    if (env.some((e) => px > e[0] - 0.2 && px < e[2] + 0.2 && py > e[1] - 0.2 && py < e[3] + 0.2)) continue;   // an inside corner
-    if ((M.plan.decks || []).some((d) => px > d.rect[0] - 0.4 && px < d.rect[2] + 0.4 && py > d.rect[1] - 0.4 && py < d.rect[3] + 0.4)) continue;
-    const s = new THREE.Mesh(shrubGeo, leafMat.clone()); s.material.color.offsetHSL((r() - 0.5) * 0.04, 0, (r() - 0.5) * 0.08);
-    s.position.copy(W(px, py, 0.35)); s.scale.set(1 + r() * 0.3, 0.8 + r() * 0.3, 1 + r() * 0.3); s.castShadow = s.receiveShadow = true; g.add(s);
-    keepOut.push([px - 0.6, py - 0.6, px + 0.6, py + 0.6]);
-  }
+  shrubs.forEach(([px, py, size], i) => {
+    const rr = rnd(3001 + i * 71), k = (size || 0.9) / 0.9;
+    const s = new THREE.Mesh(shrubGeo, leafMat.clone()); s.name = "Shrub"; s.material.color.offsetHSL((rr() - 0.5) * 0.04, 0, (rr() - 0.5) * 0.08);
+    s.position.copy(W(px, py, 0.35 * k)); s.scale.set((1 + rr() * 0.3) * k, (0.8 + rr() * 0.3) * k, (1 + rr() * 0.3) * k); s.castShadow = s.receiveShadow = true; g.add(s);
+    s.userData.tree = { src: "shrub", i };
+    keepOut.push([px - 0.6 * k, py - 0.6 * k, px + 0.6 * k, py + 0.6 * k]);
+  });
+  g.userData.autoShrubs = shrubs;
 
   // ---- trees, kept well clear of the house ----
   const trunkMat = new THREE.MeshStandardMaterial({ name: "Bark", color: "#5b4232", roughness: 1 });

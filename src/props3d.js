@@ -20,6 +20,9 @@ const tx = async (mode, fn) => { const d = await db(); return new Promise((ok, b
 export const saveGLB = (planId, id, bytes) => tx("readwrite", (s) => s.put(new Blob([bytes], { type: "model/gltf-binary" }), propKey(planId, id)));
 export const loadGLBBlob = (planId, id) => tx("readonly", (s) => s.get(propKey(planId, id)));
 export const deleteGLB = (planId, id) => tx("readwrite", (s) => s.delete(propKey(planId, id)));
+// other pictures kept with a plan on this device only (the map ground round an address): same store, own keys
+export const saveBlob = (planId, id, blob) => tx("readwrite", (s) => s.put(blob, propKey(planId, "blob:" + id)));
+export const loadBlob = (planId, id) => tx("readonly", (s) => s.get(propKey(planId, "blob:" + id)));
 /** Copy every prop GLB of one plan to another id (a sample plan saved under a new name, a shared copy). */
 export async function copyPlanGLBs(fromId, toId, ids) { for (const id of ids) { const b = await loadGLBBlob(fromId, id); if (b) await saveGLB(toId, id, await b.arrayBuffer()); } }
 

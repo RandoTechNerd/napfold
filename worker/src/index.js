@@ -40,6 +40,7 @@ export default {
     if (req.method === "POST" && url.pathname === "/subscribe") return subscribe(req, env, cors, fail, okOrigin);
     if (req.method === "POST" && url.pathname === "/suggest") return suggest(req, env, cors, fail, okOrigin, await checkPass(req.headers.get("x-napfold-token"), env));
     if (req.method === "POST" && url.pathname === "/site") return site(req, env, cors, fail, okOrigin, await checkPass(req.headers.get("x-napfold-token"), env));
+    if (req.method === "POST" && url.pathname === "/groundmap") return groundMap(req, env, cors, fail, okOrigin, await checkPass(req.headers.get("x-napfold-token"), env));
     if (req.method === "POST" && url.pathname === "/look") return look(req, env, cors, fail, okOrigin, await checkPass(req.headers.get("x-napfold-token"), env));
     if (req.method === "POST" && url.pathname === "/terrain") return terrain(req, env, cors, fail, okOrigin, await checkPass(req.headers.get("x-napfold-token"), env));
     const pass = await checkPass(req.headers.get("x-napfold-token"), env);
@@ -311,31 +312,68 @@ function clipLine(pts, R) {
 }
 
 async function heightsAt(at, us, UA) {
+  // USGS's 1 m lidar point service when it answers quickly (one try, 6 s: it is often slow or down); meanwhile the
+  // AWS terrain tiles (Mapzen terrarium, from the same USGS 3DEP in the US at about 10 m, SRTM elsewhere), which
+  // answer in well under a second; Open-Meteo's 90 m only if both fail
+  const one = async ([la, lo]) => {
+    try {
+      const d = await fetch(`https://epqs.nationalmap.gov/v1/json?x=${lo}&y=${la}&wkid=4326&units=Meters&includeDate=false`, { headers: UA, signal: AbortSignal.timeout(6000) }).then((r) => r.json());
+      const v = Number(d.value); return Number.isFinite(v) && v > -1000 ? v : null;
+    } catch { return null; }
+  };
+  const [lidar, tiles] = await Promise.all([us ? Promise.all(at.map(one)) : null, terrainTiles(at).catch(() => null)]);
+  if (lidar && lidar.every((v) => v !== null)) return { z: lidar, source: "USGS 3DEP (1 m lidar)", resolution: 1 };
+  if (tiles && tiles.every((v) => v !== null)) return { z: tiles, source: us ? "USGS 3DEP via AWS Terrain Tiles (about 10 m)" : "AWS Terrain Tiles (SRTM, about 30 m)", resolution: us ? 10 : 30 };
   const z = new Array(at.length).fill(null);
-  let source = "Open-Meteo (Copernicus 90 m)", resolution = 90;
-  if (us) {
-    const one = async ([la, lo]) => {
-      for (let t = 0; t < 2; t++) {
-        try {
-          const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 12000);
-          const d = await fetch(`https://epqs.nationalmap.gov/v1/json?x=${lo}&y=${la}&wkid=4326&units=Meters&includeDate=false`, { headers: UA, signal: ctl.signal }).then((r) => r.json());
-          clearTimeout(timer);
-          const v = Number(d.value); if (Number.isFinite(v) && v > -1000) return v;
-        } catch {}
-      }
-      return null;
-    };
-    // all at once, each waited on for at most 12 s twice: a slow USGS costs half a minute at worst, then Open-Meteo
-    (await Promise.all(at.map(one))).forEach((v, j) => (z[j] = v));
-    if (z.filter((v) => v !== null).length >= Math.min(3, at.length) && z[0] !== null) { source = "USGS 3DEP (1 m lidar)"; resolution = 1; }
+  const om = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${at.map((p) => p[0].toFixed(6)).join(",")}&longitude=${at.map((p) => p[1].toFixed(6)).join(",")}`).then((r) => r.json()).catch(() => null);
+  const ev = om?.elevation || [];
+  // mixing sources would make false slopes, so the whole set comes from one source
+  if (ev.length === at.length) for (let i = 0; i < at.length; i++) z[i] = ev[i];
+  return { z, source: "Open-Meteo (Copernicus 90 m)", resolution: 90 };
+}
+
+// Ground heights from the terrarium tiles at zoom 15 (about 3 to 5 m a pixel), read between pixels.
+async function terrainTiles(at, Z = 15) {
+  const n = 2 ** Z, tiles = new Map();
+  const pos = at.map(([la, lo]) => [((lo + 180) / 360) * n * 256, ((1 - Math.asinh(Math.tan((la * Math.PI) / 180)) / Math.PI) / 2) * n * 256]);
+  const need = new Set(pos.flatMap(([px, py]) => [0, 1].flatMap((i) => [0, 1].map((j) => `${Math.floor((px + i) / 256)}/${Math.floor((py + j) / 256)}`))));
+  await Promise.all([...need].map(async (k) => {
+    const r = await fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${Z}/${k}.png`, { signal: AbortSignal.timeout(8000) }).catch(() => null);
+    if (r && r.ok) tiles.set(k, await pngPixels(await r.arrayBuffer()).catch(() => null));
+  }));
+  const h = (x, y) => { const t = tiles.get(`${Math.floor(x / 256)}/${Math.floor(y / 256)}`); if (!t) return null; const i = ((y % 256) * t.w + (x % 256)) * t.bpp; return t.px[i] * 256 + t.px[i + 1] + t.px[i + 2] / 256 - 32768; };
+  return pos.map(([px, py]) => {
+    const x = Math.floor(px - 0.5), y = Math.floor(py - 0.5), fx = px - 0.5 - x, fy = py - 0.5 - y;
+    const v = [h(x, y), h(x + 1, y), h(x, y + 1), h(x + 1, y + 1)];
+    return v.some((q) => q === null) ? null : (v[0] * (1 - fx) + v[1] * fx) * (1 - fy) + (v[2] * (1 - fx) + v[3] * fx) * fy;
+  });
+}
+
+// A plain 8-bit RGB or RGBA PNG to pixels (no canvas in a Worker): inflate the image data, undo the row filters.
+async function pngPixels(buf) {
+  const u = new Uint8Array(buf), dv = new DataView(buf), idat = [];
+  let p = 8, w = 0, h = 0, bpp = 0;
+  while (p < u.length) {
+    const len = dv.getUint32(p), type = String.fromCharCode(...u.subarray(p + 4, p + 8));
+    if (type === "IHDR") { w = dv.getUint32(p + 8); h = dv.getUint32(p + 12); if (u[p + 16] !== 8 || u[p + 20]) return null; bpp = { 2: 3, 6: 4 }[u[p + 17]] || 0; }
+    else if (type === "IDAT") idat.push(u.subarray(p + 8, p + 8 + len));
+    else if (type === "IEND") break;
+    p += 12 + len;
   }
-  if (z.some((v) => v === null)) {
-    const om = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${at.map((p) => p[0].toFixed(6)).join(",")}&longitude=${at.map((p) => p[1].toFixed(6)).join(",")}`).then((r) => r.json()).catch(() => null);
-    const ev = om?.elevation || [];
-    // mixing sources would make false slopes, so a gap means the whole set comes from Open-Meteo
-    if (ev.length === at.length) { for (let i = 0; i < at.length; i++) z[i] = ev[i]; source = "Open-Meteo (Copernicus 90 m)"; resolution = 90; }
+  if (!bpp) return null;
+  const raw = new Uint8Array(await new Response(new Blob(idat).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+  const stride = w * bpp, px = new Uint8Array(h * stride);
+  for (let r = 0; r < h; r++) {
+    const f = raw[r * (stride + 1)], s = r * (stride + 1) + 1, o = r * stride;
+    for (let i = 0; i < stride; i++) {
+      const a = i >= bpp ? px[o + i - bpp] : 0, b = r ? px[o - stride + i] : 0, c = i >= bpp && r ? px[o - stride + i - bpp] : 0;
+      let x = raw[s + i];
+      if (f === 1) x += a; else if (f === 2) x += b; else if (f === 3) x += (a + b) >> 1;
+      else if (f === 4) { const q = a + b - c, pa = Math.abs(q - a), pb = Math.abs(q - b), pc = Math.abs(q - c); x += pa <= pb && pa <= pc ? a : pb <= pc ? b : c; }
+      px[o + i] = x & 255;
+    }
   }
-  return { z, source, resolution };
+  return { w, h, bpp, px };
 }
 
 // What stands at an address now, from OpenStreetMap: the building there (its outline and storeys, when mapped), the
@@ -414,7 +452,8 @@ async function site(req, env, cors, fail, okOrigin, pass) {
       if (pts.length > 3 && Math.hypot(pts[0][0] - pts.at(-1)[0], pts[0][1] - pts.at(-1)[1]) < 0.01) pts.pop();
       if (pts.length >= 3) blds.push({ pts, tags: t });
     } else if (t.highway) {
-      if (/^(residential|primary|secondary|tertiary|unclassified|living_street|service|trunk)$/.test(t.highway)) roads.push(pts);
+      // the front faces a street; a service road (an alley, a car park lane, a driveway) only when there is no street
+      if (/^(residential|primary|secondary|tertiary|unclassified|living_street|service|trunk)$/.test(t.highway)) { pts.alley = t.highway === "service"; roads.push(pts); }
       const lanes = Number(t.lanes), w = parseFloat(t.width) > 0 ? parseFloat(t.width) : lanes > 0 && !/^(footway|path|cycleway|steps)$/.test(t.highway) ? lanes * 3.3 + 1 : ROADW[t.highway];
       // crossings are paint on the road, not a raised path: left out
       if (w && !/^(proposed|construction|corridor|elevator|platform|bus_stop)$/.test(t.highway) && t.footway !== "crossing" && t.cycleway !== "crossing" && t.tunnel !== "yes" && t.indoor !== "yes" && !(Number(t.layer) < 0))
@@ -441,7 +480,8 @@ async function site(req, env, cors, fail, okOrigin, pass) {
   // turn so that wall runs across the page, then a quarter turn at a time until the nearest street is below (the front)
   const segDist = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))); return [a[0] + t * dx, a[1] + t * dy]; };
   let near = null, nd = Infinity;
-  for (const r of roads) for (let i = 0; i + 1 < r.length; i++) { const p = segDist(c0, r[i], r[i + 1]), d = Math.hypot(p[0] - c0[0], p[1] - c0[1]); if (d < nd) { nd = d; near = p; } }
+  const streets = roads.some((r) => !r.alley) ? roads.filter((r) => !r.alley) : roads;
+  for (const r of streets) for (let i = 0; i + 1 < r.length; i++) { const p = segDist(c0, r[i], r[i + 1]), d = Math.hypot(p[0] - c0[0], p[1] - c0[1]); if (d < nd) { nd = d; near = p; } }
   let th = -ang;
   if (near) { const v = [near[0] - c0[0], near[1] - c0[1]]; for (let t = 0; t < 4; t++) { const yv = v[0] * Math.sin(th) + v[1] * Math.cos(th), xv = v[0] * Math.cos(th) - v[1] * Math.sin(th); if (yv < -Math.abs(xv)) break; th += Math.PI / 2; } }
   const toPlan = ([e, nn]) => { const x = e - c0[0], y = nn - c0[1]; return [Math.round((x * Math.cos(th) - y * Math.sin(th)) * 100) / 100, Math.round((x * Math.sin(th) + y * Math.cos(th)) * 100) / 100]; };
@@ -561,7 +601,7 @@ async function look(req, env, cors, fail, okOrigin, pass) {
     if (T.us) {
       // web-mercator metres are ground metres stretched by 1/cos(latitude): a square on the ground is a square here
       const R = 6378137, mx = (R * lon * Math.PI) / 180, my = R * Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)), h = side / 2 / Math.cos((lat * Math.PI) / 180), N = 640;
-      tasks.push(getImage(`https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage?bbox=${mx - h},${my - h},${mx + h},${my + h}&bboxSR=3857&imageSR=3857&size=${N},${N}&format=jpg&f=image`).then((img) => {
+      tasks.push(getImage(`https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage?bbox=${mx - h},${my - h},${mx + h},${my + h}&bboxSR=3857&imageSR=3857&size=${N},${N}&format=jpg&f=image&interpolation=RSP_BilinearInterpolation`).then((img) => {
         if (!img) return;
         aerial = img;
         aerialOutline = en.map(([e, n]) => [Math.round(((e - ce) / side + 0.5) * N), Math.round((0.5 - (n - cn) / side) * N)]);
@@ -622,4 +662,51 @@ async function look(req, env, cors, fail, okOrigin, pass) {
     credits: credits.join(" "),
   };
   return new Response(JSON.stringify(out), { headers: { ...cors, "content-type": "application/json" } });
+}
+
+// ---------------------------------------------------------------- the ground as the map draws it
+// The street map (OpenStreetMap's standard tiles, zoom 18, about 0.4 m a pixel; (c) OpenStreetMap contributors) or, in
+// the US, the aerial photo (USDA NAIP, public domain) for a square round the building, `half` metres each way. Each
+// picture comes back with where three of its corners land in the site's plan metres (the frame /site answers in), so
+// the page can lay it on the ground without ever learning the place. The page keeps it on the device only.
+// Body: { look, kind: "map" | "aerial", half }.
+async function groundMap(req, env, cors, fail, okOrigin, pass) {
+  if (!okOrigin) return fail(403, "The map ground only works from the Napfold page.");
+  if (!pass) return fail(401, "The map ground needs the access code.");
+  let b; try { b = await req.json(); } catch { return fail(400, "Bad request."); }
+  const T = await unseal(b.look, env);
+  if (!T) return fail(400, "The site lookup is too old. Look the address up again.");
+  const kind = b.kind === "aerial" ? "aerial" : "map", half = Math.min(120, Math.max(40, Number(b.half) || 90));
+  if (kind === "aerial" && !T.us) return fail(404, "Aerial photos are only available in the US.");
+  const ip = req.headers.get("cf-connecting-ip") || "unknown", k = `gmap:${new Date().toISOString().slice(0, 10)}:${ip}`, n = Number((await env.RATE.get(k)) || 0);
+  if (n >= 30) return fail(429, "That is today's map grounds. Try again tomorrow.");
+  await env.RATE.put(k, String(n + 1), { expirationTtl: 172800 });
+  const kx = 111320 * Math.cos((T.lat0 * Math.PI) / 180), ky = 111320, th = T.th;
+  const toPlan = ([lat, lon]) => { const x = (lon - T.lon0) * kx - T.c0[0], y = (lat - T.lat0) * ky - T.c0[1]; return [Math.round((x * Math.cos(th) - y * Math.sin(th)) * 100) / 100, Math.round((x * Math.sin(th) + y * Math.cos(th)) * 100) / 100]; };
+  const fromPlan = ([x, y]) => { const e = x * Math.cos(-th) - y * Math.sin(-th) + T.c0[0], nn = x * Math.sin(-th) + y * Math.cos(-th) + T.c0[1]; return [T.lat0 + nn / ky, T.lon0 + e / kx]; };
+  // the square in plan metres, as a box of latitudes and longitudes that holds it whatever way it is turned
+  const corners = [[-half, -half], [half, -half], [half, half], [-half, half]].map(fromPlan);
+  const la = corners.map((c) => c[0]), lo = corners.map((c) => c[1]);
+  const box = [Math.min(...la), Math.min(...lo), Math.max(...la), Math.max(...lo)];
+  const UA = { "user-agent": "Napfold/1.0 (+https://napfold.com)", referer: "https://napfold.com/" };
+  const pieces = [];
+  if (kind === "map") {
+    const Z = 18, N = 2 ** Z, tx = (lon) => ((lon + 180) / 360) * N, ty = (lat) => ((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * N;
+    const lonOf = (x) => (x / N) * 360 - 180, latOf = (y) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / N))) * 180) / Math.PI;
+    const x0 = Math.floor(tx(box[1])), x1 = Math.floor(tx(box[3])), y0 = Math.floor(ty(box[2])), y1 = Math.floor(ty(box[0]));
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) > 36) return fail(400, "That area is too big.");
+    const jobs = [];
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) jobs.push(getImage(`https://tile.openstreetmap.org/${Z}/${x}/${y}.png`, UA).then((img) => img && pieces.push({
+      img: `data:${img.mime};base64,${img.data}`, w: 256, h: 256,
+      // top-left, top-right and bottom-left corners of the tile in plan metres
+      at: [toPlan([latOf(y), lonOf(x)]), toPlan([latOf(y), lonOf(x + 1)]), toPlan([latOf(y + 1), lonOf(x)])],
+    })));
+    await Promise.all(jobs);
+  } else {
+    const R = 6378137, mx = (lon) => (R * lon * Math.PI) / 180, my = (lat) => R * Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+    const W = 1600, img = await getImage(`https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage?bbox=${mx(box[1])},${my(box[0])},${mx(box[3])},${my(box[2])}&bboxSR=3857&imageSR=3857&size=${W},${W}&format=jpg&f=image&interpolation=RSP_BilinearInterpolation`);
+    if (img) pieces.push({ img: `data:${img.mime};base64,${img.data}`, w: W, h: W, at: [toPlan([box[2], box[1]]), toPlan([box[2], box[3]]), toPlan([box[0], box[1]])] });
+  }
+  if (!pieces.length) return fail(502, kind === "map" ? "The map did not answer. Try again in a minute." : "The aerial photo did not answer. Try again in a minute.");
+  return new Response(JSON.stringify({ kind, half, pieces, credit: kind === "map" ? "Map (c) OpenStreetMap contributors" : "Aerial photo: USDA NAIP" }), { headers: { ...cors, "content-type": "application/json" } });
 }
