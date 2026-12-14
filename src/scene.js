@@ -36,14 +36,14 @@ const FLOOR_MAT = { carpet: "Floor_Carpet", laminate: "Floor_Laminate", vinyl: "
  * that floor); "cut" = floors below `level` whole, `level` itself sliced at cutH, nothing above.
  */
 export function buildScene(M, opts = {}) {
-  const { view = "full", cutH = 1.2, furnish = true, curtains = false } = opts;   // curtains: the live 3D view only
+  const { view = "full", cutH = 1.2, furnish = true, curtains = false, weather = false } = opts;   // curtains: the live 3D view only
   const levels = M.levels || [M];
   const focus = Math.min(opts.level ?? levels.length - 1, levels.length - 1);
   const parts = [];
   levels.forEach((L, i) => {
     if (view !== "full" && i > focus) return;
     const lv = view === "cut" && i === focus ? "cut" : "open";
-    for (const p of sceneForLevel(L, { view: lv, cutH, furnish, curtains }, i)) { shiftZ(p, L.z || 0); p.level = i; parts.push(p); }
+    for (const p of sceneForLevel(L, { view: lv, cutH, furnish, curtains, weather }, i)) { shiftZ(p, L.z || 0); p.level = i; parts.push(p); }
   });
   // every roof is shown with the whole house; with a floor opened up, the roofs of floors below it stay on
   for (const rf of M.roofs || (M.roof ? [{ ...M.roof, level: levels.length - 1, z0: levels.at(-1).z + M.S.ceiling }] : []))
@@ -81,7 +81,7 @@ export function subtractRects(r, holes) {
   return pieces.filter((q) => q[2] - q[0] > 1e-3 && q[3] - q[1] > 1e-3);
 }
 
-function sceneForLevel(M, { view = "open", cutH = 1.2, furnish = true, curtains = false } = {}, levelIndex = 0) {
+function sceneForLevel(M, { view = "open", cutH = 1.2, furnish = true, curtains = false, weather = false } = {}, levelIndex = 0) {
   const { S } = M;
   const H = M.wallH ?? S.ceiling;
   const top = view === "cut" ? Math.min(cutH, S.ceiling) : H;
@@ -151,6 +151,12 @@ function sceneForLevel(M, { view = "open", cutH = 1.2, furnish = true, curtains 
       ? [[f[0] - 0.05, Math.min(f[1], f[3]) + (out < 0 ? -0.05 : 0.01), o.z0 - 0.05], [f[2] + 0.05, Math.max(f[1], f[3]) + (out > 0 ? 0.05 : -0.01), o.z0 + 0.01]]
       : [[Math.min(f[0], f[2]) + (out < 0 ? -0.05 : 0.01), f[1] - 0.05, o.z0 - 0.05], [Math.max(f[0], f[2]) + (out > 0 ? 0.05 : -0.01), f[3] + 0.05, o.z0 + 0.01]];
     add({ kind: "box", name: `Sill_${o.id}`, group: "windows", mat: "Stone_Sill", min: sill[0], max: sill[1] });
+    // weathering: faint grime streaks running down the wall from the sill, fading out (live 3D view only)
+    if (weather) {
+      const zt = o.z0 - 0.055, zb = Math.max(0.05, zt - 1.1), face = o.axis === "h" ? (out > 0 ? Math.max(f[1], f[3]) : Math.min(f[1], f[3])) : (out > 0 ? Math.max(f[0], f[2]) : Math.min(f[0], f[2]));
+      const t0 = face + out * 0.004, t1 = face + out * 0.006;
+      if (zt - zb > 0.2) add({ kind: "box", name: `Stain_${o.id}`, group: "fittings", mat: "Stain", min: o.axis === "h" ? [f[0] + 0.02, Math.min(t0, t1), zb] : [Math.min(t0, t1), f[1] + 0.02, zb], max: o.axis === "h" ? [f[2] - 0.02, Math.max(t0, t1), zt] : [Math.max(t0, t1), f[3] - 0.02, zt], clip: false });
+    }
   }
 
   // ---- curtains: a pleated panel gathered at each side of every window and sliding door, just inside the glass, so
@@ -194,9 +200,25 @@ function sceneForLevel(M, { view = "open", cutH = 1.2, furnish = true, curtains 
   for (const o of ops.filter((x) => x.isDoor && x.type !== "slider")) {
     // a front door is shown shut in its opening (an open one showed a hole into the room and threw an odd shadow on
     // the step); doors inside the house stay open against the wall, so the rooms read through them
-    const shut = o.type === "entry" ? [(() => { const f = o.foot, mid = o.axis === "v" ? (f[0] + f[2]) / 2 : (f[1] + f[3]) / 2;
-      return o.axis === "v" ? [mid - 0.025, f[1], mid + 0.025, f[3]] : [f[0], mid - 0.025, f[2], mid + 0.025]; })()] : null;
-    for (const r of shut || doorLeaves(o)) {
+    // a front door is shown shut in its opening: a glazed door, a dark metal frame round tinted glass over a solid kick
+    // panel (a solid dark slab read as a black hole), the room behind showing through; a wide one is a pair with a
+    // meeting stile. Doors inside the house stay open against the wall, so the rooms read through them.
+    if (o.type === "entry") {
+      const f = o.foot, v = o.axis === "v", span = v ? [f[1], f[3]] : [f[0], f[2]], mid = v ? (f[0] + f[2]) / 2 : (f[1] + f[3]) / 2, h = o.h - 0.01;
+      const piece = (a0, a1, t, z0, z1, mat) => add({ kind: "box", name: `Door_${o.id}`, group: "doors", mat, min: v ? [mid - t, a0, z0] : [a0, mid - t, z0], max: v ? [mid + t, a1, z1] : [a1, mid + t, z1] });
+      const fr = 0.07, kick = 0.3, W = span[1] - span[0], pair = W >= 1.3;
+      const leaves = pair ? [[span[0], (span[0] + span[1]) / 2], [(span[0] + span[1]) / 2, span[1]]] : [span];
+      for (const [a0, a1] of leaves) {
+        piece(a0 + fr, a1 - fr, 0.008, kick, h - fr, "Glass");
+        piece(a0, a0 + fr, 0.025, 0, h, "Metal_Dark"); piece(a1 - fr, a1, 0.025, 0, h, "Metal_Dark");
+        piece(a0, a1, 0.025, h - fr, h, "Metal_Dark"); piece(a0, a1, 0.025, 0, kick, "Metal_Dark");
+        // a pull handle, a vertical bar near the meeting edge
+        const hx = pair && a0 > span[0] ? a0 + fr + 0.06 : a1 - fr - 0.06;
+        for (const t of [0.045, -0.045]) add({ kind: "box", name: `Door_${o.id}`, group: "doors", mat: "Metal_Handle", min: v ? [mid + t - 0.01, hx - 0.012, 0.85] : [hx - 0.012, mid + t - 0.01, 0.85], max: v ? [mid + t + 0.01, hx + 0.012, 1.55] : [hx + 0.012, mid + t + 0.01, 1.55] });
+      }
+      continue;
+    }
+    for (const r of doorLeaves(o)) {
       if (o.type === "patio") {
         // glazed leaf: a white frame round a glass pane
         const fr = 0.07, z1 = o.h - 0.01, long = r[2] - r[0] > r[3] - r[1];
@@ -205,7 +227,7 @@ function sceneForLevel(M, { view = "open", cutH = 1.2, furnish = true, curtains 
           ? [[[r[0], r[1], 0], [r[0] + fr, r[3], z1]], [[r[2] - fr, r[1], 0], [r[2], r[3], z1]], [[r[0], r[1], 0], [r[2], r[3], fr]], [[r[0], r[1], z1 - fr], [r[2], r[3], z1]]]
           : [[[r[0], r[1], 0], [r[2], r[1] + fr, z1]], [[r[0], r[3] - fr, 0], [r[2], r[3], z1]], [[r[0], r[1], 0], [r[2], r[3], fr]], [[r[0], r[1], z1 - fr], [r[2], r[3], z1]]];
         for (const [mn, mx] of strips) add({ kind: "box", name: `Door_${o.id}`, group: "doors", mat: "Frame_White", min: mn, max: mx });
-      } else add({ kind: "box", name: `Door_${o.id}`, group: "doors", mat: o.type === "entry" ? "Door_Front" : "Door_White", min: [r[0], r[1], 0], max: [r[2], r[3], o.h - 0.01] });
+      } else add({ kind: "box", name: `Door_${o.id}`, group: "doors", mat: "Door_White", min: [r[0], r[1], 0], max: [r[2], r[3], o.h - 0.01] });
     }
   }
 

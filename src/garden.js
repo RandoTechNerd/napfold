@@ -30,6 +30,25 @@ function crownShapes() {
   return CROWNS;
 }
 
+// leaf clusters for airy crowns (new look): a canvas of small leaves on a clear background, used on flat cards
+let LEAFCARD = null;
+function leafCard() {
+  if (LEAFCARD) return LEAFCARD;
+  const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d"), r = rnd(77);
+  for (let k = 0; k < 230; k++) {
+    const a = r() * Math.PI * 2, d = Math.pow(r(), 0.6) * 112, x = 128 + Math.cos(a) * d, y = 128 + Math.sin(a) * d * 0.9, L = 9 + r() * 12;
+    const hue = 85 + r() * 30, light = 22 + r() * 24 + (1 - d / 112) * -6 + (y < 128 ? 6 : 0);
+    g.save(); g.translate(x, y); g.rotate(r() * Math.PI * 2); g.fillStyle = `hsl(${hue},${38 + r() * 20}%,${light}%)`;
+    g.beginPath(); g.ellipse(0, 0, L, L * 0.42, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = "rgba(20,35,10,0.35)"; g.lineWidth = 1; g.beginPath(); g.moveTo(-L, 0); g.lineTo(L, 0); g.stroke(); g.restore();
+  }
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+  const mat = new THREE.MeshStandardMaterial({ name: "LeafCards", map, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.85 });
+  const depth = new THREE.MeshDepthMaterial({ map, alphaTest: 0.5, depthPacking: THREE.RGBADepthPacking });   // dappled shadows
+  LEAFCARD = { mat, depth, geo: new THREE.PlaneGeometry(1, 1) };
+  return LEAFCARD;
+}
+
 const GROUND = -0.25;
 const rnd = (seed) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
@@ -128,6 +147,7 @@ export function buildGarden(M, opts = {}) {
   const crownMats = leaves
     ? ["#ffffff", "#e6efd6", "#f2ecd2"].map((c) => new THREE.MeshStandardMaterial({ name: "Leaves", color: c, map: leaves.map, bumpMap: leaves.bump, bumpScale: 3, roughness: 0.9 }))
     : ["#3f6b2e", "#4f7f37", "#5d8a3c"].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95, flatShading: true }));
+  const coreMat = new THREE.MeshStandardMaterial({ name: "Leaves", color: "#5d7a45", map: leaves?.map || null, roughness: 0.95 });   // the crown's shaded heart
   const diag = Math.hypot(o[2] - o[0], o[3] - o[1]) / 2;
   let placed = 0;
   // one tree: crown size/spread in metres; rr = its own random numbers, so a tree looks the same wherever it is moved to
@@ -135,11 +155,29 @@ export function buildGarden(M, opts = {}) {
     const t = new THREE.Group(); t.name = "Tree";
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, h * 0.55, 8), trunkMat);
     trunk.position.y = h * 0.275; trunk.castShadow = true; t.add(trunk);
+    const clumps = [];
     for (let k = 0; k < 4; k++) {
-      const rad = crown + rr() * var_, shape = Math.floor(rr() * 4), mat = crownMats[Math.floor(rr() * 3)];
+      const rad = crown + rr() * var_, shape = Math.floor(rr() * 4), mat = opts.leafCards ? coreMat : crownMats[Math.floor(rr() * 3)];
       const c = leaves ? new THREE.Mesh(crownShapes()[shape], mat) : new THREE.Mesh(new THREE.IcosahedronGeometry(rad, 1), mat);
-      if (leaves) { c.scale.setScalar(rad * 1.05); c.rotation.set(rr() * 6, rr() * 6, rr() * 6); }
+      if (leaves) { c.scale.setScalar(rad * (opts.leafCards ? 0.72 : 1.05)); c.rotation.set(rr() * 6, rr() * 6, rr() * 6); }
       c.position.set((rr() - 0.5) * spread, h * lo + rr() * h * hi, (rr() - 0.5) * spread); c.castShadow = c.receiveShadow = true; t.add(c);
+      clumps.push([c.position.clone(), rad]);
+    }
+    if (opts.leafCards) {
+      // the airy crown: branches from the trunk into each clump, and leaf-cluster cards scattered round it, gaps and all
+      for (const [p, rad] of clumps) {
+        const from = new THREE.Vector3(0, h * 0.5, 0), len = from.distanceTo(p) * 0.85, br = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.08, len, 6), trunkMat);
+        br.position.copy(from).lerp(p, 0.42); br.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p.clone().sub(from).normalize()); br.castShadow = true; t.add(br);
+      }
+      const L = leafCard(), n = 150, cards = new THREE.InstancedMesh(L.geo, L.mat, n), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3();
+      for (let i = 0; i < n; i++) {
+        const [p, rad] = clumps[i % clumps.length], u = rr() * 2 - 1, a = rr() * Math.PI * 2, d = (0.75 + rr() * 0.45) * rad * 1.1;
+        const v = new THREE.Vector3(Math.sqrt(1 - u * u) * Math.cos(a), u * 0.85, Math.sqrt(1 - u * u) * Math.sin(a)).multiplyScalar(d).add(p);
+        e.set(rr() * 6, rr() * 6, rr() * 6); q.setFromEuler(e); const s = 0.55 + rr() * 0.45; sc.set(s, s, s);
+        cards.setMatrixAt(i, m4.compose(v, q, sc));
+        cards.setColorAt(i, new THREE.Color().setHSL(0.24 + rr() * 0.05, 0.25, 0.42 + rr() * 0.2));
+      }
+      cards.name = "Tree_leaves"; cards.castShadow = cards.receiveShadow = true; cards.customDepthMaterial = L.depth; t.add(cards);
     }
     t.position.copy(W(tx, ty)); t.rotation.y = rr() * 6; g.add(t);
     return t;
@@ -167,6 +205,18 @@ export function buildGarden(M, opts = {}) {
   } else for (const [tx, ty] of auto) keepOut.push([tx - 0.5, ty - 0.5, tx + 0.5, ty + 0.5]);
   auto.forEach(([tx, ty, h], i) => { const t = tree(tx, ty, h || 4, rnd(9001 + i * 131), 0.9, 0.6, 1.2, 0.6, 0.35); t.userData.tree = { src: "auto", i }; });
   g.userData.autoTrees = auto;
+  // the new look: a treeline round the lawn's far edge (big trees, 38 to 50 m out), so the garden ends in woodland like
+  // a real site rather than at the edge of a green disc. Scenery only: never saved, no shadows (too far to matter).
+  if (opts.leafCards) {
+    const ring = rnd(4242), N = 64;
+    for (let i = 0; i < N; i++) {
+      // two staggered rows, so the woodland reads as a wall of trees rather than a row of lollipops
+      const row = i % 2, ang = (i / N) * Math.PI * 2 + (ring() - 0.5) * 0.08, dist = (row ? 50 : 43) + ring() * 5;
+      const t = tree(cx + Math.cos(ang) * dist, cy + Math.sin(ang) * dist, 5 + ring() * 3, rnd(7001 + i * 53), 1.3, 0.8, 1.8, 0.5, 0.4);
+      t.scale.setScalar(1.15 + ring() * 0.45); t.name = "Treeline";
+      t.traverse((o) => { o.castShadow = false; });
+    }
+  }
 
   // ---- grass blades: instanced, coloured per blade, swaying in a shader ----
   const R = diag + 10, perM2 = 110;

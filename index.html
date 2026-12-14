@@ -488,6 +488,7 @@
         <button class="btn icon toggle on" id="furn" title="Furniture" aria-pressed="true" style="height:34px;width:34px"><svg class="i"><use href="#i-sofa"/></svg></button>
         <span class="sp"></span>
         <div class="chip summary" id="summary" title="Floor area inside the walls"></div>
+        <label class="chip" title="Background round the site"><select id="bgsel" aria-label="Background" style="border:0;background:transparent;font:inherit;color:inherit;max-width:130px"><option value="">No background</option><option value="demo/layers/back-0.jpg">Park</option><option value="demo/layers/back-1.jpg">Suburb at dusk</option><option value="demo/layers/back-2.jpg">Coast</option></select></label>
         <label class="chip" title="Time of day"><svg class="i"><use href="#i-sun"/></svg><input type="range" id="sun" min="0.05" max="0.95" step="0.01" value="0.35" aria-label="Sun"></label>
       </div>
     </div>
@@ -623,7 +624,7 @@ import { LOOKS } from "./src/textures.js";
 import { costed, parsePriceCSV, materialsCSV, measures, materials } from "./src/materials.js";
 import { resolve, applyAnswers } from "./src/floorplan.js";
 import { AVERAGES } from "./src/averages.js";
-import { createViewer } from "./src/viewer3d.js";
+import { createViewer, CLASSIC } from "./src/viewer3d.js";
 import { mountEditor, TOOLS } from "./src/editor.js";
 import { mountProps } from "./src/propsui.js";
 import { buildProps, loadGLBBlob } from "./src/props3d.js";
@@ -874,7 +875,7 @@ function rebuild(reframe = false) {
 }
 function show3d(reframe) {
   const M = out.model;
-  viewer.show(buildScene(M, { view, cutH, furnish: furnOn, level, curtains: true }), { facade: M.envEdges, floors: (M.levels || [M]).map((L) => ({ env: L.env, z0: L.z || 0, z1: (L.z || 0) + (L.wallH ?? M.S.ceiling) })), region: M.S.region, looks: M.S.looks || {} });
+  viewer.show(buildScene(M, { view, cutH, furnish: furnOn, level, curtains: true, weather: !CLASSIC }), { facade: M.envEdges, floors: (M.levels || [M]).map((L) => ({ env: L.env, z0: L.z || 0, z1: (L.z || 0) + (L.wallH ?? M.S.ceiling) })), region: M.S.region, looks: M.S.looks || {} });
   const FL = (M.levels || [M])[Math.min(level ?? 0, (M.levels || [M]).length - 1)];
   const us = M.S.region === "us";
   const area = (a) => (us ? `${Math.round(a * 10.7639)} sq ft` : `${a.toFixed(1)} m²`);
@@ -1033,6 +1034,14 @@ $("furn").onclick = () => {
   if (fq) { answers.furnish = furnOn ? 1 : 0; save(); rebuild(); } else { setFurn(!furnOn); show3d(); }
 };
 $("sun").oninput = (e) => viewer.setSun(+e.target.value);
+if (!CLASSIC) $("sun").value = 0.63;
+// the background round the site: one of the preset pictures (the new look starts on the park), kept between visits
+{
+  const sel = $("bgsel"), saved = localStorage.getItem("napfold.bg");
+  sel.value = saved !== null && [...sel.options].some((o) => o.value === saved) ? saved : CLASSIC ? "" : "demo/layers/back-0.jpg";
+  sel.onchange = () => { localStorage.setItem("napfold.bg", sel.value); viewer.setBackdrop(sel.value || null); };
+  viewer.setBackdrop(sel.value || null);
+}   // the slider starts where the new look's sun does
 const stem = () => (base.name || "plan").toLowerCase().replace(/[^a-z0-9]+/g, "-");
 const download = (name, blob) => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); };
 // looks: outside wall and roof finish, kept in the plan's settings (so undo and saved plans carry it)

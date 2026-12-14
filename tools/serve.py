@@ -20,6 +20,16 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def do_POST(self):
+        # local test pages can save a file into out/ (gitignored): POST /out/<name> with the bytes as the body
+        name = os.path.basename(self.path.split("?")[0])
+        if not self.path.startswith("/out/") or not name or name.startswith("."):
+            self.send_error(403); return
+        data = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        os.makedirs("out", exist_ok=True)
+        with open(os.path.join("out", name), "wb") as f: f.write(data)
+        self.send_response(204); self.end_headers()
+
 
 print(f"Floorplan page: http://127.0.0.1:{PORT}")
 class Server(http.server.ThreadingHTTPServer):

@@ -60,14 +60,16 @@ function roofing(kind, color) {
   });
 }
 
-function grass() {
+function grass(stripes = true) {
   return canvasPair(512, (g, h, S) => {
     const r = rnd(3);
     g.fillStyle = "#6f8f4e"; g.fillRect(0, 0, S, S);
-    // mowing stripes: half the tile a shade lighter, with soft edges (0.6 m bands)
+    // mowing stripes: half the tile a shade lighter, with soft edges (0.6 m bands); the new look has none
+    if (stripes) {
     const st = g.createLinearGradient(0, 0, S, 0);
     st.addColorStop(0, "rgba(255,255,230,0)"); st.addColorStop(0.08, "rgba(255,255,230,0.07)"); st.addColorStop(0.42, "rgba(255,255,230,0.07)"); st.addColorStop(0.5, "rgba(255,255,230,0)"); st.addColorStop(1, "rgba(255,255,230,0)");
     g.fillStyle = st; g.fillRect(0, 0, S, S);
+    }
     h.fillStyle = "#808080"; h.fillRect(0, 0, S, S);
     for (let k = 0; k < 9000; k++) {
       const x = r() * S, y = r() * S, l = 3 + r() * 7;
@@ -221,7 +223,7 @@ function lookTex(part, key) {
   return id;
 }
 
-let LIB = null, GLASS = null, FRAME_DARK = null;
+let LIB = null, GLASS = null, FRAME_DARK = null, STAIN = null;
 function library() {
   if (LIB) return LIB;
   LIB = {
@@ -229,6 +231,7 @@ function library() {
     tiles: { ...roofing("tiles"), size: [1, 1], bumpScale: 4, rough: 0.75 },
     shingles: { ...roofing("shingles"), size: [1, 1], bumpScale: 3, rough: 0.95 },
     grass: { ...grass(), size: [1.2, 1.2], bumpScale: 1.5, rough: 1 },
+    grassWild: { ...grass(false), size: [1.2, 1.2], bumpScale: 1.5, rough: 1 },
     oak: { ...planks("#c49a6c"), size: [1.52, 1.52], bumpScale: 1, rough: 0.55 },
     walnut: { ...planks("#a8784c"), size: [1.52, 1.52], bumpScale: 1, rough: 0.55 },
     carpet: { ...carpet("#b8a68e"), size: [0.5, 0.5], bumpScale: 1, rough: 1 },
@@ -236,11 +239,23 @@ function library() {
     paving: { ...paving("#cbc6bc"), size: [1.2, 1.2], bumpScale: 2, rough: 0.9 },
     tarmac: { ...grit("#55585c", 1.3), size: [1, 1], bumpScale: 1.5, rough: 0.95 },
     concrete: { ...grit("#97928a", 0.8), size: [1.5, 1.5], bumpScale: 0.8, rough: 0.95 },
+    deck: { ...planks("#9c6b43"), size: [1.12, 2.4], bumpScale: 1.5, rough: 0.7 },   // decking: 14 cm boards, dark joints
   };
   return LIB;
 }
 
-const texOf = (key) => DYN[key] || library()[key];
+// the grime streaks' pattern: thin uneven vertical runs (alpha in green), 1 m wide, tiled along the wall
+let STREAKS = null;
+function streaks() {
+  if (STREAKS) return STREAKS;
+  const c = document.createElement("canvas"); c.width = 256; c.height = 64; const g = c.getContext("2d"), r = rnd(41);
+  g.fillStyle = "#000"; g.fillRect(0, 0, 256, 64);
+  for (let k = 0; k < 40; k++) { const x = r() * 256, w = 1 + r() * 5, a = 0.05 + r() * 0.22; g.fillStyle = `rgba(255,255,255,${a})`; g.fillRect(x, 0, w, 64); }
+  g.filter = "blur(1.5px)"; g.drawImage(c, 0, 0); g.filter = "none";
+  STREAKS = new THREE.CanvasTexture(c); STREAKS.wrapS = STREAKS.wrapT = THREE.RepeatWrapping;
+  return STREAKS;
+}
+const texOf = (key) => key === "stain" ? { size: [1, 1000] } : DYN[key] || library()[key];
 function texturedMaterial(key, name) {
   const t = texOf(key);
   return new THREE.MeshStandardMaterial({ name, map: t.map, bumpMap: t.bump, bumpScale: t.bumpScale, roughness: t.rough, metalness: 0 });
@@ -268,7 +283,7 @@ function planarUV(geo, key, mode) {
  * Dress the house group after it is built: outside wall faces in brick (the rooms stay plastered), the roof in
  * tiles or shingles, floors in planks / carpet / tiles. `facade` = the plan's outside wall outline segments.
  */
-export function dressHouse(house, { facade = [], floors = null, region = "us", looks = {} } = {}) {
+export function dressHouse(house, { facade = [], floors = null, region = "us", looks = {}, skyEnv = null } = {}) {
   const wallKey = lookTex("wall", LOOKS.wall[looks.wall] ? looks.wall : "red");
   const roofKey = lookTex("roof", LOOKS.roof[looks.roof] ? looks.roof : region === "us" ? "charcoal" : "clay");
   const wallName = LOOKS.wall[looks.wall]?.label.replace(/ /g, "_") || "Brick";
@@ -320,6 +335,17 @@ export function dressHouse(house, { facade = [], floors = null, region = "us", l
       facadeMesh.name = "Walls_outside"; facadeMesh.castShadow = facadeMesh.receiveShadow = true;
       mesh.geometry.dispose(); mesh.geometry = pick(indoor);
       house.add(facadeMesh);
+    } else if (mesh.name === "Stains") {
+      // grime under each sill: streaks (a texture across the wall) fading out downwards (each strip's top to bottom)
+      const p = mesh.geometry.attributes.position, n = p.count, col = new Float32Array(n * 4);
+      for (let b = 0; b < n; b += 36) {   // one box = 36 vertices once flattened
+        let z0 = Infinity, z1 = -Infinity; for (let i = b; i < Math.min(n, b + 36); i++) { z0 = Math.min(z0, p.getZ(i)); z1 = Math.max(z1, p.getZ(i)); }
+        for (let i = b; i < Math.min(n, b + 36); i++) { const t = (p.getZ(i) - z0) / Math.max(1e-3, z1 - z0); col.set([1, 1, 1, t * t], i * 4); }
+      }
+      mesh.geometry.setAttribute("color", new THREE.BufferAttribute(col, 4));
+      planarUV(mesh.geometry, "stain", "wall");
+      mesh.material = STAIN ??= new THREE.MeshStandardMaterial({ name: "Stain", color: "#5d564b", roughness: 1, transparent: true, depthWrite: false, vertexColors: true, alphaMap: streaks(), polygonOffset: true, polygonOffsetFactor: -2 });
+      mesh.castShadow = false; mesh.receiveShadow = true;
     } else if (/^Sign_/.test(mesh.name)) {
       signFace(house, mesh);
     } else if (mesh.name === "Gable_walls") {
@@ -332,9 +358,21 @@ export function dressHouse(house, { facade = [], floors = null, region = "us", l
     } else if (mat === "Frame_White" && looks.frame === "dark") {
       // dark window and door frames (anthracite aluminium), a choice in the Looks menu
       mesh.material = FRAME_DARK ??= new THREE.MeshStandardMaterial({ name: "Frame_Dark", color: LOOKS.frame.dark.color, roughness: 0.45, metalness: 0.4 });
+    } else if (mat === "Deck_Timber") {
+      // balcony and roof decks are one surface each: the boards are this texture
+      planarUV(mesh.geometry, "deck", "floor"); mesh.material = texturedMaterial("deck", mat);
+    } else if (mat === "Rail_Glass") {
+      // balcony and roof railings: clear glass you look through at the deck, with only a faint reflection (a strong one
+      // washed the timber decks grey from most angles)
+      mesh.material.envMapIntensity = 0.25; mesh.material.opacity = 0.22; mesh.material.roughness = 0.1;
     } else if (mat === "Glass") {
       // real windows in daylight read darker than the sky and mirror it: a deeper tint, more reflection
       mesh.material = GLASS ??= new THREE.MeshStandardMaterial({ name: "Glass", color: "#5e7684", roughness: 0.03, metalness: 0.2, transparent: true, opacity: 0.5, envMapIntensity: 1.6 });
+      // the sky to reflect (new look): set on the shared glass each time, so the classic look can drop it again
+      GLASS.envMap = skyEnv || null; GLASS.envMapIntensity = skyEnv ? 1.4 : 1.6;
+      // new look: deeper glass, as real windows read from outside in daylight (dark, mirroring the sky, the room and its
+      // curtains only glimpsed); the classic look keeps its lighter tint
+      GLASS.color.set(skyEnv ? "#34434f" : "#5e7684"); GLASS.opacity = skyEnv ? 0.68 : 0.5; GLASS.needsUpdate = true;
     } else if (/^Floor_/.test(mat || "")) {
       const key = { Floor_Laminate: "oak", Floor_Wood: "walnut", Floor_Carpet: "carpet", Floor_Vinyl: "vinyl" }[mat];
       if (!key) continue;
@@ -343,11 +381,26 @@ export function dressHouse(house, { facade = [], floors = null, region = "us", l
   }
 }
 
-export function grassMaterial(radius) {
-  const t = library().grass;
+export function grassMaterial(radius, wild = false) {
+  const t = wild ? library().grassWild : library().grass;
   const map = t.map.clone(), bump = t.bump.clone();
   for (const x of [map, bump]) { x.repeat.set((radius * 2) / t.size[0], (radius * 2) / t.size[1]); x.needsUpdate = true; }
-  return new THREE.MeshStandardMaterial({ name: "Grass", map, bumpMap: bump, bumpScale: t.bumpScale, roughness: 1 });
+  const m = new THREE.MeshStandardMaterial({ name: "Grass", map, bumpMap: bump, bumpScale: t.bumpScale, roughness: 1 });
+  if (wild) {
+    // a real lawn is patchy: a few metres across, a shade lighter or darker, drier or lusher (worked out from position)
+    m.onBeforeCompile = (sh) => {
+      sh.vertexShader = `varying vec3 vGW;
+` + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+vGW = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+      sh.fragmentShader = `varying vec3 vGW;
+float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); float a = fract(sin(dot(i, vec2(12.9898, 78.233))) * 43758.5453), b = fract(sin(dot(i + vec2(1, 0), vec2(12.9898, 78.233))) * 43758.5453), c = fract(sin(dot(i + vec2(0, 1), vec2(12.9898, 78.233))) * 43758.5453), d = fract(sin(dot(i + vec2(1, 1), vec2(12.9898, 78.233))) * 43758.5453); return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }
+` + sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
+  float pn = gn(vGW.xz / 6.0) * 0.6 + gn(vGW.xz / 2.2) * 0.4;
+  diffuseColor.rgb *= mix(vec3(0.66, 0.7, 0.6), vec3(0.92, 0.9, 0.78), pn);`);   // a shade darker overall: it sat brighter than the grass blades
+    };
+    m.customProgramCacheKey = () => "grassWild";
+  }
+  return m;
 }
 
 /** Letters on a sign board (awning valance, garage sign): the text is in the mesh name, Sign_<side>_<TEXT>. */

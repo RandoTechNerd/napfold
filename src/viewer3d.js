@@ -3,6 +3,23 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+// ?look=classic shows the plain look of before (no ambient occlusion), to compare
+// the inverse of three.js's ACES filmic curve (found by iteration): the linear colour that the curve turns into c
+function preToneMapped(c, exposure = 1) {
+  const IN = [[0.59719, 0.35458, 0.04823], [0.076, 0.90834, 0.01566], [0.0284, 0.13383, 0.83777]];
+  const OUT = [[1.60475, -0.53108, -0.07367], [-0.10208, 1.10813, -0.00605], [-0.00327, -0.07276, 1.07602]];
+  const mul = (M, v) => M.map((r) => r[0] * v[0] + r[1] * v[1] + r[2] * v[2]);
+  const fit = (v) => v.map((x) => (x * (x + 0.0245786) - 0.000090537) / (x * (0.983729 * x + 0.432951) + 0.238081));
+  const f = (L) => mul(OUT, fit(mul(IN, L.map((x) => (x * exposure) / 0.6)))).map((x) => Math.min(1, Math.max(0, x)));
+  const T = [c.r, c.g, c.b]; let L = [...T];
+  for (let i = 0; i < 400; i++) { const y = f(L); L = L.map((x, k) => Math.max(0, x + (T[k] - y[k]) * 0.8)); }
+  return new THREE.Color(L[0], L[1], L[2]);
+}
+export const CLASSIC = typeof location !== "undefined" && new URLSearchParams(location.search).get("look") === "classic";
 import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 import { fillHouse } from "./meshes.js";
 import { dressHouse, grassMaterial, leafTexture } from "./textures.js";
@@ -13,7 +30,8 @@ export function createViewer(el) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // shadows: the new look filters them wider (soft edges a few centimetres across, like real sunlight's penumbra)
+  renderer.shadowMap.type = CLASSIC ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -21,11 +39,52 @@ export function createViewer(el) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#cfdbe6");
+  // with ambient occlusion the picture is tone-mapped at the end, sky colour included (a plain render leaves the sky
+  // as it is): give the sky the colour that comes out of the ACES curve as the same pale blue
+  if (!CLASSIC) {
+    scene.background = preToneMapped(scene.background, renderer.toneMappingExposure);
+    // a light haze with distance, as in any photo of a site: the treeline and far lawn soften toward the sky colour
+    scene.fog = new THREE.Fog(new THREE.Color("#c9d6e2"), 60, 230);
+  }
   const pmrem = new THREE.PMREMGenerator(renderer);
+  // what glass and shiny surfaces reflect, and the soft fill light from all round: an outdoor sky (blue overhead, a pale
+  // horizon, green-grey ground) rather than the studio room of the classic look
+  const skyEnv = () => {
+    const sc = new THREE.Scene();
+    sc.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide,
+      vertexShader: "varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: "varying vec3 vP; void main(){ float h = normalize(vP).y; vec3 top = vec3(0.36, 0.53, 0.8), hor = vec3(0.9, 0.92, 0.94), gnd = vec3(0.34, 0.36, 0.3);"
+        + " vec3 c = h > 0.0 ? mix(hor, top, pow(h, 0.55)) : mix(hor, gnd, pow(-h, 0.35)); gl_FragColor = vec4(c * 1.4, 1.0); }" })));
+    return pmrem.fromScene(sc, 0.02).texture;
+  };
+  // the soft fill light stays the neutral studio room (the sky as fill light dimmed and cooled every colour); the sky
+  // is only what glass reflects (dressHouse gives the window glass this map)
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.45;
+  scene.environmentIntensity = CLASSIC ? 0.45 : 0.32;
+  const SKY_ENV = CLASSIC ? null : skyEnv();
 
   const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 500);
+  // ambient occlusion: the soft darkening where surfaces meet (under balconies and awnings, in window reveals, where
+  // walls meet the ground), worked out from the scene's own depth every frame. Antialiased (4 samples) like the plain view.
+  let composer = null, gtao = null;
+  if (!CLASSIC && renderer.capabilities.isWebGL2) {
+    composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(800, 600, { samples: 4, type: THREE.HalfFloatType }));
+    composer.addPass(new RenderPass(scene, camera));
+    gtao = new GTAOPass(scene, camera, 800, 600);
+    gtao.output = GTAOPass.OUTPUT.Default; gtao.blendIntensity = 1;
+    gtao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.4, thickness: 1, scale: 1.4, samples: 16 });
+    gtao.updatePdMaterial({ lumaPhi: 40, depthPhi: 3, normalPhi: 4, radius: 8, rings: 3, samples: 24 });
+    // glass, glass railings and the grime streaks are see-through: left out of the occlusion's depth, or the panes
+    // shaded as if solid and showed milky white
+    gtao._overrideVisibility = function () {
+      const cache = this._visibilityCache;
+      this.scene.traverse((o) => { if (!o.visible) return;
+        const m = o.material, clear = m && (Array.isArray(m) ? m.some((x) => x.transparent) : m.transparent);
+        if (o.isPoints || o.isLine || o.isLine2 || o.isSprite || (o.isMesh && clear)) { o.visible = false; cache.push(o); } });
+    };
+    composer.addPass(gtao); composer.addPass(new OutputPass());
+  }
+  const draw = () => { if (composer) composer.render(); else renderer.render(scene, camera); };
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.maxPolarAngle = Math.PI * 0.495;
@@ -37,16 +96,18 @@ export function createViewer(el) {
     if (Math.abs(camera.near - near) > 1e-3 || Math.abs(camera.far - far) > 0.5) { camera.near = near; camera.far = far; camera.updateProjectionMatrix(); }
   };
 
-  const hemi = new THREE.HemisphereLight("#dfeeff", "#6b6a5a", 0.6);
+  // less fill in the new look, so the shaded sides read clearly darker and a touch cooler than the sunlit ones
+  const hemi = new THREE.HemisphereLight(CLASSIC ? "#dfeeff" : "#cfe0f5", "#6b6a5a", CLASSIC ? 0.6 : 0.4);
   scene.add(hemi);
   const sun = new THREE.DirectionalLight("#fff3e0", 3.0);
   sun.castShadow = true;
   sun.shadow.mapSize.set(4096, 4096);
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.02;
+  if (!CLASSIC) { sun.shadow.radius = 4; sun.shadow.blurSamples = 16; }
   scene.add(sun, sun.target);
 
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 64), grassMaterial(60));
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 64), grassMaterial(60, !CLASSIC));
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.251;
   ground.receiveShadow = true;
@@ -72,7 +133,7 @@ export function createViewer(el) {
     house.clear();
     fillHouse(house, parts);
     if (props) house.add(props);
-    if (look.textures !== false) dressHouse(house, look);
+    if (look.textures !== false) dressHouse(house, { ...look, skyEnv: SKY_ENV });
     const box = new THREE.Box3().setFromObject(house);
     const c = box.getCenter(new THREE.Vector3());
     radius = box.getSize(new THREE.Vector3()).length() / 2;
@@ -122,22 +183,27 @@ export function createViewer(el) {
     controls.update();
   }
 
-  let lastSun = 0.35;
+  // the new look opens mid-afternoon: sun from the front right, so the usual three-quarter view sees a lit front, a
+  // shaded side and the building's long shadow across the lawn (the classic morning sun sat behind the camera)
+  let lastSun = CLASSIC ? 0.35 : 0.63;
   // t in 0..1 runs the sun from morning (east) over the south to evening (west)
   function setSun(t = lastSun) {
     lastSun = t;
-    const az = (-0.5 + t) * Math.PI * 1.2, el = Math.max(0.12, Math.sin(t * Math.PI) * 1.05);
+    // the new look keeps the sun lower (about 40 degrees at most, like a photographer's morning or afternoon light), so
+    // shadows fall long and the building reads deep; the classic look climbs to 60
+    const az = (-0.5 + t) * Math.PI * 1.2, el = Math.max(0.12, Math.sin(t * Math.PI) * (CLASSIC ? 1.05 : 0.7));
     const dist = radius * 4;
     sun.position.set(center.x + Math.sin(az) * Math.cos(el) * dist, center.y + Math.sin(el) * dist, center.z + Math.cos(az) * Math.cos(el) * dist);
     sun.target.position.copy(center);
     const warm = 1 - Math.sin(t * Math.PI);
     sun.color.setHSL(0.09, 0.55 * warm + 0.15, 0.62 + 0.2 * (1 - warm));
-    sun.intensity = 1.6 + 1.8 * Math.sin(t * Math.PI);
+    sun.intensity = (CLASSIC ? 1.6 : 2.2) + (CLASSIC ? 1.8 : 2.0) * Math.sin(t * Math.PI);
   }
 
   function resize() {
     const w = el.clientWidth || 800, h = el.clientHeight || 600;
     renderer.setSize(w, h);
+    if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); }
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
@@ -167,13 +233,15 @@ export function createViewer(el) {
       ground.geometry = g;
     }
   }
-  renderer.setAnimationLoop(() => { garden?.userData.tick?.(clock.getElapsedTime()); controls.update(); fitDepth(); renderer.render(scene, camera); });
+  renderer.setAnimationLoop(() => { garden?.userData.tick?.(clock.getElapsedTime()); controls.update(); fitDepth(); draw(); });
 
   function snapshot(scale = 2) {
     const w = el.clientWidth, h = el.clientHeight;
     const pr = renderer.getPixelRatio();
     renderer.setPixelRatio(scale);
     renderer.setSize(w, h, false);
+    // a snapshot (what Gemini paints from) is the plain render: through the occlusion pass at a size other than the
+    // screen's it lost the sun's shadows, and Gemini paints its own light anyway
     fitDepth(); renderer.render(scene, camera);
     const url = renderer.domElement.toDataURL("image/png");
     renderer.setPixelRatio(pr);
@@ -314,5 +382,66 @@ export function createViewer(el) {
   function setPicker(p) { picker = p; if (!p) { showSel(null); cv.style.cursor = ""; } }
   function select(info) { showSel(info); }
 
-  return { setPicker, select, autoTrees: () => garden?.userData.autoTrees || [], show, frame, setSun, snapshot, depthSnapshot, exportGLB, printMesh, setLabels, setGarden, setProps, three: { scene, camera, renderer, controls, house } };
+  // a picture background: the sky and treeline from one of Gemini's empty-site plates (demo/layers/back-N.jpg), a band
+  // tiled four times round a cylinder on the lawn's far edge, mirrored so the joins match, fading into the sky at its
+  // top. Unlit and unfogged, so it looks as it did in the photo. null takes it away.
+  let backdrop = null;
+  async function setBackdrop(url) {
+    if (backdrop) { scene.remove(backdrop); backdrop.geometry.dispose(); backdrop.material.map.dispose(); backdrop.material.dispose(); backdrop = null; }
+    if (!url) { ground.material.color.set("#ffffff"); return; }
+    const img = new Image(); img.src = url; await img.decode();
+    // a bowl, not just a wall: the picture's own lawn (rows A..B, in front of its treeline) lies flat on the ground as a
+    // ring from R0 out to RB and fades into our grass at its inner edge; the treeline and sky (rows 0..A) stand up at RB.
+    // Rows are stretched so the canvas height follows the profile's length, which is how the lathe lays out v.
+    const R0 = 34, RB = 57, HB = RB * 0.45, A = 0.42, B = 0.68, Y0 = -0.235;
+    const bw = 1024, px = bw / 30, wallH = Math.round(HB * px), ringH = Math.round((RB - R0) * px), bh = wallH + ringH, cv = document.createElement("canvas");
+    cv.width = bw * 4; cv.height = bh; const g = cv.getContext("2d");
+    for (let i = 0; i < 4; i++) {
+      g.save(); if (i % 2) { g.translate(bw * (i + 1), 0); g.scale(-1, 1); } else g.translate(bw * i, 0);
+      g.drawImage(img, 0, 0, img.width, img.height * A, 0, 0, bw, wallH);
+      g.drawImage(img, 0, img.height * A, img.width, img.height * (B - A), 0, wallH, bw, ringH);
+      g.restore();
+    }
+    g.globalCompositeOperation = "destination-out";
+    const fade = g.createLinearGradient(0, 0, 0, wallH * 0.45); fade.addColorStop(0, "rgba(0,0,0,1)"); fade.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = fade; g.fillRect(0, 0, cv.width, wallH * 0.45);
+    const inner = g.createLinearGradient(0, bh - ringH * 0.7, 0, bh); inner.addColorStop(0, "rgba(0,0,0,0)"); inner.addColorStop(1, "rgba(0,0,0,1)");
+    g.fillStyle = inner; g.fillRect(0, bh - ringH * 0.7, cv.width, ringH * 0.7);
+    g.globalCompositeOperation = "source-over";
+    // the new look tone-maps the whole frame at the end (OutputPass), so the picture is pre-compensated: each channel
+    // through the inverse of that curve (a table made from greys), stored scaled down by K and scaled back up in the
+    // material, as the brightest sky needs more than 1.0 going in to come out white
+    let K = 1;
+    if (composer) {
+      const lin = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)), srgb = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
+      const inv = Array.from({ length: 256 }, (_, i) => { const c = new THREE.Color(); c.setRGB(lin(i / 255), lin(i / 255), lin(i / 255)); return preToneMapped(c, renderer.toneMappingExposure).r; });
+      K = Math.min(4, inv[250]); const lut = inv.map((x) => Math.round(255 * srgb(Math.min(1, x / K))));
+      const d = g.getImageData(0, 0, cv.width, cv.height), a = d.data;
+      for (let i = 0; i < a.length; i += 4) { a[i] = lut[a[i]]; a[i + 1] = lut[a[i + 1]]; a[i + 2] = lut[a[i + 2]]; }
+      g.putImageData(d, 0, 0);
+    }
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    // our own lawn takes the picture's grass colour, so the two meet without a seam: the average of the green pixels in
+    // the picture's lawn rows against our grass texture's own average (both linear)
+    {
+      const sc = document.createElement("canvas"); sc.width = 160; sc.height = 40; const sg = sc.getContext("2d");
+      sg.drawImage(img, 0, img.height * A, img.width, img.height * (B - A), 0, 0, 160, 40);
+      const d = sg.getImageData(0, 0, 160, 40).data, sum = [0, 0, 0]; let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i + 1] >= d[i] && d[i + 1] > d[i + 2] * 1.05) { sum[0] += d[i]; sum[1] += d[i + 1]; sum[2] += d[i + 2]; n++; }
+      if (n > 200) {
+        const pic = new THREE.Color().setRGB(sum[0] / n / 255, sum[1] / n / 255, sum[2] / n / 255, THREE.SRGBColorSpace), own = new THREE.Color("#6f8f4e");
+        const k = (a, b) => Math.min(1.5, Math.max(0.45, a / b));
+        ground.material.color.setRGB(k(pic.r, own.r), k(pic.g, own.g), k(pic.b, own.b));
+      } else ground.material.color.set("#ffffff");
+    }
+    // the profile, inner ground edge first (v = 0, the canvas bottom) to the top of the wall (v = 1), evenly spaced
+    // along its length; the wall stands a little below the ground so no sliver opens at the crease
+    const prof = [], total = (RB - R0) + HB;
+    for (let k = 0; k <= 40; k++) { const d = (k / 40) * total; prof.push(d <= RB - R0 ? new THREE.Vector2(R0 + d, Y0) : new THREE.Vector2(RB, Y0 + d - (RB - R0))); }
+    backdrop = new THREE.Mesh(new THREE.LatheGeometry(prof, 128), new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(K, K, K), side: THREE.DoubleSide, transparent: true, depthWrite: false, fog: false, toneMapped: false }));
+    backdrop.name = "Backdrop"; backdrop.renderOrder = 1;
+    scene.add(backdrop);
+  }
+
+  return { draw, setPicker, setBackdrop, select, autoTrees: () => garden?.userData.autoTrees || [], show, frame, setSun, snapshot, depthSnapshot, exportGLB, printMesh, setLabels, setGarden, setProps, three: { scene, camera, renderer, controls, house, composer, gtao } };
 }

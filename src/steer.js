@@ -12,7 +12,7 @@
 // with the building taken out (the parallax back layer), for the ground the building hid from that camera.
 import * as THREE from "three";
 
-const KEEP_MODEL = /^(Glass|Curtain)$/;   // window glass and curtains stay the model's own
+const KEEP_MODEL = /^(Glass|Curtain|Stain)$/;   // window glass and curtains stay the model's own
 const MODEL_ONLY = /^(Ramp|Ramp_walls|Ramp_rails|Garage_door|Sign_\w+_P)$/;   // meshes the pictures stay off
 
 /** One picture: kept for the ?steer page's first version. */

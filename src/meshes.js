@@ -30,7 +30,7 @@ export function fillHouse(house, parts) {
     if (g.index) g = g.toNonIndexed();
     g.deleteAttribute("uv");
     g.deleteAttribute("normal");
-    const objName = p.name.replace(/^Roof_\d+_\d+$/, "Roof").replace(/^Gable_\d+_\d+$/, "Gable_walls").replace(/^(Glass|Frame|Sill|Door|Curtain)_.*/, "$1s").replace(/^Fitting_(.*)$/, "$1");
+    const objName = p.name.replace(/^Roof_\d+_\d+$/, "Roof").replace(/^Gable_\d+_\d+$/, "Gable_walls").replace(/^(Glass|Frame|Sill|Door|Curtain|Stain)_.*/, "$1s").replace(/^Fitting_(.*)$/, "$1");
     const key = `${objName}|${p.mat}|${p.group}`;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(g);

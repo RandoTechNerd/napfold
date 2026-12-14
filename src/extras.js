@@ -65,9 +65,9 @@ export function extrasParts(M, { levelZ, show, roofZ = null }) {
     if (!show(b.level)) continue;
     const z = levelZ(b.level), d = b.depth ?? 1.3, a0 = b.at - b.width / 2, a1 = b.at + b.width / 2, nm = `Balcony_${k}`;
     parts.push(box(nm, "extras", "Concrete", against(o, b.side, a0, a1, 0, d), z - 0.2, z - 0.02));
-    // decking boards across the slab
-    const n = Math.max(3, Math.floor(d / 0.14));
-    for (let i = 0; i < n; i++) parts.push(box(nm, "extras", "Deck_Timber", against(o, b.side, a0 + 0.04, a1 - 0.04, 0.02 + (i * (d - 0.06)) / n, 0.02 + ((i + 1) * (d - 0.06)) / n - 0.01), z - 0.02, z + 0.01));
+    // the decking: one surface, its boards drawn by the timber texture (separate boards with real gaps showed as a dot
+    // pattern under ambient occlusion)
+    parts.push(box(nm, "extras", "Deck_Timber", against(o, b.side, a0 + 0.04, a1 - 0.04, 0.02, d - 0.04), z - 0.02, z + 0.01));
     const c = against(o, b.side, a0 + 0.02, a1 - 0.02, 0, d - 0.02), f = face(o, b.side);
     const outer = f.along === "x" ? (f.out < 0 ? c[1] : c[3]) : (f.out < 0 ? c[0] : c[2]);
     const segs = f.along === "x"
@@ -95,7 +95,7 @@ export function extrasParts(M, { levelZ, show, roofZ = null }) {
     // stairs on the top floor come up through the roof: holes in the deck, and the way out of the last step
     const topL = (M.levels || [M]).at(-1), roofStairs = (topL.plan.fixtures || []).filter((f) => f.type === "stair" && !f.hide);
     const holes = roofStairs.map((f) => [...f.rect]);
-    if (R.deck) { const r = R.deck, n = Math.max(4, Math.round((r[3] - r[1]) / 0.16)); for (let i = 0; i < n; i++) for (const q of cut([r[0], r[1] + (i * (r[3] - r[1])) / n, r[2], r[1] + ((i + 1) * (r[3] - r[1])) / n - 0.012], holes)) parts.push(box("Roof_deck", "extras", "Deck_Timber", q, z, z + 0.04)); }
+    if (R.deck) { for (const q of cut(R.deck, holes)) parts.push(box("Roof_deck", "extras", "Deck_Timber", q, z, z + 0.04)); }   // one surface, boards in the texture
     if (R.rail !== false) {
       const x0 = o[0] + inset, y0 = o[1] + inset, x1 = o[2] - inset, y1 = o[3] - inset;
       rail(parts, "Roof_rail", [[[x0, y0], [x1, y0]], [[x1, y0], [x1, y1]], [[x1, y1], [x0, y1]], [[x0, y1], [x0, y0]]], z, 1.1);
