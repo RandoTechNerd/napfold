@@ -201,6 +201,7 @@ export const LOOKS = {
     siding: { label: "Grey siding", kind: "cladding", color: "#8f969b" },
     charcoal: { label: "Charcoal panels", kind: "cladding", color: "#44484e" },
     darkbrick: { label: "Dark brick", kind: "brick", color: "#4e3c34" },
+    white: { label: "White panels", kind: "cladding", color: "#e4e7e8" },
   },
   roof: {
     clay: { label: "Clay tiles", kind: "tiles", color: "#9b4b32" },
@@ -291,11 +292,30 @@ function planarUV(geo, key, mode) {
   geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
 }
 
+/** A triangle cut by the plane where coordinate k equals c: the pieces on either side, wound as the original. */
+function splitTri(tri, k, c) {
+  const s = tri.map((q) => q[k] - c);
+  if (s.every((x) => x >= -1e-6) || s.every((x) => x <= 1e-6)) return [tri];
+  const at = (P, Q, sp, sq) => { const t = sp / (sp - sq); return P.map((x, d) => x + (Q[d] - x) * t); };
+  // a corner on the plane, the other two either side: cut through that corner
+  const o = [0, 1, 2].find((j) => Math.abs(s[j]) <= 1e-6);
+  if (o != null) { const A = tri[o], B = tri[(o + 1) % 3], C = tri[(o + 2) % 3], R = at(B, C, s[(o + 1) % 3], s[(o + 2) % 3]); return [[A, B, R], [A, R, C]]; }
+  // the lone corner: the one on its own side of the plane
+  const i =[0, 1, 2].find((j) => Math.sign(s[j]) !== Math.sign(s[(j + 1) % 3]) && Math.sign(s[j]) !== Math.sign(s[(j + 2) % 3]));
+  if (i == null) return [tri];
+  const A = tri[i], B = tri[(i + 1) % 3], C = tri[(i + 2) % 3], sa = s[i], sb = s[(i + 1) % 3], sc = s[(i + 2) % 3];
+  const P = at(A, B, sa, sb), Q = at(A, C, sa, sc);
+  return [[A, P, Q], [P, B, C], [P, C, Q]];
+}
+
 /**
  * Dress the house group after it is built: outside wall faces in brick (the rooms stay plastered), the roof in
  * tiles or shingles, floors in planks / carpet / tiles. `facade` = the plan's outside wall outline segments.
  */
-export function dressHouse(house, { facade = [], floors = null, region = "us", looks = {}, skyEnv = null } = {}) {
+export function dressHouse(house, { facade = [], floors = null, region = "us", looks = {}, skyEnv = null, zones = [] } = {}) {
+  // stretches of a wall in another finish (a white section between charcoal bays): [{ side, from, to, look }], from/to
+  // in plan metres along that side
+  const Z = (zones || []).filter((z) => z && LOOKS.wall[z.look] && z.to > z.from && ["bottom", "top", "left", "right"].includes(z.side));
   const wallKey = lookTex("wall", LOOKS.wall[looks.wall] ? looks.wall : "red");
   const roofKey = lookTex("roof", LOOKS.roof[looks.roof] ? looks.roof : region === "us" ? "charcoal" : "clay");
   const wallName = LOOKS.wall[looks.wall]?.label.replace(/ /g, "_") || "Brick";
@@ -341,12 +361,28 @@ export function dressHouse(house, { facade = [], floors = null, region = "us", l
         }
         return g;
       };
-      const brickGeo = pick(outside);
-      planarUV(brickGeo, wallKey, "wall");
-      const facadeMesh = new THREE.Mesh(brickGeo, texturedMaterial(wallKey, wallName));
-      facadeMesh.name = "Walls_outside"; facadeMesh.castShadow = facadeMesh.receiveShadow = true;
+      // the outside faces, each cut where a finish zone starts or ends and sorted by finish
+      const sets = new Map(), put = (key, tri, n) => { let g = sets.get(key); if (!g) sets.set(key, (g = { pos: [], nrm: [] })); for (const v of tri) { g.pos.push(...v); g.nrm.push(...n); } };
+      for (let t = 0; t < outside.length; t += 3) {
+        const i = outside[t], v = [0, 1, 2].map((d) => [p.getX(i + d), p.getY(i + d), p.getZ(i + d)]), n = [nrm.getX(i), nrm.getY(i), nrm.getZ(i)];
+        const side = n[1] < -0.7 ? "bottom" : n[1] > 0.7 ? "top" : n[0] < -0.7 ? "left" : n[0] > 0.7 ? "right" : null;
+        const zs = side ? Z.filter((z) => z.side === side) : [];
+        if (!zs.length) { put(wallKey, v, n); continue; }
+        const k = side === "bottom" || side === "top" ? 0 : 1;
+        let tris = [v];
+        for (const c of zs.flatMap((z) => [z.from, z.to])) tris = tris.flatMap((tr) => splitTri(tr, k, c));
+        for (const tr of tris) { const m = (tr[0][k] + tr[1][k] + tr[2][k]) / 3, z = zs.find((q) => m >= q.from && m <= q.to); put(z ? lookTex("wall", z.look) : wallKey, tr, n); }
+      }
+      for (const [key, g] of sets) {
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(g.pos), 3)); geo.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(g.nrm), 3));
+        planarUV(geo, key, "wall");
+        const look = Object.keys(LOOKS.wall).find((w) => lookTex("wall", w) === key), label = key === wallKey ? wallName : LOOKS.wall[look]?.label.replace(/ /g, "_") || wallName;
+        const facadeMesh = new THREE.Mesh(geo, texturedMaterial(key, label));
+        facadeMesh.name = key === wallKey ? "Walls_outside" : `Walls_outside_${look}`; facadeMesh.castShadow = facadeMesh.receiveShadow = true;
+        house.add(facadeMesh);
+      }
       mesh.geometry.dispose(); mesh.geometry = pick(indoor);
-      house.add(facadeMesh);
     } else if (mesh.name === "Stains") {
       // grime under each sill: streaks (a texture across the wall) fading out downwards (each strip's top to bottom)
       const p = mesh.geometry.attributes.position, n = p.count, col = new Float32Array(n * 4);

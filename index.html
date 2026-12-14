@@ -672,7 +672,7 @@
       <div class="site-has">
         <label><input type="number" id="site-storeys" min="1" max="60" step="1"> storeys <i class="src" id="src-storeys"></i></label>
         <label>Roof <select class="btn" id="site-roof"><option value="flat">flat</option><option value="gable">gable</option><option value="hip">hip</option></select> <i class="src" id="src-roof"></i></label>
-        <label>Walls <select class="btn" id="site-wall"><option value="red">red brick</option><option value="buff">buff brick</option><option value="grey">grey brick</option><option value="render">pale render</option><option value="cladding">timber cladding</option><option value="siding">grey siding</option><option value="charcoal">charcoal panels</option></select> <i class="src" id="src-wall"></i></label>
+        <label>Walls <select class="btn" id="site-wall"><option value="red">red brick</option><option value="buff">buff brick</option><option value="grey">grey brick</option><option value="render">pale render</option><option value="cladding">timber cladding</option><option value="siding">grey siding</option><option value="charcoal">charcoal panels</option><option value="white">white panels</option></select> <i class="src" id="src-wall"></i></label>
         <label><input type="checkbox" id="site-terrace"> a roof terrace <i class="src" id="src-terrace"></i></label>
         <label><input type="checkbox" id="site-balc"> balconies <i class="src" id="src-balc"></i></label>
       </div>
@@ -820,6 +820,7 @@ function commitEdit(plan, note) {
   rebuild();
   if (note) toast(note);
 }
+if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) window.__plan = { get: () => base, set: (p) => commitEdit(p, "test edit") };   // local testing only
 const editor = mountEditor({
   host: $("edhost"), panel: $("edpanel"),
   getPlan: () => base, getLevel: () => editLevel,
@@ -997,7 +998,7 @@ function rebuild(reframe = false) {
 }
 function show3d(reframe) {
   const M = out.model;
-  viewer.show(buildScene(M, { view, cutH, furnish: furnOn, level, curtains: true, weather: !CLASSIC }), { facade: M.envEdges, floors: (M.levels || [M]).map((L) => ({ env: L.env, z0: L.z || 0, z1: (L.z || 0) + (L.wallH ?? M.S.ceiling) })), region: M.S.region, looks: M.S.looks || {}, chamfer: (M.plan.extras?.chamfer || []).map((c) => ({ ...c, o: M.outer })) });
+  viewer.show(buildScene(M, { view, cutH, furnish: furnOn, level, curtains: true, weather: !CLASSIC }), { facade: M.envEdges, floors: (M.levels || [M]).map((L) => ({ env: L.env, z0: L.z || 0, z1: (L.z || 0) + (L.wallH ?? M.S.ceiling) })), region: M.S.region, looks: M.S.looks || {}, chamfer: (M.plan.extras?.chamfer || []).map((c) => ({ ...c, o: M.outer })), zones: M.plan.extras?.zones || [] });
   syncGround();
   const FL = (M.levels || [M])[Math.min(level ?? 0, (M.levels || [M]).length - 1)];
   const us = M.S.region === "us";
@@ -1332,6 +1333,7 @@ The plan JSON (below) has: rooms (ground floor; each has rects [x0,y0,x1,y1]), l
 - extras.balconies: [{level (1 = first upper floor), side, at, width, depth}]; extras.awnings: [{side, at, width, depth, z}] over the ground floor.
 - extras.roof: {rail: true|false|"deck", deck: [x0,y0,x1,y1], items: [{type "umbrella"|"grill"|"firepit"|"hvac" (an AC unit), at:[x,y]} or {type "planter"|"turf" (a lawn or dog patch)|"pavilion" (a glass stair or lift house)|"lift" (the lift overrun or stair head, about 3 x 2.6 m)|"solar" (a block of solar panels), rect:[x0,y0,x1,y1]}]} for a flat roof.
 - extras.chamfer: [{corner "bottom-right"|"bottom-left"|"top-right"|"top-left", a (metres cut along x), b (along y), balconies}]: a corner cut on the diagonal.
+- extras.zones: [{side, from, to, look}]: a stretch of outside wall (from/to in metres along that side, like "at") in another finish than settings.looks.wall, full height; look is one of red, buff, grey, render, white, cladding, siding, charcoal, darkbrick. extras.balconyDeck: "Metal_Dark" for dark metal balcony floors instead of timber decking.
 - extras.signs: [{side, at, z0, z1, text}]: a tall blade sign standing out from the wall.
 - extras.site.ramp: {side, at, width (about 3.5), length (about 8)}: a ramp down to an underground garage beside that wall (one only). A door to the outside is an opening {id, type "door", room, side, at, width 0.9}.
 - extras.awnings items may carry "sign": short text for a sign board on the awning's front edge.

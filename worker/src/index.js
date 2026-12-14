@@ -553,11 +553,25 @@ function wallDist(poly, x, y) {
   return inside ? 0 : best;
 }
 
+// The newest NAIP aerial photo (USDA, public domain) over a lon/lat box, through Microsoft's Planetary Computer, which
+// has every flight (Washington: 2023 at 0.6 m) where the USGS service stops at an older one. Returns { img, year } or null.
+async function naipNewest(w, s, e, n, W, H) {
+  const pc = "https://planetarycomputer.microsoft.com/api";
+  const hit = await fetch(`${pc}/stac/v1/search`, { method: "POST", headers: { "content-type": "application/json", "user-agent": "Napfold/1.0 (+https://napfold.com)" }, signal: AbortSignal.timeout(10000),
+    body: JSON.stringify({ collections: ["naip"], intersects: { type: "Point", coordinates: [(w + e) / 2, (s + n) / 2] }, sortby: [{ field: "datetime", direction: "desc" }], limit: 1 }) })
+    .then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const item = hit?.features?.[0];
+  if (!item?.id || !/^[\w.-]+$/.test(item.id)) return null;
+  const img = await getImage(`${pc}/data/v1/item/bbox/${w},${s},${e},${n}/${W}x${H}.jpg?collection=naip&item=${item.id}&assets=image&asset_bidx=image%7C1,2,3`);
+  return img && { img, year: String(item.properties?.datetime || "").slice(0, 4) };
+}
+
 const getImage = async (url, headers = {}) => {
   const r = await fetch(url, { headers: { "user-agent": "Napfold/1.0 (+https://napfold.com)", ...headers }, signal: AbortSignal.timeout(20000) }).catch((e) => { console.log("image fetch failed", url.slice(0, 60), String(e)); return null; });
-  if (!r || !r.ok || !/^image\/(jpeg|png)/.test(r.headers.get("content-type") || "")) { if (r) console.log("image refused", url.slice(0, 60), r.status, r.headers.get("content-type")); return null; }
+  if (!r || !r.ok || !/^image\/(jpe?g|png)/.test(r.headers.get("content-type") || "")) { if (r) console.log("image refused", url.slice(0, 60), r.status, r.headers.get("content-type")); return null; }
   const buf = await r.arrayBuffer();
-  return buf.byteLength > 2000 ? { mime: r.headers.get("content-type").split(";")[0], data: b64(buf) } : null;
+  // some servers say image/jpg; the model takes only image/jpeg
+  return buf.byteLength > 2000 ? { mime: r.headers.get("content-type").split(";")[0].trim().replace("image/jpg", "image/jpeg"), data: b64(buf) } : null;
 };
 
 const LOOK_PROMPT = `You are checking one existing building for a floor-plan app. The map already gives its outline. Look at the pictures above and say what the map cannot.
@@ -570,11 +584,12 @@ Return JSON only, no other text:
 {"storeys": whole number of floors above ground, counting the ground floor, or null if no picture shows the whole height,
  "roof": "flat" | "gable" | "hip" | null,
  "terrace": true | false | null   (a usable roof terrace: railings, decking, furniture, planters or a roof garden),
+ "terraceBox": [x0, y0, x1, y1] or null   (where the roof terrace is, as a box in pixels of the aerial picture (640 x 640, as its outline is given): just the decked, furnished part, not the whole roof; null when there is no aerial picture or no terrace on it),
  "balconies": true | false | null (balconies on the upper floors of THIS building),
  "balconyWalls": list of the walls that have balconies, e.g. ["front", "right"],
  "slidingDoors": true | false | null (glass sliding doors out onto the balconies),
  "awnings": true | false | null   (awnings or canopies over the ground-floor doors or shop fronts),
- "wall": "red" | "buff" | "grey" | "render" | "cladding" | "siding" | "charcoal" | null   (the main wall finish, not trim or piers: red brick, buff or yellow brick, grey brick, smooth pale render, stucco or concrete, timber cladding, light or mid grey siding or panels, dark charcoal or black panels),
+ "wall": "red" | "buff" | "grey" | "render" | "white" | "cladding" | "siding" | "charcoal" | null   (the main wall finish, the one covering most of the walls, not trim or piers: red brick, buff or yellow brick, grey brick, smooth pale render, stucco or concrete, timber cladding, light or mid grey siding or panels, dark charcoal or black panels),
  "piers": true | false | null   (tall brick or dark piers running up the wall between the bays of windows and balconies),
  "groundFloor": "commercial" | "residential" | null   (shop fronts, a cafe or offices at street level count as commercial),
  "entrance": {"wall": name, "where": 0 to 1} or null   (the main way in),
@@ -583,7 +598,7 @@ Return JSON only, no other text:
  "trees": [{"wall": name, "where": 0 to 1}]   (street trees in front of the building, one entry per tree),
  "corner": {"walls": [two wall names], "balcony": true | false} or null   (a corner cut off on the diagonal, a short slanted wall where two walls would meet, often with balconies on it),
  "slope": {"wall": name, "drop": metres the ground falls along that wall (0.5 to 6), "lowEnd": "left" | "right"} or null,
- "facade": [{"wall": name, "windowsPerFloor": number of windows on one typical upper floor of that wall, NOT counting balcony doors, "balconiesPerFloor": number of balconies on one typical upper floor of that wall, "balconyDoors": "sliding" | "hinged" | null, "windowShape": "tall" | "square" | "wide" | null, "windowSizes": the windows of that typical floor from left to right, each "wide" | "square" | "narrow" | "tall" (windows on a building are seldom all one size)}]   (one entry for every wall a picture shows clearly),
+ "facade": [{"wall": name, "windowsPerFloor": number of windows on one typical upper floor of that wall, NOT counting balcony doors, "balconiesPerFloor": number of balconies on one typical upper floor of that wall, "balconyDoors": "sliding" | "hinged" | null, "windowShape": "tall" | "square" | "wide" | null, "windowSizes": the windows of that typical floor from left to right, each "wide" | "square" | "narrow" | "tall" (windows on a building are seldom all one size), "zones": [{"from": 0 to 1, "to": 0 to 1, "finish": "red" | "buff" | "grey" | "render" | "white" | "siding" | "charcoal" | "darkbrick" | "cladding"}]   (stretches of that wall, running its full height above the ground floor, whose finish differs from the main wall finish: a white or light section between darker bays, a dark brick bay; empty when the wall is one finish)}]   (one entry for every wall a picture shows clearly),
  "awningList": [{"wall": name, "where": 0 to 1 (its middle), "length": metres along the wall}]   (every awning or canopy over the ground floor),
  "planting": [{"wall": name, "from": 0 to 1, "to": 0 to 1, "kind": "shrubs" | "bed" | "planters"}]   (planted strips, shrub beds or planters along the foot of the building or the sidewalk edge),
  "pictures": [{"n": picture number, "shows": "building" | "part" | "other" | "nothing", "wall": name or null}]   (for EVERY picture: does it show this building, part of it, a different building, or nothing useful),
@@ -596,7 +611,7 @@ Windows and doors matter most: the model is drawn from these counts. For every w
 Street photos can show other buildings too: the building is the one the camera faces, in the middle. If a picture plainly shows a different building from the others, leave it out and say so in "seen". Aerial photos can be years old: if one shows the site still being built, ignore it for the roof.`;
 
 // the finer points of a photo read, checked: walls by name, positions 0..1, only the roof items Napfold can draw
-const WALLS = ["front", "back", "left", "right"];
+const WALLS = ["front", "back", "left", "right"], FINISHES = ["red", "buff", "grey", "render", "white", "siding", "charcoal", "darkbrick", "cladding"];
 function details(r) {
   const w = (v) => (WALLS.includes(v) ? v : null), u = (v) => (Number.isFinite(Number(v)) ? Math.min(1, Math.max(0, Number(v))) : 0.5);
   const spot = (o) => (o && w(o.wall) ? { wall: o.wall, where: u(o.where) } : null);
@@ -612,7 +627,7 @@ function details(r) {
     groundFloor: r.groundFloor === "commercial" || r.groundFloor === "residential" ? r.groundFloor : null,
     entrance: spot(r.entrance), garage: spot(r.garage), sign, corner, slope,
     trees: (Array.isArray(r.trees) ? r.trees : []).map(spot).filter(Boolean).slice(0, 12),
-    facade: (Array.isArray(r.facade) ? r.facade : []).filter((f) => f && w(f.wall)).map((f) => ({ wall: f.wall, windowsPerFloor: Math.min(30, Math.max(0, Math.round(Number(f.windowsPerFloor) || 0))), balconiesPerFloor: Math.min(20, Math.max(0, Math.round(Number(f.balconiesPerFloor) || 0))), balconyDoors: f.balconyDoors === "hinged" ? "hinged" : f.balconyDoors === "sliding" ? "sliding" : null, windowShape: ["tall", "square", "wide"].includes(f.windowShape) ? f.windowShape : null, windowSizes: (Array.isArray(f.windowSizes) ? f.windowSizes : []).filter((x) => ["wide", "square", "narrow", "tall"].includes(x)).slice(0, 40) })).slice(0, 4),
+    facade: (Array.isArray(r.facade) ? r.facade : []).filter((f) => f && w(f.wall)).map((f) => ({ wall: f.wall, windowsPerFloor: Math.min(30, Math.max(0, Math.round(Number(f.windowsPerFloor) || 0))), balconiesPerFloor: Math.min(20, Math.max(0, Math.round(Number(f.balconiesPerFloor) || 0))), balconyDoors: f.balconyDoors === "hinged" ? "hinged" : f.balconyDoors === "sliding" ? "sliding" : null, windowShape: ["tall", "square", "wide"].includes(f.windowShape) ? f.windowShape : null, windowSizes: (Array.isArray(f.windowSizes) ? f.windowSizes : []).filter((x) => ["wide", "square", "narrow", "tall"].includes(x)).slice(0, 40), zones: (Array.isArray(f.zones) ? f.zones : []).filter((z) => z && FINISHES.includes(z.finish)).map((z) => ({ from: Math.min(u(z.from), u(z.to)), to: Math.max(u(z.from), u(z.to)), finish: z.finish })).filter((z) => z.to > z.from + 0.03).slice(0, 8) })).slice(0, 4),
     roofItems: (Array.isArray(r.roofItems) ? r.roofItems : []).filter((t) => ["glass_lift", "lift", "dog_patch", "fire_table", "lounge", "umbrella", "planter", "hvac", "solar"].includes(t)).slice(0, 12),
   };
 }
@@ -646,7 +661,7 @@ async function look(req, env, cors, fail, okOrigin, pass) {
   // camera views the page cut from chosen panoramas (id -> picture)
   const views = new Map((Array.isArray(b.views) ? b.views : []).slice(0, 8).filter((v) => v && /^\d{1,20}$/.test(String(v.id)) && v.mime === "image/jpeg" && typeof v.data === "string" && v.data.length < 1.5e6).map((v) => [String(v.id), { mime: v.mime, data: v.data }]));
   const content = [], credits = [];
-  let aerial = null, aerialOutline = null, street = [];
+  let aerial = null, aerialOutline = null, aerialYear = "", street = [], pxToPlan = null;
   if (T && poly.length >= 3) {
     const kx = 111320 * Math.cos((T.lat0 * Math.PI) / 180), ky = 111320, th = T.th;
     // plan metres back to metres east and north of the lookup point
@@ -661,12 +676,19 @@ async function look(req, env, cors, fail, okOrigin, pass) {
     if (T.us) {
       // web-mercator metres are ground metres stretched by 1/cos(latitude): a square on the ground is a square here
       const R = 6378137, mx = (R * lon * Math.PI) / 180, my = R * Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)), h = side / 2 / Math.cos((lat * Math.PI) / 180), N = 640;
-      tasks.push(getImage(`https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage?bbox=${mx - h},${my - h},${mx + h},${my + h}&bboxSR=3857&imageSR=3857&size=${N},${N}&format=jpg&f=image&interpolation=RSP_BilinearInterpolation`).then((img) => {
+      // the newest flight first (a building finished since the USGS picture was taken shows only as a building site there)
+      const hl = side / 2 / kx, hn = side / 2 / ky;
+      tasks.push(naipNewest(lon - hl, lat - hn, lon + hl, lat + hn, N, N).then(async (nw) => {
+        if (nw) aerialYear = nw.year;
+        return nw?.img || getImage(`https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage?bbox=${mx - h},${my - h},${mx + h},${my + h}&bboxSR=3857&imageSR=3857&size=${N},${N}&format=jpg&f=image&interpolation=RSP_BilinearInterpolation`);
+      }).then((img) => {
         if (!img) return;
         aerial = img;
         aerialOutline = en.map(([e, n]) => [Math.round(((e - ce) / side + 0.5) * N), Math.round((0.5 - (n - cn) / side) * N)]);
-        if (!listOnly && b.aerial !== false) content.unshift({ type: "text", text: `Picture 1: an aerial photo from straight above (north at the top, ${Math.round(side)} m across). The building is in the middle; its outline in pixels (640 x 640) is ${JSON.stringify(aerialOutline)}. Its street front faces the ${front} of this picture. Roof terraces show as decking, railings, furniture or planters on the roof.` }, { type: "image", source: { type: "base64", media_type: img.mime, data: img.data } });
-        credits.push("Aerial photo: USDA NAIP (public domain).");
+        // a pixel of this picture back to the plan's metres (the lookup's frame: the client shifts it into the plan)
+        pxToPlan = ([px, py]) => { const ex = ce + (px / N - 0.5) * side - T.c0[0], ey = cn + (0.5 - py / N) * side - T.c0[1]; return [ex * Math.cos(th) - ey * Math.sin(th), ex * Math.sin(th) + ey * Math.cos(th)]; };
+        if (!listOnly && b.aerial !== false) content.unshift({ type: "text", text: `Picture 1: an aerial photo from straight above${aerialYear ? `, taken in ${aerialYear}` : ""} (north at the top, ${Math.round(side)} m across). The building is in the middle; its outline in pixels (640 x 640) is ${JSON.stringify(aerialOutline)}. Its street front faces the ${front} of this picture. Roof terraces show as decking, railings, furniture or planters on the roof.` }, { type: "image", source: { type: "base64", media_type: img.mime, data: img.data } });
+        credits.push(`Aerial photo: USDA NAIP${aerialYear ? " " + aerialYear : ""} (public domain)${aerialYear ? ", via Microsoft Planetary Computer" : ""}.`);
       }));
     }
     if (env.MAPILLARY_TOKEN) {
@@ -770,11 +792,18 @@ ${JSON.stringify(read)}` }] }] }),
     try { const again = JSON.parse(t2.slice(t2.indexOf("{"), t2.lastIndexOf("}") + 1)); if (again && typeof again === "object") read = { ...read, ...again, checked: true }; } catch {}
   }
   const one = (v, list) => (list.includes(v) ? v : null), yn = (v) => (typeof v === "boolean" ? v : null);
+  // the terrace the aerial shows, in plan metres (lookup frame), when it is a sensible size
+  const terraceRect = (bx) => {
+    if (!pxToPlan || !Array.isArray(bx) || bx.length !== 4 || !bx.every((v) => Number.isFinite(Number(v)))) return null;
+    const [x0, y0, x1, y1] = bx.map(Number), cs = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(pxToPlan), xs = cs.map((c) => c[0]), ys = cs.map((c) => c[1]);
+    const r = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)].map((v) => Math.round(v * 100) / 100);
+    return r[2] - r[0] >= 2 && r[3] - r[1] >= 2 && r[2] - r[0] < 120 && r[3] - r[1] < 120 ? r : null;
+  };
   const out = {
     read: { storeys: Number.isInteger(read.storeys) && read.storeys > 0 && read.storeys <= 60 ? read.storeys : null, roof: one(read.roof, ["flat", "gable", "hip"]),
       terrace: yn(read.terrace), balconies: yn(read.balconies), balconySide: one(read.balconySide, ["front", "back", "side", "several"]), awnings: yn(read.awnings),
-      wall: one(read.wall, ["red", "buff", "grey", "render", "cladding", "siding", "charcoal"]), seen: String(read.seen || "").slice(0, 900), sure: one(read.sure, ["low", "medium", "high"]) || "low",
-      ...details(read), checked: !!read.checked },
+      wall: one(read.wall, ["red", "buff", "grey", "render", "white", "cladding", "siding", "charcoal"]), seen: String(read.seen || "").slice(0, 900), sure: one(read.sure, ["low", "medium", "high"]) || "low",
+      ...details(read), checked: !!read.checked, terraceRect: terraceRect(read.terraceBox) },
     aerial: aerial && `data:${aerial.mime};base64,${aerial.data}`, aerialOutline,
     street: street.map(({ id, thumb, link, by, at, wall, pano, focus }) => ({ id, thumb, link, by, at, wall, pano, focus })),
     used: { aerial: !!aerial && b.aerial !== false, street: street.length, photos: photos.length },
@@ -809,6 +838,7 @@ async function groundMap(req, env, cors, fail, okOrigin, pass) {
   const box = [Math.min(...la), Math.min(...lo), Math.max(...la), Math.max(...lo)];
   const UA = { "user-agent": "Napfold/1.0 (+https://napfold.com)", referer: "https://napfold.com/" };
   const pieces = [];
+  let naipYear = "";
   if (kind === "map") {
     // finer tiles close in, coarser ones for the wide view (zoom 15 is about 3 m a pixel)
     const Z = half <= 150 ? 18 : half <= 450 ? 17 : half <= 900 ? 16 : 15, N = 2 ** Z, tx = (lon) => ((lon + 180) / 360) * N, ty = (lat) => ((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * N;
@@ -829,9 +859,13 @@ async function groundMap(req, env, cors, fail, okOrigin, pass) {
     await Promise.all(jobs);
   } else {
     const R = 6378137, mx = (lon) => (R * lon * Math.PI) / 180, my = (lat) => R * Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
-    const W = half > 300 ? 2048 : 1600, img = await getImage(`https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage?bbox=${mx(box[1])},${my(box[0])},${mx(box[3])},${my(box[2])}&bboxSR=3857&imageSR=3857&size=${W},${W}&format=jpg&f=image&interpolation=RSP_BilinearInterpolation`);
+    const W = half > 300 ? 2048 : 1600;
+    // one NAIP sheet covers a few km, so only the near picture comes from the newest flight; the far ring stays on USGS's
+    const nw = half <= 300 ? await naipNewest(box[1], box[0], box[3], box[2], W, W) : null;
+    if (nw) naipYear = nw.year;
+    const img = nw?.img || await getImage(`https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage?bbox=${mx(box[1])},${my(box[0])},${mx(box[3])},${my(box[2])}&bboxSR=3857&imageSR=3857&size=${W},${W}&format=jpg&f=image&interpolation=RSP_BilinearInterpolation`);
     if (img) pieces.push({ img: `data:${img.mime};base64,${img.data}`, w: W, h: W, at: [toPlan([box[2], box[1]]), toPlan([box[2], box[3]]), toPlan([box[0], box[1]])] });
   }
   if (!pieces.length) return fail(502, kind === "map" ? "The map did not answer. Try again in a minute." : "The aerial photo did not answer. Try again in a minute.");
-  return new Response(JSON.stringify({ kind, half, pieces, credit: kind === "map" ? "Map (c) OpenStreetMap contributors" : "Aerial photo: USDA NAIP" }), { headers: { ...cors, "content-type": "application/json" } });
+  return new Response(JSON.stringify({ kind, half, pieces, credit: kind === "map" ? "Map (c) OpenStreetMap contributors" : `Aerial photo: USDA NAIP${naipYear ? " " + naipYear + ", via Microsoft Planetary Computer" : ""}` }), { headers: { ...cors, "content-type": "application/json" } });
 }

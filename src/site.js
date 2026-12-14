@@ -298,8 +298,16 @@ export function existingPlan(res, { terrace = false, balconies = false, storeys:
   // what the map cannot say, the owner can: a roof terrace (a deck with a rail on the biggest flat part of the roof,
   // ready for the Rooftop menu's furniture) and balconies along the street side on every upper floor
   if (terrace && S.roof.type === "flat") {
-    const big = [...rects].sort((a, b) => (b[2] - b[0]) * (b[3] - b[1]) - (a[2] - a[0]) * (a[3] - a[1]))[0];
-    plan.extras.roof = { rail: rects.length > 1 ? "deck" : true, deck: [r2(big[0] + 0.1), r2(big[1] + 0.1), r2(big[2] - 0.1), r2(big[3] - 0.1)], items: [] };
+    let big = [...rects].sort((a, b) => (b[2] - b[0]) * (b[3] - b[1]) - (a[2] - a[0]) * (a[3] - a[1]))[0];
+    // where the aerial photo shows the terrace: that box (moved into the plan), cut to the part of the roof it sits on most
+    const tr = details?.terraceRect;
+    if (Array.isArray(tr) && tr.length === 4) {
+      const t = [tr[0] + shift[0], tr[1] + shift[1], tr[2] + shift[0], tr[3] + shift[1]];
+      const cut = rects.map((q) => [Math.max(q[0], t[0]), Math.max(q[1], t[1]), Math.min(q[2], t[2]), Math.min(q[3], t[3])]).filter((q) => q[2] - q[0] > 2 && q[3] - q[1] > 2)
+        .sort((a, b) => (b[2] - b[0]) * (b[3] - b[1]) - (a[2] - a[0]) * (a[3] - a[1]))[0];
+      if (cut) big = cut;
+    }
+    plan.extras.roof = { rail: rects.length > 1 || tr ? "deck" : true, deck: [r2(big[0] + 0.1), r2(big[1] + 0.1), r2(big[2] - 0.1), r2(big[3] - 0.1)], items: [] };
   }
   if (balconies && storeys > 1) {
     // along every wall the photos saw balconies on (the street front when they did not say), every 6 m, each with a
@@ -493,6 +501,19 @@ export function applyDetails(plan, d, { rects, storeys, BB }) {
       });
     }
   }
+  // stretches of wall in another finish (a white section between charcoal bays), each edge moved onto a pier when one
+  // stands within 1.5 m (on a real building the finish changes behind the pier, so the seam is hidden)
+  const zones = [], mainWall = d.wall || plan.settings?.looks?.wall;
+  for (const f of d.facade || []) for (const z of f.zones || []) {
+    if (z.finish === mainWall) continue;
+    const p0 = atOf(f.wall, z.from), p1 = atOf(f.wall, z.to), side = p0.side;
+    const snap = (a) => { const near = (X.piers || []).filter((q) => q.side === side).sort((q, r) => Math.abs(q.at - a) - Math.abs(r.at - a))[0]; return near && Math.abs(near.at - a) < 1.5 ? near.at : a; };
+    const from = snap(Math.min(p0.at, p1.at)), to = snap(Math.max(p0.at, p1.at));
+    if (to - from > 0.8) zones.push({ side, from: r2(from), to: r2(to), look: z.finish });
+  }
+  if (zones.length) X.zones = zones; else delete X.zones;
+  // a modern panel or siding block has dark metal balcony slabs, not timber decking
+  if (["siding", "charcoal", "white", "render"].includes(mainWall)) X.balconyDeck = "Metal_Dark"; else delete X.balconyDeck;
   // awnings and canopies where the photos saw them (in place of the ones guessed from the entrance and shop fronts)
   if (d.awningList?.length) {
     const sign = (X.awnings || []).find((a) => a.sign)?.sign;
@@ -521,15 +542,36 @@ export function applyDetails(plan, d, { rects, storeys, BB }) {
     const area = R.deck || [BB[0] + 0.3, BB[1] + 0.3, BB[2] - 0.3, BB[3] - 0.3];
     const SIZE = { solar: [5, 4], glass_lift: [4, 4], lift: [3, 2.6], dog_patch: [4, 3], fire_table: [2.6, 2.6], lounge: [2.6, 2.6], umbrella: [2.6, 2.6], planter: [2.5, 0.6], hvac: [1.8, 1.2] };
     const TYPE = { solar: "solar", glass_lift: "pavilion", lift: "lift", dog_patch: "turf", fire_table: "firepit", lounge: "umbrella", umbrella: "umbrella", planter: "planter", hvac: "hvac" };
+    const put = (t, rect) => { const type = TYPE[t]; R.items.push(["pavilion", "lift", "turf", "planter", "solar"].includes(type) ? { type, rect: rect.map(r2), ...(type === "pavilion" ? { h: 2.9 } : {}) } : { type, at: [r2((rect[0] + rect[2]) / 2), r2((rect[1] + rect[3]) / 2)] }); };
+    // with a terrace, the plant (AC units, a plain lift overrun, solar panels) stands on the bare roof beside it, the
+    // furniture on the deck; each kept on the roof (an L-shaped roof is several rectangles) and off everything placed
+    const SERVICE = new Set(["hvac", "lift", "solar"]), taken = [];
+    const clearOf = (q, m) => !taken.some((o) => q[0] < o[2] + m && q[2] > o[0] - m && q[1] < o[3] + m && q[3] > o[1] - m);
+    const onRoof = (q) => rects.some((r) => q[0] >= r[0] + 0.5 && q[1] >= r[1] + 0.5 && q[2] <= r[2] - 0.5 && q[3] <= r[3] - 0.5);
+    if (R.deck) taken.push(R.deck);
+    const spare = [];
+    if (R.deck) {
+      // the plant: scanned in 1 m steps from the roof corner farthest from the deck, the first free spot for each
+      const dc = [(R.deck[0] + R.deck[2]) / 2, (R.deck[1] + R.deck[3]) / 2], fx = dc[0] < (BB[0] + BB[2]) / 2 ? 1 : -1, fy = dc[1] < (BB[1] + BB[3]) / 2 ? 1 : -1;
+      for (const t of d.roofItems.filter((t) => SERVICE.has(t))) {
+        const [w, h] = SIZE[t];
+        let ok = false;
+        found: for (let j = 0; j < 60; j++) for (let i = 0; i < 80; i++) {
+          const x0 = fx > 0 ? BB[2] - 1 - w - i : BB[0] + 1 + i, y0 = fy > 0 ? BB[3] - 1 - h - j : BB[1] + 1 + j, q = [x0, y0, x0 + w, y0 + h];
+          if (onRoof(q) && clearOf(q, 1)) { put(t, q); taken.push(q); ok = true; break found; }
+        }
+        if (!ok) spare.push(t);
+      }
+    }
     let x = area[0] + 1, y = area[3] - 1, rowH = 0;
-    for (const t of d.roofItems) {
+    for (const t of [...d.roofItems.filter((t) => !(R.deck && SERVICE.has(t))), ...spare]) {
       const [w, h] = SIZE[t];
       if (x + w > area[2] - 1) { x = area[0] + 1; y -= rowH + 1.2; rowH = 0; }
       if (y - h < area[1] + 1) break;
-      const rect = [x, y - h, x + w, y].map(r2), type = TYPE[t];
-      R.items.push(["pavilion", "lift", "turf", "planter", "solar"].includes(type) ? { type, rect, ...(type === "pavilion" ? { h: 2.9 } : {}) } : { type, at: [r2((rect[0] + rect[2]) / 2), r2((rect[1] + rect[3]) / 2)] });
+      put(t, [x, y - h, x + w, y]);
       x += w + 1.2; rowH = Math.max(rowH, h);
     }
+
   }
 }
 

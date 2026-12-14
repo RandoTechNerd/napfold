@@ -92,7 +92,7 @@ export function extrasParts(M, { levelZ, show, roofZ = null }) {
       // a balcony in a cut corner or a recess: the slab fills the rect, glass rails along its open sides
       const z = levelZ(b.level), r = b.rect, nm = `Balcony_${k}`;
       parts.push(box(nm, "extras", "Concrete", r, z - 0.2, z - 0.02));
-      parts.push(box(nm, "extras", "Deck_Timber", [r[0] + 0.04, r[1] + 0.04, r[2] - 0.04, r[3] - 0.04], z - 0.02, z + 0.01));
+      parts.push(box(nm, "extras", X.balconyDeck || "Deck_Timber", [r[0] + 0.04, r[1] + 0.04, r[2] - 0.04, r[3] - 0.04], z - 0.02, z + 0.01));
       const e = 0.02, segs = { bottom: [[r[0] + e, r[1] + e], [r[2] - e, r[1] + e]], top: [[r[0] + e, r[3] - e], [r[2] - e, r[3] - e]], left: [[r[0] + e, r[1] + e], [r[0] + e, r[3] - e]], right: [[r[2] - e, r[1] + e], [r[2] - e, r[3] - e]] };
       rail(parts, nm, (b.rails || ["bottom", "right"]).map((sd) => segs[sd]).filter(Boolean), z + 0.01);
       continue;
@@ -101,7 +101,7 @@ export function extrasParts(M, { levelZ, show, roofZ = null }) {
     parts.push(box(nm, "extras", "Concrete", against(o, b.side, a0, a1, 0, d), z - 0.2, z - 0.02));
     // the decking: one surface, its boards drawn by the timber texture (separate boards with real gaps showed as a dot
     // pattern under ambient occlusion)
-    parts.push(box(nm, "extras", "Deck_Timber", against(o, b.side, a0 + 0.04, a1 - 0.04, 0.02, d - 0.04), z - 0.02, z + 0.01));
+    parts.push(box(nm, "extras", X.balconyDeck || "Deck_Timber", against(o, b.side, a0 + 0.04, a1 - 0.04, 0.02, d - 0.04), z - 0.02, z + 0.01));
     const c = against(o, b.side, a0 + 0.02, a1 - 0.02, 0, d - 0.02), f = face(o, b.side);
     const outer = f.along === "x" ? (f.out < 0 ? c[1] : c[3]) : (f.out < 0 ? c[0] : c[2]);
     const segs = f.along === "x"
@@ -170,7 +170,7 @@ export function extrasParts(M, { levelZ, show, roofZ = null }) {
         for (let j = 0; j <= N; j++) { const f = j / N, d = 0.25 + 1.15 * Math.sin(Math.PI * f); curve.push(off(at(b0 + bw * f), -d)); }
         const slab = [at(b0), at(b1), ...curve.slice().reverse()];
         poly(`Chamfer_balcony_${k}`, "Concrete", slab, z - 0.2, z - 0.02);
-        poly(`Chamfer_balcony_${k}`, "Deck_Timber", slab, z - 0.02, z + 0.01);
+        poly(`Chamfer_balcony_${k}`, X.balconyDeck || "Deck_Timber", slab, z - 0.02, z + 0.01);
         for (const [s0, s1] of [[at(b0), curve[0]], [at(b1), curve[N]], ...curve.slice(0, -1).map((p, j) => [p, curve[j + 1]])]) {
           const dx = s1[0] - s0[0], dy = s1[1] - s0[1], l = Math.hypot(dx, dy) || 1, q = [(-dy / l) * 0.012, (dx / l) * 0.012], q2 = [q[0] * 2, q[1] * 2];
           poly(`Chamfer_rail_${k}`, "Rail_Glass", [[s0[0] - q[0], s0[1] - q[1]], [s1[0] - q[0], s1[1] - q[1]], [s1[0] + q[0], s1[1] + q[1]], [s0[0] + q[0], s0[1] + q[1]]], z + 0.07, z + 1.01);
