@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Open source and credits - Napfold</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="The open-source tools, open data and services Napfold is built on, with their licences.">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<style>
+  :root { --blue:#1f4fd8; --navy:#0b1d3f; --text:#1b2538; --dim:#5b6780; --line:#e3e9f5; --soft:#f3f6fd; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Segoe UI", system-ui, -apple-system, sans-serif; color:var(--text); background:#fff; line-height:1.7; }
+  nav { border-bottom:1px solid var(--line); }
+  nav .in { max-width:1100px; margin:0 auto; padding:14px 24px; display:flex; align-items:center; gap:18px; }
+  .logo { display:flex; align-items:center; gap:10px; font-weight:700; font-size:19px; color:var(--navy); text-decoration:none; }
+  .logo svg { width:28px; height:28px; }
+  nav .sp { flex:1; } nav a.l { color:var(--dim); text-decoration:none; font-size:15px; } nav a.l:hover { color:var(--blue); }
+  .btn { display:inline-flex; align-items:center; gap:8px; height:42px; padding:0 18px; border-radius:11px; border:1px solid var(--line); background:#fff; color:var(--navy); font:600 15px inherit; font-family:inherit; text-decoration:none; cursor:pointer; }
+  .btn.primary { background:var(--blue); border-color:var(--blue); color:#fff; }
+  article { max-width:720px; margin:0 auto; padding:56px 24px 40px; }
+  .kicker { display:inline-block; font-size:12px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:var(--blue); background:var(--soft); padding:5px 10px; border-radius:7px; margin:0 0 16px; }
+  h1 { font-size:46px; line-height:1.1; letter-spacing:-.025em; color:var(--navy); margin:0 0 14px; }
+  .lede { font-size:21px; color:var(--dim); margin:0 0 10px; line-height:1.55; }
+  .by { font-size:14px; color:var(--dim); margin:0 0 34px; }
+  h2 { font-size:26px; color:var(--navy); letter-spacing:-.01em; margin:44px 0 10px; line-height:1.25; }
+  p { font-size:18px; margin:0 0 18px; }
+  a { color:var(--blue); }
+  figure { margin:34px 0; }
+  figure img, figure svg { display:block; width:100%; height:auto; border-radius:16px; border:1px solid var(--line); background:#fbf8f1; }
+  figcaption { font-size:14px; color:var(--dim); margin-top:10px; text-align:center; }
+  ul.fits { list-style:none; padding:0; margin:8px 0 22px; display:grid; gap:12px; }
+  ul.fits li { display:flex; gap:14px; align-items:flex-start; font-size:17px; }
+  ul.fits svg { flex:none; width:26px; height:26px; margin-top:2px; fill:none; stroke:var(--navy); stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+  ul.fits b { color:var(--navy); }
+  .note { background:var(--soft); border-radius:16px; padding:22px 24px; margin:30px 0; }
+  .note p { margin:0 0 10px; font-size:17px; } .note p:last-child { margin:0; }
+  .signup { border:1px solid var(--line); border-radius:20px; padding:28px; margin:44px 0 10px; }
+  .signup h2 { margin:0 0 6px; font-size:24px; } .signup p { font-size:16px; color:var(--dim); margin:0 0 14px; }
+  .signform { display:flex; flex-wrap:wrap; gap:10px; }
+  .signform input { flex:1; min-width:200px; height:46px; border:1px solid #cdd6ea; border-radius:12px; padding:0 14px; font:inherit; font-size:16px; }
+  .signnote { width:100%; font-size:13px; margin:0; color:var(--dim); }
+  .signnote.ok { color:#1a7f37; } .signnote.err { color:#b42318; }
+  .end { display:flex; gap:12px; flex-wrap:wrap; margin:30px 0 0; }
+  footer { border-top:1px solid var(--line); margin-top:40px; }
+  footer .in { max-width:1100px; margin:0 auto; padding:28px 24px 50px; display:flex; gap:20px; flex-wrap:wrap; color:var(--dim); font-size:14px; }
+  footer a { color:var(--dim); text-decoration:none; } footer a:hover { color:var(--blue); }
+  @media (max-width: 640px) { h1 { font-size:36px; } .lede { font-size:19px; } p { font-size:17px; } nav a.l { display:none; } }
+  .posts { max-width:760px; margin:0 auto; padding:56px 24px 30px; }
+  .post { display:grid; grid-template-columns:220px 1fr; gap:24px; align-items:center; text-decoration:none; color:inherit; border:1px solid var(--line); border-radius:18px; padding:16px; }
+  .post:hover { border-color:var(--blue); }
+  .post img { width:100%; border-radius:12px; display:block; aspect-ratio:16/10; object-fit:cover; }
+  .post h2 { margin:0 0 6px; font-size:24px; } .post p { margin:0; font-size:16px; color:var(--dim); }
+  @media (max-width: 640px) { .post { grid-template-columns:1fr; } }
+  .cr { list-style:none; padding:0; margin:0 0 8px; display:grid; gap:10px; }
+  .cr li { border:1px solid var(--line); border-radius:14px; padding:14px 18px; font-size:16px; line-height:1.55; }
+  .cr b { color:var(--navy); } .cr small { display:block; color:var(--dim); font-size:13.5px; margin-top:2px; }
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="logo" viewBox="6 6 52 52"><clipPath id="lg"><rect x="8" y="8" width="48" height="48" rx="7"/></clipPath><g clip-path="url(#lg)"><rect x="8" y="8" width="48" height="48" fill="#a9c0f5"/><path d="M8 8V56H56Z" fill="#1f4fd8"/></g><path d="M17 47V17H24L40 38V17H47V47H40L24 26V47Z" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round"/><path d="M40 30A8 8 0 0 1 47 38" fill="none" stroke="#cfe0ff" stroke-width="1.8"/></symbol>
+</defs></svg>
+<nav><div class="in">
+  <a class="logo" href="../"><svg><use href="#logo"/></svg>Napfold</a>
+  <span class="sp"></span>
+  <a class="l" href="../">Home</a>
+  <a class="btn primary open-app" href="../../"><span>Open Napfold</span></a>
+</div></nav>
+<article>
+  <span class="kicker">Credits</span>
+  <h1>Open source and credits</h1>
+  <p class="lede">Napfold stands on other people's work. This page lists every open-source tool, open data set and service it uses, with its licence, so each gets the credit it is owed.</p>
+  <p>Napfold itself is open source under the MIT licence: <a href="https://github.com/RandoTechNerd/napfold" target="_blank" rel="noopener">github.com/RandoTechNerd/napfold</a>.</p>
+
+  <h2>Geometry and 3D</h2>
+  <ul class="cr">
+  <li><b><a href="https://next.brep.io" target="_blank" rel="noopener">Next.BREP.io</a></b>: the exact solid-modelling (B-rep) kernel, written in Rust by Autodrop3d LLC. Napfold's BREPcode export opens in BREPcode, which builds its exact solids on this kernel.<small>Source: <a href="https://github.com/mmiscool/next.BREP.io_RUST_BREP_KERNEL" target="_blank" rel="noopener">github.com/mmiscool/next.BREP.io_RUST_BREP_KERNEL</a>. Copyright Autodrop3d LLC; see the licence file in that repository for its terms.</small></li>
+  <li><b><a href="https://brepcode.com" target="_blank" rel="noopener">BREPcode</a></b>: the code-CAD app the house model can be sent to, with sliders for the roof, the cut and the furniture.<small>Powered by Next.BREP.io.</small></li>
+  <li><b><a href="https://threejs.org" target="_blank" rel="noopener">three.js</a></b>: draws the live 3D view, the walk-through, the landing page models and the GLB export (with its OrbitControls, GTAO, glTF loader and exporter add-ons).<small>MIT licence. Served from napfold.com itself.</small></li>
+  <li><b><a href="https://www.blender.org" target="_blank" rel="noopener">Blender</a></b>: renders the walkthrough films and stills from the GLB that Napfold exports.<small>GNU GPL. Used as a separate program; none of it ships in Napfold.</small></li>
+  <li><b><a href="https://esbuild.github.io" target="_blank" rel="noopener">esbuild</a></b>: bundles and shrinks the app's code so the page loads quickly.<small>MIT licence.</small></li>
+  </ul>
+
+  <h2>Open data and maps</h2>
+  <ul class="cr">
+  <li><b><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></b>: building outlines, streets and the street-map ground when you start from an address.<small>&copy; OpenStreetMap contributors, Open Database Licence (ODbL).</small></li>
+  <li><b><a href="https://nominatim.org" target="_blank" rel="noopener">Nominatim</a></b>: finds an address on OpenStreetMap.<small>GPL software, ODbL data.</small></li>
+  <li><b><a href="https://photon.komoot.io" target="_blank" rel="noopener">Photon</a></b>: address suggestions as you type, from OpenStreetMap data.<small>Apache 2.0 software, ODbL data.</small></li>
+  <li><b><a href="https://overpass-api.de" target="_blank" rel="noopener">Overpass API</a></b>: reads the buildings and streets round an address out of OpenStreetMap.<small>AGPL software, ODbL data.</small></li>
+  <li><b><a href="https://www.usgs.gov/3d-elevation-program" target="_blank" rel="noopener">USGS 3DEP</a></b>: ground heights in the United States, for sloping sites.<small>US public domain.</small></li>
+  <li><b><a href="https://naip-usdaonline.hub.arcgis.com" target="_blank" rel="noopener">USDA NAIP</a></b>: aerial photos in the United States, for the aerial ground and the photo check.<small>US public domain.</small></li>
+  <li><b><a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a></b>: ground heights outside the United States.<small>Data under CC BY 4.0.</small></li>
+  <li><b><a href="https://www.mapillary.com" target="_blank" rel="noopener">Mapillary</a></b>: street-level photos used once to check a building's storeys, roof and walls.<small>CC BY-SA, credited to their contributors.</small></li>
+  <li><b><a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a></b>: free 3D models you can drop in as props.<small>CC0 (public domain).</small></li>
+  </ul>
+
+  <h2>Services</h2>
+  <ul class="cr">
+  <li><b><a href="https://www.anthropic.com" target="_blank" rel="noopener">Claude</a></b>: reads the sketch and the photos, and makes changes when you ask in the chat.<small>Anthropic API, through Napfold's reader or your own key.</small></li>
+  <li><b><a href="https://ai.google.dev" target="_blank" rel="noopener">Gemini</a></b>: makes the photoreal pictures and short videos in the Photo studio.<small>Google Gemini API, through Napfold's reader or your own key.</small></li>
+  <li><b><a href="https://www.meshy.ai" target="_blank" rel="noopener">Meshy</a></b>: makes a 3D model of a particular thing from words or a photo.<small>Meshy API.</small></li>
+  <li><b><a href="https://ollama.com" target="_blank" rel="noopener">Ollama, LM Studio, llama.cpp</a></b>: optional: read sketches with a model on your own computer instead of Claude.<small>Open-source local model servers; nothing leaves your machine.</small></li>
+  <li><b><a href="https://workers.cloudflare.com" target="_blank" rel="noopener">Cloudflare Workers</a></b>: serves napfold.com and the reader.<small></small></li>
+  </ul>
+
+  <h2>Formats Napfold writes</h2>
+  <p>Open standards, so the model keeps working in other tools: glTF (Khronos Group), IFC4 (buildingSMART), gbXML, COBie, COLLADA, DXF, 3MF and SVG.</p>
+
+  <div class="note"><p>Missing or wrong? Email <a href="mailto:RandoTechNerd@gmail.com">RandoTechNerd@gmail.com</a> and it will be fixed.</p></div>
+</article>
+<footer><div class="in">
+  <a href="../">Napfold</a><a href="mailto:RandoTechNerd@gmail.com">RandoTechNerd@gmail.com</a>
+  <span style="flex:1"></span><span>Drafts from sketches. Check before you build.</span>
+</div></footer>
+<script src="../blog/blog.js"></script>
+</body></html>

@@ -567,7 +567,7 @@
     </div>
     <div class="pane hide" id="p-blueprint"></div>
     <div class="pane hide" id="p-materials"></div>
-    <div class="pane hide" id="p-code"><div style="padding:12px 16px 0"><button class="btn" id="copy-code"><svg class="i"><use href="#i-copy"/></svg>Copy code</button> <span class="note">Paste into BREPcode, or run <code>node build.mjs --push</code> to send it to the open app. Sliders: VIEW, CUT, FURNISH, PITCH, ROOF.</span></div><pre id="code"></pre></div>
+    <div class="pane hide" id="p-code"><div style="padding:12px 16px 0"><button class="btn" id="copy-code"><svg class="i"><use href="#i-copy"/></svg>Copy code</button> <span class="note">Paste into <a href="https://brepcode.com" target="_blank" rel="noopener">BREPcode</a> (exact solids by <a href="https://next.brep.io" target="_blank" rel="noopener">Next.BREP.io</a>), or run <code>node build.mjs --push</code> to send it to the open app. Sliders: VIEW, CUT, FURNISH, PITCH, ROOF.</span></div><pre id="code"></pre></div>
   </div>
 </main>
 
@@ -637,6 +637,7 @@
   <datalist id="lurl-list"><option value="http://127.0.0.1:11434/v1">Ollama</option><option value="http://127.0.0.1:1234/v1">LM Studio</option><option value="http://127.0.0.1:8080/v1">llama.cpp server</option></datalist>
   <input type="text" id="lmodel-in" placeholder="Model name, for example qwen3-vl" autocomplete="off" style="margin-top:6px">
   <p class="note">No key? Email <a href="mailto:RandoTechNerd@gmail.com">RandoTechNerd@gmail.com</a> for an access code. Paid plans are coming soon.</p>
+  <p class="note">Napfold is open source and built on open tools: three.js, Next.BREP.io, OpenStreetMap and more. <a href="napfold/credits/" id="credits-link" target="_blank" rel="noopener">Open source and credits</a></p>
   <div class="row"><button class="btn" id="key-clear">Forget key</button><button class="btn" id="key-cancel">Cancel</button><button class="btn primary" id="key-save">Save</button></div>
 </dialog>
 

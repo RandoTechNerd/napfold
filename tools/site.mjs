@@ -17,6 +17,8 @@ land = land.replaceAll('href="../"', 'href="app/"').replaceAll('href="../?plan='
 writeFileSync(`${D}/index.html`, land);
 // the blog (napfold/blog/ -> /blog/)
 cpSync("napfold/blog", `${D}/blog`, { recursive: true });
+// open source and credits (napfold/credits/ -> /credits/)
+cpSync("napfold/credits", `${D}/credits`, { recursive: true });
 // the parallax showcase (napfold/parallax/ -> /parallax/); its pictures load from /app/demo/
 cpSync("napfold/parallax", `${D}/parallax`, { recursive: true });
 
@@ -35,7 +37,7 @@ if (existsSync("demo/steer")) for (const n of readdirSync("demo/steer")) {
 mkdirSync(`${D}/app/demo/layers`, { recursive: true });
 if (existsSync("demo/layers")) for (const f of readdirSync("demo/layers")) if (/^(back|bld|fore)-\d+\.(jpg|webp)$/.test(f)) cpSync(`demo/layers/${f}`, `${D}/app/demo/layers/${f}`);
 let app = readFileSync("index.html", "utf8");
-app = app.replaceAll('"napfold/favicon.svg"', '"../favicon.svg"').replaceAll('href="napfold/"', 'href="../"')
+app = app.replaceAll('"napfold/favicon.svg"', '"../favicon.svg"').replaceAll('href="napfold/"', 'href="../"').replaceAll('href="napfold/credits/"', 'href="../credits/"')
   .replace('<meta name="fpl-proxy" content="">', '<meta name="fpl-proxy" content="https://api.napfold.com">');
 writeFileSync(`${D}/app/index.html`, app);
 

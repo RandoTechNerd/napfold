@@ -100,3 +100,12 @@ and keys you type into the app stay in your browser. Never commit a `.env`.
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+## Open source and credits
+
+Napfold is MIT licensed and built on open tools and open data. The full list, with licences, is on
+[napfold.com/credits](https://napfold.com/credits/) (source: `napfold/credits/index.html`). In short:
+[Next.BREP.io](https://next.brep.io) (the exact B-rep kernel behind BREPcode, by Autodrop3d LLC),
+[three.js](https://threejs.org), [Blender](https://www.blender.org), [esbuild](https://esbuild.github.io),
+[OpenStreetMap](https://www.openstreetmap.org/copyright) with Nominatim, Photon and Overpass, USGS 3DEP, USDA NAIP,
+Open-Meteo, Mapillary and [Poly Haven](https://polyhaven.com).
