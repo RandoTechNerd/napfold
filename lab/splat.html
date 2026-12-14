@@ -1,0 +1,52 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Napfold lab: gaussian splat background</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Lab test, not part of the app: a gaussian splat as the surroundings, the building as ordinary meshes.
+     Open through the dev server: http://127.0.0.1:5561/lab/splat.html?splat=valley&s=20&y=0
+     Needs out/napkin-furnished/house-full.glb (node tools/export-glb.mjs plans/napkin-furnished.plan.json --view full).
+     Spark (sparkjs.dev, MIT) draws the splat; sample splats are Spark's own example files. -->
+<style>html,body{margin:0;height:100%;background:#111;font:13px system-ui;color:#fff}#hud{position:fixed;left:10px;top:10px;background:#0008;padding:8px 10px;border-radius:8px;line-height:1.5}canvas{display:block}</style>
+<div id="hud">loading...</div>
+<script type="importmap">{ "imports": { "three": "/node_modules/three/build/three.module.js", "three/addons/": "/node_modules/three/examples/jsm/", "@sparkjsdev/spark": "https://sparkjs.dev/releases/spark/2.4.0/spark.module.js" } }</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
+
+const q = new URLSearchParams(location.search), name = q.get("splat") || "valley";
+const S = +(q.get("s") || 20), Y = +(q.get("y") || 0), hud = document.getElementById("hud");
+const renderer = new THREE.WebGLRenderer({ antialias: false });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.append(renderer.domElement);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 2000);
+camera.position.set(28, 14, 34);
+const controls = new OrbitControls(camera, renderer.domElement); controls.target.set(0, 6, 0); controls.maxPolarAngle = Math.PI * 0.495;
+scene.add(new SparkRenderer({ renderer }));
+scene.add(new THREE.HemisphereLight(0xdfe9ff, 0x5a5a4a, 1.1));
+const sun = new THREE.DirectionalLight(0xfff1dc, 2.4); sun.position.set(30, 40, 20); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, far: 150 }); scene.add(sun);
+// the ground only catches the building's shadow: the splat shows through everywhere else
+const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.ShadowMaterial({ opacity: 0.35 }));
+ground.rotation.x = -Math.PI / 2; ground.position.y = 0.02; ground.receiveShadow = true; scene.add(ground);
+
+const t0 = performance.now(); let splats = 0, glbMs = 0, splatMs = 0;
+const splat = new SplatMesh({ url: `https://sparkjs.dev/assets/splats/${name}.spz`, onLoad: (m) => { splatMs = performance.now() - t0; splats = m.packedSplats?.numSplats ?? m.numSplats ?? 0; } });
+splat.quaternion.set(1, 0, 0, 0); splat.scale.setScalar(S); splat.position.set(0, Y, 0); scene.add(splat);
+new GLTFLoader().load("/out/napkin-furnished/house-full.glb", (g) => {
+  const box = new THREE.Box3().setFromObject(g.scene), c = box.getCenter(new THREE.Vector3());
+  g.scene.position.set(-c.x, -box.min.y, -c.z);
+  g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
+  scene.add(g.scene); glbMs = performance.now() - t0;
+});
+addEventListener("resize", () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+let frames = 0, last = performance.now(), fps = 0;
+renderer.setAnimationLoop(() => {
+  controls.update(); renderer.render(scene, camera);
+  if (++frames % 30 === 0) { const n = performance.now(); fps = 30000 / (n - last); last = n; }
+  hud.innerHTML = `splat <b>${name}</b>: ${splats ? splats.toLocaleString() + " splats, " + Math.round(splatMs) + " ms" : "loading"}<br>building: ${glbMs ? Math.round(glbMs) + " ms" : "loading"}<br>${fps.toFixed(0)} fps, ${renderer.info.render.calls} draw calls<br>?splat=valley | snow-street | sutro &amp;s=scale &amp;y=height`;
+  window.__lab = { fps, splats, splatMs, glbMs, splat, scene, camera, renderer };
+});
+</script>

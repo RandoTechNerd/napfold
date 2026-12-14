@@ -4,6 +4,7 @@
 import { heightFn } from "./terrain.js";
 import * as THREE from "three";
 import { siteFootprint } from "./extras.js";
+import { footprint } from "./propsplan.js";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 
 // a few lumpy crown shapes, made once and shared by every tree (smooth, leaf-textured; leafTexture comes from the
@@ -68,6 +69,8 @@ export function buildGarden(M, opts = {}) {
   // the rule: where the ground has a hole (nothing below it, as over a ramp down to a garage) nothing grows, so
   // grass blades, beds and trees keep out of every hole, with a hand's width to spare round its walls
   keepOut.push(...site.holes.map((h) => grow(h, 0.15)));
+  // things placed on the ground from the library (a car, a shed, cafe tables): no grass, shrubs or trees through them
+  for (const pr of M.plan.props || []) if (!(pr.level || 0) && pr.at) { const f = footprint(pr), xs = f.map((q) => q[0]), ys = f.map((q) => q[1]); keepOut.push([Math.min(...xs) - 0.1, Math.min(...ys) - 0.1, Math.max(...xs) + 0.1, Math.max(...ys) + 0.1]); }
 
   // ---- path from the front door ----
   // a city site (plan.extras.site.paved, from an address among flats and offices) is pavement and the map's own

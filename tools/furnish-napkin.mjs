@@ -4,7 +4,7 @@
 //   node tools/furnish-napkin.mjs
 import { readFileSync, writeFileSync } from "node:fs";
 import { ITEMS } from "../src/items.js";
-import { addItem } from "../src/propsplan.js";
+import { addItem, footprint } from "../src/propsplan.js";
 import { buildAll } from "../src/floorplan.js";
 
 let plan = JSON.parse(readFileSync("plans/napkin-building.plan.json", "utf8"));
@@ -41,6 +41,11 @@ for (const lv of [1, 2, 3]) {
   put(lv, "fridge", 9.5, 11.02, 0); put(lv, "cafe_table", 9.9, 8.4, 90); put(lv, "trash_kitchen", 9.35, 6.8);
 }
 // roof terrace extras stay as the plan has them (umbrellas, grill, fire pit, planters)
+
+// the plan's own street trees move aside where the pavement furniture now stands
+const boxes = plan.props.filter((p) => !p.level).map((p) => { const f = footprint(p), xs = f.map((q) => q[0]), ys = f.map((q) => q[1]); return [Math.min(...xs) - 1.3, Math.min(...ys) - 1.3, Math.max(...xs) + 1.3, Math.max(...ys) + 1.3]; });
+const clear = (t) => !boxes.some((b) => t[0] > b[0] && t[0] < b[2] && t[1] > b[1] && t[1] < b[3]);
+for (const g of [plan.extras?.garden, plan.extras?.site]) if (Array.isArray(g?.trees)) g.trees = g.trees.filter(clear);
 
 const out = buildAll(plan);   // throws if anything is wrong
 writeFileSync("plans/napkin-furnished.plan.json", JSON.stringify(plan));
