@@ -23,7 +23,7 @@ export async function lookupSite(address, { proxy, pass, pick = null, signal }) 
 /** Check the building from photos: the aerial photo (US), street photos near it and the owner's own (File objects),
  *  read for storeys, roof, roof terrace, balconies, awnings and walls. Returns { read, aerial, aerialOutline, street,
  *  used, credits }. The owner's photos are shrunk to 1280 px here and are not kept anywhere. */
-export async function lookBuilding(res, { proxy, pass, files = [], signal }) {
+export async function lookBuilding(res, { proxy, pass, files = [], ids = null, aerial = true, signal }) {
   const photos = [];
   for (const f of [...files].slice(0, 4)) {
     const url = URL.createObjectURL(f);
@@ -36,9 +36,19 @@ export async function lookBuilding(res, { proxy, pass, files = [], signal }) {
     } finally { URL.revokeObjectURL(url); }
   }
   const r = await fetch(proxy.replace(/\/$/, "") + "/look", { method: "POST", signal, headers: { "content-type": "application/json", "x-napfold-token": pass || "" },
-    body: JSON.stringify({ look: res?.look || "", poly: res?.building?.poly || [], photos }) });
+    body: JSON.stringify({ look: res?.look || "", poly: res?.building?.poly || [], photos, ...(ids ? { ids } : {}), aerial }) });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d?.error?.message || `Photo check failed (${r.status})`);
+  return d;
+}
+
+/** The photos there are to choose from for the photo check, without reading them: { aerial, aerialOutline,
+ *  candidates: [{ id, thumb, link, by, at, wall, pano, focus, dist, picked }], credits }. */
+export async function lookCandidates(res, { proxy, pass, signal }) {
+  const r = await fetch(proxy.replace(/\/$/, "") + "/look", { method: "POST", signal, headers: { "content-type": "application/json", "x-napfold-token": pass || "" },
+    body: JSON.stringify({ look: res?.look || "", poly: res?.building?.poly || [], list: true }) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d?.error?.message || `Finding photos failed (${r.status})`);
   return d;
 }
 
@@ -390,9 +400,10 @@ export function applyDetails(plan, d, { rects, storeys, BB }) {
         // bays: the wall in as many equal stretches as balconies, each door in the middle of its bay, the bay's share of
         // the windows either side of it (the way most blocks of flats repeat along a street)
         L.openings = (L.openings || []).filter((o) => !(o.type === "window" && o.side === side));
-        const W = (a1 - a0) / nb;
+        const W = (a1 - a0) / nb, edge = d.piers ? 0.45 : 0.15;
+        if (d.piers && lv === 1) for (let i = 0; i <= nb; i++) (X.piers ||= []).push({ side, at: r2(a0 + i * W), width: 0.6 });
         for (let i = 0; i < nb; i++) {
-          const k = Math.floor(nw / nb) + (i < nw % nb ? 1 : 0), c = doors[i], halves = [[a0 + i * W + 0.15, c - 1.15], [c + 1.15, a0 + (i + 1) * W - 0.15]];
+          const k = Math.floor(nw / nb) + (i < nw % nb ? 1 : 0), c = doors[i], halves = [[a0 + i * W + edge, c - 1.15], [c + 1.15, a0 + (i + 1) * W - edge]];
           [Math.ceil(k / 2), Math.floor(k / 2)].forEach((m, h) => {
             // narrow bays get narrower windows (down to 0.6 m) rather than none: every flat keeps its windows
             const [g0, g1] = halves[h], room = g1 - g0; if (m <= 0 || room < 0.7) return;
@@ -431,6 +442,39 @@ export function applyDetails(plan, d, { rects, storeys, BB }) {
     });
     taken.push(b.at);
     L.openings.push({ id: `slide-${b.level}-${b.side}-${b.at}`, type: "slider", room: L.rooms[0].id, side: b.side, at: b.at, width: 2.0 });
+  }
+  // window sizes as the photos saw them, left to right along each wall (as seen from outside), on every upper floor;
+  // each window kept clear of whatever stands next to it
+  const SZ = { wide: 1.8, square: 1.2, narrow: 0.7, tall: 0.9 };
+  for (const f of d.facade || []) {
+    if (!f.windowSizes?.length) continue;
+    const side = SIDE[f.wall], flip = side === "top" || side === "left";
+    for (let lv = 1; lv < storeys; lv++) {
+      const L = levels[lv]; if (!L) continue;
+      const mine = (L.openings || []).filter((o) => o.side === side), wins = mine.filter((o) => o.type === "window").sort((p, q) => (flip ? q.at - p.at : p.at - q.at));
+      wins.forEach((o, i) => {
+        const want = SZ[f.windowSizes[i % f.windowSizes.length]] || o.width || 1.2;
+        const room = Math.min(...mine.filter((x) => x !== o).map((x) => Math.abs(x.at - o.at) - (x.width || 1) / 2), 9) - 0.2;
+        o.width = r2(Math.max(0.6, Math.min(want, room * 2)));
+      });
+    }
+  }
+  // awnings and canopies where the photos saw them (in place of the ones guessed from the entrance and shop fronts)
+  if (d.awningList?.length) {
+    const sign = (X.awnings || []).find((a) => a.sign)?.sign;
+    X.awnings = d.awningList.map((a) => { const p = atOf(a.wall, a.where); return { side: p.side, at: clamp(p.side, p.at, a.length / 2), width: r2(a.length), depth: 1.4, z: 3.0 }; });
+    if (sign && !(X.signs || []).length) X.awnings[0].sign = sign;
+  }
+  // planting along the walls: shrub beds and planters at the foot of the building, a line of shrubs where it is shrubs
+  for (const pl of d.planting || []) {
+    const s0 = atOf(pl.wall, pl.from), s1 = atOf(pl.wall, pl.to), side = s0.side, lo = Math.min(s0.at, s1.at), hi = Math.max(s0.at, s1.at);
+    const G = (X.garden ||= {}); if (!Array.isArray(G.shrubs)) G.shrubs = [];
+    const out = (d0, d1) => (side === "bottom" ? [lo, BB[1] - d1, hi, BB[1] - d0] : side === "top" ? [lo, BB[3] + d0, hi, BB[3] + d1] : side === "left" ? [BB[0] - d1, lo, BB[0] - d0, hi] : [BB[2] + d0, lo, BB[2] + d1, hi]);
+    if (pl.kind !== "shrubs") (G.beds ||= []).push(out(0.4, 1.5).map(r2));
+    if (pl.kind !== "planters") for (let a = lo + 0.6; a < hi - 0.3; a += 1.4) {
+      const d1 = 0.95, xy = side === "bottom" ? [a, BB[1] - d1] : side === "top" ? [a, BB[3] + d1] : side === "left" ? [BB[0] - d1, a] : [BB[2] + d1, a];
+      G.shrubs.push([r2(xy[0]), r2(xy[1]), 0.9]);
+    }
   }
   // the street's fall along a wall: the floor stays level, the plinth shows under the low end
   if (d.slope) {

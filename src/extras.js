@@ -139,22 +139,53 @@ export function extrasParts(M, { levelZ, show, roofZ = null }) {
     let i = 0;
     for (; show(i) && i < 60; i++) {
       const z = L(i), top = z + (roofZ !== null && !show(i + 1) ? Math.max(roofZ - z, H(i)) : H(i)), gl = Math.min(top - 0.25, z + (i ? 2.45 : 2.9));
-      poly(`Chamfer_glass_${k}`, "Glass", band(0.04, 0.1), z + 0.05, gl);
-      poly(`Chamfer_frame_${k}`, "Metal_Dark", band(0.02, 0.12), gl, gl + 0.08);
-      poly(`Chamfer_band_${k}`, "Wall_Render", band(0, 0.3), gl + 0.08, top);
-      poly(`Chamfer_floor_${k}`, "Concrete", band(0.1, 0.3), z - 0.2, z + 0.05);
+      void gl;
+      // the face is wall like the rest of the building (Chamfer_wall takes the facade finish), with real openings:
+      // upstairs a sliding door out to the balcony and a window either side, on the ground floor shop glazing
+      const Lc = Math.hypot(P2[0] - P1[0], P2[1] - P1[1]), at = (t) => [P1[0] + ((P2[0] - P1[0]) * t) / Lc, P1[1] + ((P2[1] - P1[1]) * t) / Lc];
+      const strip = (t0, t1, d0, d1) => { const A = at(t0), B = at(t1); return [off(A, d0), off(B, d0), off(B, d1), off(A, d1)]; };
+      const mid = Lc / 2, openings = [];
+      if (i === 0) openings.push([0.4, Lc - 0.4, z + 0.05, z + Math.min(2.9, H(0) - 0.4), "shop"]);
+      else {
+        openings.push([mid - 1.0, mid + 1.0, z + 0.05, z + 2.3, "door"]);
+        if (Lc >= 5.6) for (const s of [-1, 1]) { const c = mid + s * (1.0 + 0.45 + 0.6); openings.push([c - 0.6, c + 0.6, z + 0.9, z + 2.1, "win"]); }
+      }
+      // wall: full height between the openings, and below and above each one
+      let t = 0;
+      for (const [t0, t1, z0, z1] of openings.sort((p, q) => p[0] - q[0])) {
+        if (t0 > t + 0.01) poly(`Chamfer_wall_${k}`, "Wall_Plaster", strip(t, t0, 0, 0.3), z, top);
+        if (z0 > z + 0.06) poly(`Chamfer_wall_${k}`, "Wall_Plaster", strip(t0, t1, 0, 0.3), z, z0);
+        poly(`Chamfer_wall_${k}`, "Wall_Plaster", strip(t0, t1, 0, 0.3), z1, top);
+        poly(`Chamfer_glass_${k}`, "Glass", strip(t0 + 0.05, t1 - 0.05, 0.12, 0.15), z0 + 0.05, z1 - 0.05);
+        // a slim dark frame round the glass
+        for (const [u0, u1, w0, w1] of [[t0, t0 + 0.05, z0, z1], [t1 - 0.05, t1, z0, z1], [t0, t1, z0, z0 + 0.05], [t0, t1, z1 - 0.05, z1]]) poly(`Chamfer_frame_${k}`, "Metal_Dark", strip(u0, u1, 0.1, 0.17), w0, w1);
+        t = t1;
+      }
+      if (t < Lc - 0.01) poly(`Chamfer_wall_${k}`, "Wall_Plaster", strip(t, Lc, 0, 0.3), z, top);
+      poly(`Chamfer_floor_${k}`, "Concrete", band(0.15, 0.3), z - 0.2, z + 0.05);
       if (i && ch.balconies !== false) {
-        // the balcony: a slab standing out 1.5 m from the cut, glass rail round its open edge
-        const out = [off(P1, -1.5), off(P2, -1.5)], slab = [P1, P2, out[1], out[0]];
+        // the balcony: centred on the cut, a little wider than its door, its front bowed out in a curve (deepest 1.4 m in
+        // the middle), a glass rail along the curve
+        const bw = Math.min(Lc - 0.6, 3.6), b0 = mid - bw / 2, b1 = mid + bw / 2, N = 14, curve = [];
+        for (let j = 0; j <= N; j++) { const f = j / N, d = 0.25 + 1.15 * Math.sin(Math.PI * f); curve.push(off(at(b0 + bw * f), -d)); }
+        const slab = [at(b0), at(b1), ...curve.slice().reverse()];
         poly(`Chamfer_balcony_${k}`, "Concrete", slab, z - 0.2, z - 0.02);
         poly(`Chamfer_balcony_${k}`, "Deck_Timber", slab, z - 0.02, z + 0.01);
-        for (const [s0, s1] of [[out[0], out[1]], [P1, out[0]], [P2, out[1]]]) {
+        for (const [s0, s1] of [[at(b0), curve[0]], [at(b1), curve[N]], ...curve.slice(0, -1).map((p, j) => [p, curve[j + 1]])]) {
           const dx = s1[0] - s0[0], dy = s1[1] - s0[1], l = Math.hypot(dx, dy) || 1, q = [(-dy / l) * 0.012, (dx / l) * 0.012], q2 = [q[0] * 2, q[1] * 2];
           poly(`Chamfer_rail_${k}`, "Rail_Glass", [[s0[0] - q[0], s0[1] - q[1]], [s1[0] - q[0], s1[1] - q[1]], [s1[0] + q[0], s1[1] + q[1]], [s0[0] + q[0], s0[1] + q[1]]], z + 0.07, z + 1.01);
           poly(`Chamfer_rail_${k}`, "Metal_Dark", [[s0[0] - q2[0], s0[1] - q2[1]], [s1[0] - q2[0], s1[1] - q2[1]], [s1[0] + q2[0], s1[1] + q2[1]], [s0[0] + q2[0], s0[1] + q2[1]]], z + 1.01, z + 1.05);
         }
       }
     }
+  }
+
+  // brick piers between the bays (piers: [{ side, at, width }]): full height, standing 0.15 m proud of the wall
+  if (show(0)) for (const [k, pr] of (X.piers || []).entries()) {
+    const Ls = (M.levels || [M]); let top = 0; for (let i = 0; show(i) && i < Ls.length; i++) top = levelZ(i) + (Ls[i].wallH ?? M.S?.ceiling ?? 2.4);
+    if (roofZ !== null) top = Math.max(top, roofZ);
+    const w = pr.width ?? 0.6;
+    parts.push(box(`Pier_${k}`, "extras", "Wall_Plaster", against(o, pr.side, pr.at - w / 2, pr.at + w / 2, -0.02, 0.15), levelZ(0) - 0.25, top + 0.05));
   }
 
   // a blade sign: a tall board standing out from the wall, letters running down both faces (signs: [{ side, at,

@@ -199,6 +199,8 @@ export const LOOKS = {
     render: { label: "White render", kind: "render", color: "#ece7dc" },
     cladding: { label: "Timber cladding", kind: "cladding", color: "#9a7650" },
     siding: { label: "Grey siding", kind: "cladding", color: "#8f969b" },
+    charcoal: { label: "Charcoal panels", kind: "cladding", color: "#44484e" },
+    darkbrick: { label: "Dark brick", kind: "brick", color: "#4e3c34" },
   },
   roof: {
     clay: { label: "Clay tiles", kind: "tiles", color: "#9b4b32" },
@@ -262,6 +264,16 @@ function texturedMaterial(key, name) {
 }
 
 /** UVs in metres: walls run along their face, roofs along the eaves and down the slope, floors from above. */
+/** Wall texture coordinates on walls at any angle (a corner cut on the diagonal): along the wall and up it. */
+function slantUV(geo, key) {
+  const p = geo.attributes.position, n = geo.attributes.normal, [sx, sy] = texOf(key).size, uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), nx = n.getX(i), ny = n.getY(i), nz = n.getZ(i), hl = Math.hypot(nx, ny) || 1;
+    const u = Math.abs(nz) > 0.7 ? x : (-ny / hl) * x + (nx / hl) * y, v = Math.abs(nz) > 0.7 ? y : z;
+    uv[2 * i] = u / sx; uv[2 * i + 1] = v / sy;
+  }
+  geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+}
 function planarUV(geo, key, mode) {
   const p = geo.attributes.position, n = geo.attributes.normal, [sx, sy] = texOf(key).size;
   const uv = new Float32Array(p.count * 2);
@@ -348,6 +360,11 @@ export function dressHouse(house, { facade = [], floors = null, region = "us", l
       mesh.castShadow = false; mesh.receiveShadow = true;
     } else if (/^Sign_/.test(mesh.name)) {
       signFace(house, mesh);
+    } else if (/^Pier/.test(mesh.name)) {
+      // brick piers between the bays: dark brick, whatever the walls are
+      const pk = lookTex("wall", "darkbrick"); slantUV(mesh.geometry, pk); mesh.material = texturedMaterial(pk, "Dark_brick"); mesh.castShadow = mesh.receiveShadow = true;
+    } else if (/^Chamfer_wall/.test(mesh.name)) {
+      slantUV(mesh.geometry, wallKey); mesh.material = texturedMaterial(wallKey, wallName); mesh.castShadow = mesh.receiveShadow = true;
     } else if (/^Blade_/.test(mesh.name)) {
       bladeFace(house, mesh);
     } else if (mesh.name === "Gable_walls") {

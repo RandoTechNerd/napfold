@@ -229,7 +229,10 @@
   #site-dlg .site-conf { border-color:var(--acc); } #site-dlg .site-alt { display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--dim); } #site-dlg .site-alt .inl { display:flex; gap:8px; }
   #site-dlg .site-conf .site-has { margin:10px 0 6px; } #site-dlg .site-conf .lk-row .dim { font-size:13px; color:var(--dim); flex:1; min-width:200px; }
   #site-dlg i.src { font-style:normal; font-size:11px; padding:1px 6px; border-radius:9px; background:var(--line); color:var(--dim); } #site-dlg i.src:empty { display:none; } #site-dlg i.src.guess { background:#fdf0d5; color:#8a5a00; }
-  #site-shots img { cursor:zoom-in; } #site-zoom { position:relative; margin:6px 0; } #site-zoom img { display:block; width:100%; height:auto; border-radius:8px; cursor:zoom-out; } #site-zoom svg { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; } #site-zoom figcaption { font-size:12px; color:var(--dim); }
+  #site-shots figure.off img { opacity:.35; } #site-shots label.use { display:inline-flex; gap:3px; align-items:center; cursor:pointer; color:var(--text); }
+  #site-shots .vd { font-size:11px; padding:0 5px; border-radius:7px; background:#e3f1e7; color:#1f6b3a; } #site-shots .v-other .vd, #site-shots .v-nothing .vd { background:#fde8e6; color:#9b2c1f; } #site-shots .v-part .vd { background:#fdf0d5; color:#8a5a00; }
+  #site-shots figcaption { max-width:200px; white-space:normal; line-height:1.3; }
+  #site-shots img { cursor:zoom-in; } #site-shots figure.pano img { width:200px; object-fit:cover; } #site-zoom figure.pano img { object-fit:contain; } #site-zoom { position:relative; margin:6px 0; } #site-zoom img { display:block; width:100%; height:auto; border-radius:8px; cursor:zoom-out; } #site-zoom svg { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; } #site-zoom figcaption { font-size:12px; color:var(--dim); }
   #site-dlg .site-look { min-width:0; overflow:hidden; margin:4px 0 8px; padding:10px 12px; border:1px solid var(--line2); border-radius:10px; }
   #site-dlg .lk-head { display:flex; flex-direction:column; gap:2px; font-size:14px; } #site-dlg .lk-head span, #site-dlg .lk-tip, #site-files { color:var(--dim); font-size:13px; }
   #site-dlg .lk-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0 4px; }
@@ -669,7 +672,7 @@
       <div class="site-has">
         <label><input type="number" id="site-storeys" min="1" max="60" step="1"> storeys <i class="src" id="src-storeys"></i></label>
         <label>Roof <select class="btn" id="site-roof"><option value="flat">flat</option><option value="gable">gable</option><option value="hip">hip</option></select> <i class="src" id="src-roof"></i></label>
-        <label>Walls <select class="btn" id="site-wall"><option value="red">red brick</option><option value="buff">buff brick</option><option value="grey">grey brick</option><option value="render">pale render</option><option value="cladding">timber cladding</option><option value="siding">siding</option></select> <i class="src" id="src-wall"></i></label>
+        <label>Walls <select class="btn" id="site-wall"><option value="red">red brick</option><option value="buff">buff brick</option><option value="grey">grey brick</option><option value="render">pale render</option><option value="cladding">timber cladding</option><option value="siding">grey siding</option><option value="charcoal">charcoal panels</option></select> <i class="src" id="src-wall"></i></label>
         <label><input type="checkbox" id="site-terrace"> a roof terrace <i class="src" id="src-terrace"></i></label>
         <label><input type="checkbox" id="site-balc"> balconies <i class="src" id="src-balc"></i></label>
       </div>
@@ -1324,7 +1327,7 @@ document.addEventListener("click", () => { roofMenu.classList.add("hide"); roofB
 const chatLog = $("chat-log"), chatHist = [];
 function chatSay(text, who = "bot", html = false) { const d = document.createElement("div"); d.className = "msg " + who; if (html) d.innerHTML = text; else d.textContent = text; chatLog.append(d); chatLog.scrollTop = chatLog.scrollHeight; return d; }
 const CHAT_GUIDE = `You change a Napfold floor plan when the owner asks. Units are metres. x runs to the right, y up the page; the bottom of the plan (low y) is the front, the street side.
-The plan JSON (below) has: rooms (ground floor; each has rects [x0,y0,x1,y1]), levels (upper floors, same shape), openings (doors and windows: room, side "bottom"|"top"|"left"|"right", at = position along that side, width), settings (roof: {type "gable"|"hip"|"flat", pitch}, looks: {wall: "red"|"buff"|"grey"|"render"|"cladding"|"siding"}), decks, and extras:
+The plan JSON (below) has: rooms (ground floor; each has rects [x0,y0,x1,y1]), levels (upper floors, same shape), openings (doors and windows: room, side "bottom"|"top"|"left"|"right", at = position along that side, width), settings (roof: {type "gable"|"hip"|"flat", pitch}, looks: {wall: "red"|"buff"|"grey"|"render"|"cladding"|"siding"|"charcoal"}), decks, and extras:
 - extras.garden.trees: [[x, y, height]], extras.garden.shrubs: [[x, y, size about 0.6 to 1.5]], extras.garden.beds: [[x0, y0, x1, y1]] flower beds. Keep plants at least 1 m outside the walls (the outer box is given) and off the decks.
 - extras.balconies: [{level (1 = first upper floor), side, at, width, depth}]; extras.awnings: [{side, at, width, depth, z}] over the ground floor.
 - extras.roof: {rail: true|false|"deck", deck: [x0,y0,x1,y1], items: [{type "umbrella"|"grill"|"firepit"|"hvac" (an AC unit), at:[x,y]} or {type "planter"|"turf" (a lawn or dog patch)|"pavilion" (a glass stair or lift house)|"lift" (the lift overrun or stair head, about 3 x 2.6 m)|"solar" (a block of solar panels), rect:[x0,y0,x1,y1]}]} for a flat roof.
@@ -1850,7 +1853,7 @@ $("np-blank-btn").onclick = startBlank; $("start-blank").onclick = startBlank;
 function openSite() {
   siteRes = null; $("site-status").textContent = ""; $("site-prev").classList.add("hide"); $("site-pick").classList.add("hide");
   sitePick = null; showSugg([]); $("site-map").classList.add("hide"); $("site-steps").classList.add("hide");
-  siteLook = null; lookRun++; $("site-photos").value = ""; $("site-files").textContent = ""; $("site-shots").classList.add("hide"); $("site-read").classList.add("hide"); $("site-zoom").classList.add("hide");
+  siteLook = null; lookCands = null; lookRun++; $("site-photos").value = ""; $("site-files").textContent = ""; $("site-shots").classList.add("hide"); $("site-read").classList.add("hide"); $("site-zoom").classList.add("hide");
   const plans = [["@here", `This plan (${base?.name || "open now"})`], ...SAMPLES.map(([id, n]) => [id, n]), ...Object.entries(myPlans).filter(([id]) => !SAMPLES.some(([x]) => x === id) && id !== current).map(([id, p]) => [id, p.name]), ["@sketch", "A sketch I read next"]];
   $("site-plan").innerHTML = plans.map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join("");
   $("site-dlg").showModal(); $("site-addr").focus();
@@ -1916,7 +1919,7 @@ function showFound() {
 let siteMod = null;
 $("site-prev").onclick = (e) => {
   const r = e.target.closest("rect[data-i]"); if (!r || !siteRes || !siteMod) return;
-  siteRes = siteMod.pickBuilding(siteRes, +r.dataset.i); siteLook = null; $("site-shots").classList.add("hide"); $("site-read").classList.add("hide"); showFound(); runLook();
+  siteRes = siteMod.pickBuilding(siteRes, +r.dataset.i); siteLook = null; lookCands = null; $("site-shots").classList.add("hide"); $("site-read").classList.add("hide"); showFound(); runLook();
 };
 $("site-go").onclick = async () => {
   const addr = $("site-addr").value.trim(), st = $("site-status");
@@ -1925,7 +1928,7 @@ $("site-go").onclick = async () => {
   if (!getPass()) { $("site-dlg").close(); askUnlock("Looking up an address needs the access code."); return; }
   $("site-go").disabled = true; st.className = "note"; st.textContent = "";
   $("site-prev").classList.add("hide"); $("site-pick").classList.add("hide");
-  siteLook = null; $("site-shots").classList.add("hide"); $("site-read").classList.add("hide");
+  siteLook = null; lookCands = null; $("site-shots").classList.add("hide"); $("site-read").classList.add("hide");
   const steps = siteSteps(["Finding the address", "Reading the buildings and streets from OpenStreetMap", "Asking for the ground heights", "Drawing the site"]);
   const proxy = proxyURL() || "https://api.napfold.com";
   try {
@@ -2013,7 +2016,7 @@ for (const [id, k] of [["site-storeys", "storeys"], ["site-roof", "roof"], ["sit
 $("site-photos").onchange = () => { const n = $("site-photos").files.length; $("site-files").textContent = n ? `${Math.min(n, 4)} photo${n > 1 ? "s" : ""}${n > 4 ? " (the first 4 are used)" : ""}` : ""; if (n) runLook(); };
 $("site-look").onclick = () => runLook();
 // click a photo to see it big; click the big one to close it
-$("site-shots").onclick = (e) => { const f = e.target.closest("figure"); if (!f) return; const z = $("site-zoom"); z.innerHTML = f.outerHTML; z.classList.remove("hide"); };
+$("site-shots").onclick = (e) => { if (e.target.closest("label, a, input")) return; const f = e.target.closest("figure"); if (!f) return; const z = $("site-zoom"); z.innerHTML = f.outerHTML; z.classList.remove("hide"); };
 $("site-zoom").onclick = (e) => { if (e.target.closest("a")) return; $("site-zoom").classList.add("hide"); };
 // the finer points the photos found, in words, for the summary under the photos
 function also(R) {
@@ -2025,37 +2028,71 @@ function also(R) {
   if (R.awnings) out.push("canopies over the ground floor");
   if (R.trees?.length) out.push(`${R.trees.length} street tree${R.trees.length > 1 ? "s" : ""}`);
   if (R.corner) out.push(`a cut corner${R.corner.balcony ? " with a big balcony" : ""}`);
+  if (R.piers) out.push("brick piers between the bays");
   if (R.balconyWalls?.length) out.push(`balconies on ${R.balconyWalls.map(w).join(" and ")}${R.slidingDoors !== false ? ", with sliding doors" : ""}`);
   if (R.slope) out.push(`the street falling ${R.slope.drop} m along ${w(R.slope.wall)}`);
   if (R.roofItems?.length) out.push("on the roof: " + R.roofItems.map((t) => ({ glass_lift: "a glass lift house", lift: "a lift overrun", dog_patch: "a dog patch", fire_table: "a fire table", lounge: "seating", umbrella: "an umbrella", planter: "planters", hvac: "AC units" }[t])).filter((x, i, a) => a.indexOf(x) === i).join(", "));
   return out.join("; ");
 }
+// the photos for the check: the candidates for this building (the aerial and street photos), which ones to use (the
+// best few to start with; the owner can change that), and after a read what the reader made of each one
+let lookCands = null, lookUse = new Set(), useAerial = true, lookVerdict = {};
+const VERDICT = { building: "this building", part: "part of it", other: "a different building", nothing: "nothing useful" };
+function renderShots() {
+  const C = lookCands || {}, files = $("site-photos").files, shots = [];
+  const fig = (key, img, cap, { pano = false, focus = 0.5, on = true, svg = "" } = {}) => {
+    const v = lookVerdict[key];
+    return `<figure data-k="${esc(key)}" class="${pano ? "pano " : ""}${on ? "" : "off "}${v ? "v-" + v : ""}"><img src="${esc(img)}" alt="Photo of the building" referrerpolicy="no-referrer"${pano ? ` style="object-position:${Math.round(focus * 100)}% 50%"` : ""}>${svg}<figcaption><label class="use"><input type="checkbox" data-use="${esc(key)}" ${on ? "checked" : ""}> Use</label> ${cap}${v ? ` <span class="vd">${VERDICT[v]}</span>` : ""}</figcaption></figure>`;
+  };
+  if (C.aerial) {
+    const pts = (C.aerialOutline || []).map((p) => p.join(",")).join(" ");
+    shots.push(fig("aerial", C.aerial, "From above: USDA NAIP", { on: useAerial, svg: `<svg viewBox="0 0 640 640" preserveAspectRatio="none"><polygon points="${pts}" fill="none" stroke="#2f4bb8" stroke-width="5"/></svg>` }));
+  }
+  // a 360 degree panorama shows only the slice with the building in it (click for the whole thing)
+  for (const c of C.candidates || []) shots.push(fig(c.id, c.thumb, `${c.pano ? "360° · " : ""}<a href="${esc(c.link)}" target="_blank" rel="noopener">${esc(c.by)}${c.at ? ", " + esc(c.at) : ""}, Mapillary, CC BY-SA</a>`, { pano: c.pano, focus: c.focus ?? 0.5, on: lookUse.has(c.id) }));
+  [...files].slice(0, 4).forEach((f, i) => shots.push(fig("own" + i, URL.createObjectURL(f), "Your photo")));
+  $("site-shots").innerHTML = shots.join(""); $("site-shots").classList.toggle("hide", !shots.length);
+}
+$("site-shots").addEventListener("change", (e) => {
+  const k = e.target.dataset?.use; if (!k) return;
+  if (k === "aerial") useAerial = e.target.checked; else if (!k.startsWith("own")) e.target.checked ? lookUse.add(k) : lookUse.delete(k);
+  e.target.closest("figure").classList.toggle("off", !e.target.checked);
+  $("site-look").textContent = "Read again with these photos";
+});
 async function runLook() {
   if (!siteRes) return;
-  const run = ++lookRun, st = $("site-look-state"), btn = $("site-look"), files = $("site-photos").files;
-  btn.disabled = true; st.textContent = files.length ? "Reading your photos..." : "Finding photos of it from above and from the street..."; $("site-zoom").classList.add("hide");
+  const run = ++lookRun, st = $("site-look-state"), btn = $("site-look"), files = $("site-photos").files, proxy = proxyURL() || "https://api.napfold.com";
+  btn.disabled = true; $("site-zoom").classList.add("hide");
   try {
-    const d = await siteMod.lookBuilding(siteRes, { proxy: proxyURL() || "https://api.napfold.com", pass: getPass(), files });
+    // first the photos there are, shown straight away, the best few ticked
+    if (!lookCands) {
+      st.textContent = "Finding photos of it from above and from the street...";
+      lookCands = await siteMod.lookCandidates(siteRes, { proxy, pass: getPass() });
+      if (run !== lookRun) return;
+      lookUse = new Set((lookCands.candidates || []).filter((c) => c.picked).map((c) => c.id)); useAerial = true; lookVerdict = {};
+      renderShots();
+    }
+    const ids = (lookCands.candidates || []).map((c) => c.id).filter((id) => lookUse.has(id)), n0 = ids.length + (useAerial && lookCands.aerial ? 1 : 0) + Math.min(4, files.length);
+    if (!n0) { st.textContent = "Tick at least one photo that shows your building, or add your own."; return; }
+    st.textContent = `Reading ${n0} photo${n0 === 1 ? "" : "s"}, then checking every count against them again...`;
+    const d = await siteMod.lookBuilding(siteRes, { proxy, pass: getPass(), files, ids, aerial: useAerial });
     if (run !== lookRun) return;
     siteLook = d;
-    const shots = [];
-    if (d.aerial) {
-      const pts = (d.aerialOutline || []).map((p) => p.join(",")).join(" ");
-      shots.push(`<figure><img src="${d.aerial}" alt="Aerial photo of the building"><svg viewBox="0 0 640 640" preserveAspectRatio="none"><polygon points="${pts}" fill="none" stroke="#2f4bb8" stroke-width="5"/></svg><figcaption>From above: USDA NAIP</figcaption></figure>`);
-    }
-    for (const s2 of d.street || []) shots.push(`<figure><img src="${esc(s2.thumb)}" alt="Street photo near the building" referrerpolicy="no-referrer"><figcaption><a href="${esc(s2.link)}" target="_blank" rel="noopener">${esc(s2.by)}${s2.at ? ", " + esc(s2.at) : ""}, Mapillary, CC BY-SA</a></figcaption></figure>`);
-    for (const f of [...files].slice(0, 4)) shots.push(`<figure><img src="${URL.createObjectURL(f)}" alt="Your photo"><figcaption>Your photo</figcaption></figure>`);
-    $("site-shots").innerHTML = shots.join(""); $("site-shots").classList.toggle("hide", !shots.length);
+    // what the reader made of each picture, matched back to the strip (numbered: aerial, street photos, your photos)
+    const order = [...(d.used?.aerial ? ["aerial"] : []), ...(d.street || []).map((s2) => s2.id), ...[...files].slice(0, 4).map((_, i) => "own" + i)];
+    lookVerdict = {};
+    for (const p of d.read.pictures || []) if (order[p.n - 1]) lookVerdict[order[p.n - 1]] = p.shows;
+    renderShots();
     const R = d.read;
     if (R.storeys) { $("site-storeys").value = R.storeys; setSrc("storeys", "photos"); }
     if (R.roof) { $("site-roof").value = R.roof; setSrc("roof", "photos"); }
     if (R.wall) { $("site-wall").value = R.wall; setSrc("wall", "photos"); }
     if (R.terrace != null) { $("site-terrace").checked = R.terrace; setSrc("terrace", "photos"); }
     if (R.balconies != null) { $("site-balc").checked = R.balconies; setSrc("balc", "photos"); }
-    const n = shots.length;
-    st.textContent = `${n} photo${n === 1 ? "" : "s"} read (${R.sure} confidence). Click one to see it big.`;
+    const off = Object.values(lookVerdict).filter((v) => v === "other" || v === "nothing").length;
+    st.textContent = `${order.length} photo${order.length === 1 ? "" : "s"} read and checked (${R.sure} confidence).${off ? ` ${off} did not show your building and ${off === 1 ? "was" : "were"} left out.` : ""} Untick any that are wrong, tick better ones, and read again.`;
+    btn.textContent = "Read again with these photos";
     $("site-read").innerHTML = (R.seen ? `<div class="seen">${esc(R.seen)}</div>` : "") +
-      (R.balconies && R.balconySide && R.balconySide !== "front" ? `<div class="seen">Balconies are on ${esc(R.balconySide === "several" ? "more than one side" : "the " + R.balconySide)}: Napfold puts them on the street side; move them in Edit.</div>` : "") +
       (also(R) ? `<div class="seen"><b>Also built in:</b> ${esc(also(R))}.</div>` : "") +
       (d.credits ? `<div class="seen">${esc(d.credits)}</div>` : "");
     $("site-read").classList.toggle("hide", !$("site-read").innerHTML);
