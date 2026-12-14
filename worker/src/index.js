@@ -611,6 +611,34 @@ Windows and doors matter most: the model is drawn from these counts. For every w
 Street photos can show other buildings too: the building is the one the camera faces, in the middle. If a picture plainly shows a different building from the others, leave it out and say so in "seen". Aerial photos can be years old: if one shows the site still being built, ignore it for the roof.`;
 
 // the finer points of a photo read, checked: walls by name, positions 0..1, only the roof items Napfold can draw
+// The top-level points two readings of the photos differ on (the free-text and per-picture notes aside). Lists are
+// compared as sets, facades wall by wall on their counts.
+function norm(k, v) {
+  // positions along a wall within a fifth of it, and lengths within a metre, count as the same
+  const round = (x) => (typeof x === "number" ? (x <= 1 && x >= 0 && !Number.isInteger(x) ? Math.round(x * 5) / 5 : Math.round(x)) : Array.isArray(x) ? x.map(round) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([q, y]) => [q, round(y)])) : x);
+  if (k === "terraceBox") return JSON.stringify(Array.isArray(v) ? v.map((n) => Math.round(Number(n) / 64)) : null);
+  v = round(v);
+  if (k === "facade" && Array.isArray(v)) return JSON.stringify(v.map((f) => [f?.wall, f?.windowsPerFloor, f?.balconiesPerFloor]).sort());
+  if (Array.isArray(v)) return JSON.stringify(v.map((x) => JSON.stringify(x)).sort());
+  return JSON.stringify(v ?? null);
+}
+function disagreements(a, b) {
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => !["seen", "sure", "pictures"].includes(k) && norm(k, a[k]) !== norm(k, b[k]));
+}
+// What two readings agree on: a point they differ on is dropped (null), a list keeps only the entries in both (roof
+// items, the walls with balconies), a number they nearly agree on keeps the lower.
+function agreement(a, b) {
+  const out = { ...a };
+  for (const k of disagreements(a, b)) {
+    const x = a[k], y = b[k];
+    if (Array.isArray(x) && Array.isArray(y) && x.every((v) => typeof v !== "object")) out[k] = x.filter((v) => y.includes(v));
+    else if (k === "facade" && Array.isArray(x) && Array.isArray(y)) out[k] = x.filter((f) => y.some((g) => g?.wall === f?.wall)).map((f) => { const g = y.find((q) => q.wall === f.wall); return { ...f, windowsPerFloor: f.windowsPerFloor === g.windowsPerFloor ? f.windowsPerFloor : null, balconiesPerFloor: f.balconiesPerFloor === g.balconiesPerFloor ? f.balconiesPerFloor : null }; });
+    else if (typeof x === "number" && typeof y === "number" && Math.abs(x - y) <= 1) out[k] = Math.min(x, y);
+    else out[k] = null;
+  }
+  out.sure = a.sure === b.sure ? a.sure : "low";
+  return out;
+}
 const WALLS = ["front", "back", "left", "right"], FINISHES = ["red", "buff", "grey", "render", "white", "siding", "charcoal", "darkbrick", "cladding"];
 function details(r) {
   const w = (v) => (WALLS.includes(v) ? v : null), u = (v) => (Number.isFinite(Number(v)) ? Math.min(1, Math.max(0, Number(v))) : 0.5);
@@ -694,8 +722,11 @@ async function look(req, env, cors, fail, okOrigin, pass) {
     if (env.MAPILLARY_TOKEN) {
       const FIELDS = "id,thumb_1024_url,thumb_2048_url,computed_compass_angle,compass_angle,computed_geometry,geometry,captured_at,is_pano,creator";
       const d = 60 / ky, dl = 60 / kx;
-      tasks.push(fetch(`https://graph.mapillary.com/images?access_token=${encodeURIComponent(env.MAPILLARY_TOKEN)}&fields=${FIELDS}&bbox=${lon - dl},${lat - d},${lon + dl},${lat + d}&limit=1000`, { signal: AbortSignal.timeout(15000) })
-        .then((r) => (r.ok ? r.json() : null)).catch(() => null).then(async (m) => {
+      // the area search: up to 1000 photos; when that is slow or fails (Mapillary times out on busy streets now and
+      // then), again with fewer, so a check never goes ahead on the aerial photo alone
+      const search = (limit, ms) => fetch(`https://graph.mapillary.com/images?access_token=${encodeURIComponent(env.MAPILLARY_TOKEN)}&fields=${FIELDS}&bbox=${lon - dl},${lat - d},${lon + dl},${lat + d}&limit=${limit}`, { signal: AbortSignal.timeout(ms) })
+        .then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      tasks.push(search(1000, 20000).then((m) => (m?.data?.length ? m : (console.log("mapillary search retry"), search(300, 15000)))).then(async (m) => {
           // photos taken 3 to 45 m from the nearest wall that see the building, best about 18 m (across the street), newest and nearest-to-straight-on first, a few metres
           // apart. A flat photo counts when its camera points within 55 degrees of the building; a 360 degree panorama
           // (most car-mounted photos) always sees it, and `focus` says how far across the panorama the building is
@@ -769,27 +800,37 @@ async function look(req, env, cors, fail, okOrigin, pass) {
   content.push({ type: "text", text: LOOK_PROMPT });
   if (dry) { await count(ipN, allN); return new Response(JSON.stringify({ dry: true, aerial: aerial && `data:${aerial.mime};base64,${aerial.data}`, aerialOutline, prompt: content.filter((c) => c.type === "text").map((c) => c.text) }), { headers: { ...cors, "content-type": "application/json" } }); }
 
-  const up = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST", headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model: ALLOWED_MODELS[0], max_tokens: 8000, messages: [{ role: "user", content }] }),
-  }).catch(() => null);
-  const d = up && (await up.json().catch(() => null));
-  const text = (d?.content || []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
-  let read = null;
-  try { read = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)); } catch {}
-  if (!up?.ok || !read) { console.log("look failed", up?.status, d?.stop_reason, d?.error?.message || "", text.length); await count(ipN, allN); return fail(502, "The photo check did not answer. Try again in a minute."); }
-  // a second look: the same pictures, the first reading, and a request to check every count and position against them
-  if (read && up?.ok) {
-    const check = await fetch("https://api.anthropic.com/v1/messages", {
+  // Two readings of the same pictures, at the same time (no longer to wait), then a checking pass that settles every
+  // point where they disagree by looking again; what it cannot settle, and anything when it fails, keeps only what both
+  // readings agreed on. A single reading varied from run to run (a lift house one time, seating the next).
+  const ask = async (parts, max = 8000) => {
+    const r = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST", headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({ model: ALLOWED_MODELS[0], max_tokens: 8000, messages: [{ role: "user", content: [...content.slice(0, -1), { type: "text", text: `${LOOK_PROMPT}
+      body: JSON.stringify({ model: ALLOWED_MODELS[0], max_tokens: max, messages: [{ role: "user", content: parts }] }),
+    }).catch(() => null);
+    const d = r && (await r.json().catch(() => null)), text = (d?.content || []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
+    let out = null;
+    try { out = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)); } catch {}
+    if (!r?.ok || !out || typeof out !== "object") { console.log("look failed", r?.status, d?.stop_reason, d?.error?.message || "", text.length); return null; }
+    return out;
+  };
+  const [r1, r2] = await Promise.all([ask(content), ask(content)]);
+  let read = r1 || r2;
+  if (!read) { await count(ipN, allN); return fail(502, "The photo check did not answer. Try again in a minute."); }
+  let settled = [];
+  if (r1 && r2) {
+    const split = disagreements(r1, r2), agreed = agreement(r1, r2);
+    settled = split;
+    console.log("look readings differ on", split.join(", ") || "nothing");
+    read = agreed;
+    const check = await ask([...content.slice(0, -1), { type: "text", text: `${LOOK_PROMPT}
 
-A first reading of these pictures is below. Check it picture by picture: recount the windows, balconies and balcony doors on every floor of every wall you can see, look again at the entrance, the sign, the trees, the corner and the roof, and correct anything wrong or missing. Return the corrected JSON only, in the same format.
+Two separate readings of these pictures are below, A and B.${split.length ? ` They disagree on: ${split.join(", ")}.` : " They agree."} For each point they disagree on, look again at the pictures that show it and decide which is right, or give null (or leave it out of a list) when no picture shows it clearly. Where they agree, keep it unless a picture clearly shows otherwise. Then recount the windows, balconies and balcony doors on every floor of every wall you can see. Return the settled JSON only, in the same format.
 
-${JSON.stringify(read)}` }] }] }),
-    }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    const t2 = (check?.content || []).filter((c) => c.type === "text").map((c) => c.text).join(" ");
-    try { const again = JSON.parse(t2.slice(t2.indexOf("{"), t2.lastIndexOf("}") + 1)); if (again && typeof again === "object") read = { ...read, ...again, checked: true }; } catch {}
+A: ${JSON.stringify(r1)}
+
+B: ${JSON.stringify(r2)}` }]);
+    if (check) read = { ...agreed, ...check, checked: true };
   }
   const one = (v, list) => (list.includes(v) ? v : null), yn = (v) => (typeof v === "boolean" ? v : null);
   // the terrace the aerial shows, in plan metres (lookup frame), when it is a sensible size
@@ -803,7 +844,7 @@ ${JSON.stringify(read)}` }] }] }),
     read: { storeys: Number.isInteger(read.storeys) && read.storeys > 0 && read.storeys <= 60 ? read.storeys : null, roof: one(read.roof, ["flat", "gable", "hip"]),
       terrace: yn(read.terrace), balconies: yn(read.balconies), balconySide: one(read.balconySide, ["front", "back", "side", "several"]), awnings: yn(read.awnings),
       wall: one(read.wall, ["red", "buff", "grey", "render", "white", "cladding", "siding", "charcoal"]), seen: String(read.seen || "").slice(0, 900), sure: one(read.sure, ["low", "medium", "high"]) || "low",
-      ...details(read), checked: !!read.checked, terraceRect: terraceRect(read.terraceBox) },
+      ...details(read), checked: !!read.checked, twice: !!(r1 && r2), settled: settled.filter((k) => /^[a-zA-Z]{2,20}$/.test(k)).slice(0, 20), terraceRect: terraceRect(read.terraceBox) },
     aerial: aerial && `data:${aerial.mime};base64,${aerial.data}`, aerialOutline,
     street: street.map(({ id, thumb, link, by, at, wall, pano, focus }) => ({ id, thumb, link, by, at, wall, pano, focus })),
     used: { aerial: !!aerial && b.aerial !== false, street: street.length, photos: photos.length },

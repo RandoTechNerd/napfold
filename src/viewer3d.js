@@ -167,8 +167,14 @@ export function createViewer(el) {
     const own = new THREE.Box3();
     house.traverse((o) => { if (!o.isMesh) return; let p = o, nb = false; while (p && p !== house) { if (/^(Neighbour_|Map_)/.test(p.name)) nb = true; p = p.parent; } if (!nb) own.expandByObject(o); });
     const fb = own.isEmpty() ? box : own;
-    center = fb.getCenter(new THREE.Vector3());
+    // the camera turns round the building itself: its walls, floors and roof (not the paving, trees, garden or street
+    // round it, which pulled the middle off to one side), and follows it to a new plan or a changed building
+    const core = new THREE.Box3();
+    for (const o of house.children) if (o.isMesh && /^(Walls|Roof$|Slab$|Floor)/.test(o.name)) core.expandByObject(o);
+    const was = center.clone();
+    center = (core.isEmpty() ? fb : core).getCenter(new THREE.Vector3());
     radius = fb.getSize(new THREE.Vector3()).length() / 2;
+    if (framed && !walk && was.distanceTo(center) > 0.5) { const dv = center.clone().sub(controls.target); controls.target.add(dv); camera.position.add(dv); controls.update(); }
     // the sun's shadows still cover everything, neighbours included
     const all = siteRadius = box.getSize(new THREE.Vector3()).length() / 2;
     const sh = sun.shadow.camera;

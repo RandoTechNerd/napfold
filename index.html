@@ -1973,6 +1973,17 @@ async function addPlan(plan) {
     const kinds = Object.keys(got);
     if (kinds.length) plan.extras.site.ground = { rect: got[kinds[0]].rect, ...(far ? { far } : {}), kinds, use: got.map ? "map" : kinds[0], credits: Object.fromEntries(kinds.map((k) => [k, got[k].credit])) };
   }
+  // one plan per building: an earlier build of the same building from its address (the same footprint) is replaced,
+  // its undo history and ground pictures with it, rather than piling up copies in the picker
+  const sig = (p) => (p?.extras?.site?.from === "address" ? JSON.stringify((p.rooms?.[0]?.rects || []).map((r) => r.map((v) => Math.round(v * 10)))) : null), mine = sig(plan);
+  if (mine) {
+    const P = await import("./src/props3d.js");
+    for (const [k, p] of Object.entries(myPlans)) {
+      if (k === id || sig(p) !== mine) continue;
+      delete myPlans[k]; localStorage.removeItem("fpl-undo:" + k);
+      for (const g of ["map", "aerial", "map-far", "aerial-far"]) P.deleteGLB(k, "blob:ground-" + g).catch(() => {});
+    }
+  }
   myPlans[id] = plan; store.set("fpl-plans", myPlans); $("site-dlg").close(); await loadPlan(id);
 }
 // the ground round an address: drawn streets, the street map or the aerial photo (pictures kept on this device)
@@ -2086,7 +2097,7 @@ async function runLook() {
     }
     const ids = (lookCands.candidates || []).map((c) => c.id).filter((id) => lookUse.has(id)), n0 = ids.length + (useAerial && lookCands.aerial ? 1 : 0) + Math.min(4, files.length);
     if (!n0) { st.textContent = "Tick at least one photo that shows your building, or add your own."; return; }
-    st.textContent = `Reading ${n0} photo${n0 === 1 ? "" : "s"}, then checking every count against them again...`;
+    st.textContent = `Reading ${n0} photo${n0 === 1 ? "" : "s"} twice, then settling anything the two readings differ on (about a minute)...`;
     const views = (lookCands.candidates || []).filter((c) => c.pano && c.big && lookUse.has(c.id)).map((c) => ({ id: c.id, url: c.big, focus: c.focus ?? 0.5, dist: c.dist || 20 }));
     const d = await siteMod.lookBuilding(siteRes, { proxy, pass: getPass(), files, ids, aerial: useAerial, views });
     if (run !== lookRun) return;
@@ -2103,7 +2114,10 @@ async function runLook() {
     if (R.terrace != null) { $("site-terrace").checked = R.terrace; setSrc("terrace", "photos"); }
     if (R.balconies != null) { $("site-balc").checked = R.balconies; setSrc("balc", "photos"); }
     const off = Object.values(lookVerdict).filter((v) => v === "other" || v === "nothing").length;
-    st.textContent = `${order.length} photo${order.length === 1 ? "" : "s"} read and checked (${R.sure} confidence).${off ? ` ${off} did not show your building and ${off === 1 ? "was" : "were"} left out.` : ""} Untick any that are wrong, tick better ones, and read again.`;
+    // read twice: the points the two readings differed on, settled by a third look at the pictures
+    const WORD = { storeys: "storeys", roof: "roof", terrace: "terrace", terraceBox: "where the terrace is", balconies: "balconies", balconyWalls: "which walls have balconies", slidingDoors: "balcony doors", awnings: "canopies", awningList: "canopies", wall: "wall finish", piers: "piers", groundFloor: "ground floor", entrance: "entrance", garage: "garage", sign: "sign", trees: "street trees", corner: "cut corner", slope: "slope", facade: "window and balcony counts", planting: "planting", roofItems: "what is on the roof" };
+    const settled = [...new Set((R.settled || []).map((k) => WORD[k]).filter(Boolean))];
+    st.textContent = `${order.length} photo${order.length === 1 ? "" : "s"} read ${R.twice ? "twice and checked" : "and checked"} (${R.sure} confidence).${R.twice ? (settled.length ? ` The two readings differed on ${settled.join(", ")}; a third look settled ${settled.length === 1 ? "it" : "them"}.` : " Both readings agreed.") : ""}${off ? ` ${off} did not show your building and ${off === 1 ? "was" : "were"} left out.` : ""} Untick any that are wrong, tick better ones, and read again.`;
     btn.textContent = "Read again with these photos";
     $("site-read").innerHTML = (R.seen ? `<div class="seen">${esc(R.seen)}</div>` : "") +
       (also(R) ? `<div class="seen"><b>Also built in:</b> ${esc(also(R))}.</div>` : "") +
