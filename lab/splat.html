@@ -3,11 +3,27 @@
 <title>Napfold lab: gaussian splat background</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Lab test, not part of the app: a gaussian splat as the surroundings, the building as ordinary meshes.
-     Open through the dev server: http://127.0.0.1:5561/lab/splat.html?splat=snow-street&s=3&y=0
+     Open through the dev server: http://localhost:5571/lab/splat.html?splat=snow-street
      Needs out/napkin-furnished/house-full.glb (node tools/export-glb.mjs plans/napkin-furnished.plan.json --view full).
-     Spark (sparkjs.dev, MIT) draws the splat; sample splats are Spark's own example files. -->
-<style>html,body{margin:0;height:100%;background:#111;font:13px system-ui;color:#fff}#hud{position:fixed;left:10px;top:10px;background:#0008;padding:8px 10px;border-radius:8px;line-height:1.5}canvas{display:block}</style>
-<div id="hud">loading...</div>
+     Spark (sparkjs.dev, MIT) draws the splat. Scenes are listed in SCENES below; ?url=<file> tries any other splat.
+     The panel moves the splat, never the building; every setting is kept in the address so a good fit can be copied. -->
+<style>
+html,body{margin:0;height:100%;background:#111;font:13px system-ui;color:#fff}canvas{display:block}
+#hud{position:fixed;left:10px;top:10px;background:#000a;padding:10px 12px;border-radius:8px;line-height:1.5;width:250px}
+#hud label{display:grid;grid-template-columns:62px 1fr 46px;gap:6px;align-items:center;margin-top:3px}
+#hud input[type=range]{width:100%}#hud select,#hud button{font:inherit;width:100%;margin:2px 0 6px}
+#hud output{text-align:right;font-variant-numeric:tabular-nums}#stat{opacity:.8;margin-top:6px}
+</style>
+<div id="hud">
+  <select id="scene" aria-label="Scene"></select>
+  <label>Size <input id="s" type="range" min="0.2" max="20" step="0.05"><output></output></label>
+  <label>Height <input id="y" type="range" min="-10" max="10" step="0.02"><output></output></label>
+  <label>Left/right <input id="x" type="range" min="-60" max="60" step="0.1"><output></output></label>
+  <label>Near/far <input id="z" type="range" min="-60" max="60" step="0.1"><output></output></label>
+  <label>Turn <input id="r" type="range" min="-180" max="180" step="1"><output></output></label>
+  <button id="seat">Sit on the ground again</button>
+  <div id="stat">loading...</div>
+</div>
 <script type="importmap">{ "imports": { "three": "/node_modules/three/build/three.module.js", "three/addons/": "/node_modules/three/examples/jsm/", "@sparkjsdev/spark": "https://sparkjs.dev/releases/spark/2.4.0/spark.module.js" } }</script>
 <script type="module">
 import * as THREE from "three";
@@ -15,14 +31,32 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
 
-const q = new URLSearchParams(location.search), name = q.get("splat") || "valley";
-const S = +(q.get("s") || 3), Y = +(q.get("y") || 0), hud = document.getElementById("hud");
+// name: [file, size, flip (captures are usually y-down), note]. Size is metres per splat unit, found by eye.
+const SCENES = {
+  // superspl.at scenes, CC BY 4.0, bundled into one .sog each by hand (see AGENTS.md); credit = author on superspl.at
+  "interlaken-square": ["/out/splats/interlaken-square.sog", 1, 1, "village square, by dewaisol"],
+  "sf-park": ["/out/splats/sf-park.sog", 1, 1, "city park, by aaahhh"],
+  "vienna-street": ["/out/splats/vienna-street.sog", 1, 1, "city street, by yems"],
+  "sydney-fountain": ["/out/splats/sydney-fountain.sog", 1, 1, "courtyard, by eggman"],
+  "vienna-park": ["/out/splats/vienna-park.sog", 1, 1, "park path, by yems"],
+  "snow-street": ["https://sparkjs.dev/assets/splats/snow-street.spz", 1.2, 1, "Spark sample"],
+  "valley": ["https://sparkjs.dev/assets/splats/valley.spz", 6, 1, "Spark sample"],
+};
+const q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
+const name = q.get("url") ? "custom" : (SCENES[q.get("splat")] ? q.get("splat") : Object.keys(SCENES)[0]);
+const [file, size0, flip0] = q.get("url") ? [q.get("url"), 1, 1] : SCENES[name];
+const flip = q.has("flip") ? +q.get("flip") : flip0;
+const P = { s: +(q.get("s") || size0), y: +(q.get("y") || 0), x: +(q.get("x") || 0), z: +(q.get("z") || 0), r: +(q.get("r") || 0) };
+for (const k of Object.keys(SCENES)) $("scene").add(new Option(`${k} (${SCENES[k][3]})`, k, false, k === name));
+if (name === "custom") $("scene").add(new Option("custom file", "custom", true, true));
+$("scene").onchange = () => { location.search = "?splat=" + $("scene").value; };
+
 const renderer = new THREE.WebGLRenderer({ antialias: false });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.append(renderer.domElement);
-const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 2000);
-camera.position.set(28, 14, 34);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 4000);
+camera.position.set(26, 9, 32);
 const controls = new OrbitControls(camera, renderer.domElement); controls.target.set(0, 6, 0); controls.maxPolarAngle = Math.PI * 0.495;
 scene.add(new SparkRenderer({ renderer }));
 scene.add(new THREE.HemisphereLight(0xdfe9ff, 0x5a5a4a, 1.1));
@@ -30,29 +64,75 @@ const sun = new THREE.DirectionalLight(0xfff1dc, 2.4); sun.position.set(30, 40, 
 Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, far: 150 }); scene.add(sun);
 // the ground only catches the building's shadow: the splat shows through everywhere else
 const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.ShadowMaterial({ opacity: 0.35 }));
-ground.rotation.x = -Math.PI / 2; ground.position.y = 0.02; ground.receiveShadow = true; scene.add(ground);
+ground.rotation.x = -Math.PI / 2; ground.position.y = 0.03; ground.receiveShadow = true; scene.add(ground);
 
-const t0 = performance.now(); let splats = 0, glbMs = 0, splatMs = 0;
-const splat = new SplatMesh({ url: `https://sparkjs.dev/assets/splats/${name}.spz`, onLoad: (m) => {
+// The splat hangs from a pivot at the building: the pivot turns and sizes it, the splat's own offset puts the
+// chosen spot of the capture (its middle, at ground height) on the pivot.
+const pivot = new THREE.Group(); scene.add(pivot);
+const t0 = performance.now(); let splats = 0, glbMs = 0, splatMs = 0, mid = [0, 0, 0], pts = null;
+const splat = new SplatMesh({ url: file, onLoad: (m) => {
   splatMs = performance.now() - t0; splats = m.packedSplats?.numSplats ?? m.numSplats ?? 0;
-  // a capture's origin is wherever the camera started: put its middle on the building and its ground (5th percentile) at y = 0
-  const xs = [], ys = [], zs = [], at = (a, p) => a.sort((x, y) => x - y)[Math.floor(a.length * p)] || 0;
-  m.forEachSplat((i, c) => { if (i % 200 === 0 && isFinite(c.x)) { xs.push(c.x); ys.push(-c.y); zs.push(-c.z); } });
-  m.position.set(-at(xs, 0.5) * S, Y - at(ys, 0.05) * S, -at(zs, 0.5) * S);
+  const a = []; const f = flip ? -1 : 1, step = Math.max(1, Math.floor(splats / 60000));
+  m.forEachSplat((i, c, sc, qq, op) => { if (i % step === 0 && isFinite(c.x) && op > 0.3) a.push(c.x, f * c.y, f * c.z); });
+  pts = a; const at = (o, p) => { const v = []; for (let i = o; i < a.length; i += 3) v.push(a[i]); v.sort((x, y) => x - y); return v[Math.floor(v.length * p)] || 0; };
+  mid = [at(0, 0.5), 0, at(2, 0.5)]; seat(); open(); seat(); place();
 } });
-splat.quaternion.set(1, 0, 0, 0); splat.scale.setScalar(S); splat.position.set(0, Y, 0); scene.add(splat);
+if (flip) splat.quaternion.set(1, 0, 0, 0);
+pivot.add(splat);
+// Ground height where the building stands: of the solid splats within a building's width of that spot, the lowest
+// well-filled layer (a street or lawn is a dense flat sheet; stray floaters below it are few).
+function seat() {
+  if (!pts) return;
+  const cx = mid[0] - P.x / P.s, cz = mid[2] - P.z / P.s, R = 14 / P.s, bin = 0.25 / P.s, ys = [];
+  for (let i = 0; i < pts.length; i += 3) if (Math.hypot(pts[i] - cx, pts[i + 2] - cz) < R) ys.push(pts[i + 1]);
+  if (ys.length < 20) { mid[1] = 0; return; }
+  ys.sort((p, n) => p - n); const lo = ys[0], h = new Map(); let top = 0;
+  for (const v of ys) { const k = Math.floor((v - lo) / bin); h.set(k, (h.get(k) || 0) + 1); top = Math.max(top, h.get(k)); }
+  const k = [...h.keys()].sort((p, n) => p - n).find((k) => h.get(k) >= top * 0.5);
+  mid[1] = lo + (k + 0.5) * bin;
+}
+// The clearest spot to build on: of the places that have ground, the one with the least standing above it within a
+// building's reach (a street, a square, a lawn), preferring spots near the middle of the capture.
+function open() {
+  const cell = 3 / P.s, R = 9 / P.s, g = mid[1], cols = new Map(), key = (x, z) => Math.round(x / cell) + "," + Math.round(z / cell);
+  for (let i = 0; i < pts.length; i += 3) {
+    const k = key(pts[i], pts[i + 2]), c = cols.get(k) || cols.set(k, [0, 0, pts[i], pts[i + 2]]).get(k), h = (pts[i + 1] - g) * P.s;
+    if (Math.abs(h) < 0.6) c[0]++; else if (h > 1.2 && h < 18) c[1]++;
+  }
+  let best = null, bestScore = Infinity; const n = Math.ceil(R / cell);
+  for (const [k, c] of cols) {
+    if (c[0] < 3) continue;
+    const [ix, iz] = k.split(",").map(Number); let up = 0, flat = 0;
+    for (let dx = -n; dx <= n; dx++) for (let dz = -n; dz <= n; dz++) { const o = cols.get((ix + dx) + "," + (iz + dz)); if (o) { up += o[1]; flat += o[0]; } }
+    const score = (up + 5) / (flat + 5) + Math.hypot(ix * cell - mid[0], iz * cell - mid[2]) * P.s / 400;
+    if (score < bestScore) { bestScore = score; best = [ix * cell, iz * cell]; }
+  }
+  if (best) { mid[0] = best[0]; mid[2] = best[1]; }
+}
+function place() {
+  pivot.scale.setScalar(P.s); pivot.rotation.y = P.r * Math.PI / 180; pivot.position.set(0, P.y, 0);
+  splat.position.set(-mid[0] + P.x / P.s, -mid[1], -mid[2] + P.z / P.s);
+  for (const k of Object.keys(P)) { const el = $(k); el.value = P[k]; el.nextElementSibling.textContent = (+P[k]).toFixed(k === "r" ? 0 : 2); }
+  const u = new URLSearchParams(q.get("url") ? { url: file } : { splat: name }); for (const k of Object.keys(P)) if (P[k]) u.set(k, P[k]);
+  history.replaceState(null, "", "?" + u);
+}
+for (const k of Object.keys(P)) $(k).oninput = (e) => { P[k] = +e.target.value; if (k === "s") seat(); place(); };
+$("seat").onclick = () => { P.y = 0; seat(); place(); };
+place();
+
 new GLTFLoader().load("/out/napkin-furnished/house-full.glb", (g) => {
   const box = new THREE.Box3().setFromObject(g.scene), c = box.getCenter(new THREE.Vector3());
-  g.scene.position.set(-c.x, -box.min.y, -c.z);
+  // the model's own ground slab top is y = 0 in the file; keep that, so paving sits at the splat's ground
+  g.scene.position.set(-c.x, q.has("lift") ? +q.get("lift") : 0, -c.z);
   g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
-  scene.add(g.scene); glbMs = performance.now() - t0;
+  scene.add(g.scene); glbMs = performance.now() - t0; window.__box = box;
 });
 addEventListener("resize", () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 let frames = 0, last = performance.now(), fps = 0;
 renderer.setAnimationLoop(() => {
   controls.update(); renderer.render(scene, camera);
   if (++frames % 30 === 0) { const n = performance.now(); fps = 30000 / (n - last); last = n; }
-  hud.innerHTML = `splat <b>${name}</b>: ${splats ? splats.toLocaleString() + " splats, " + Math.round(splatMs) + " ms" : "loading"}<br>building: ${glbMs ? Math.round(glbMs) + " ms" : "loading"}<br>${fps.toFixed(0)} fps, ${renderer.info.render.calls} draw calls<br>?splat=valley | snow-street | sutro &amp;s=scale &amp;y=height`;
-  window.__lab = { fps, splats, splatMs, glbMs, splat, scene, camera, renderer };
+  $("stat").innerHTML = `${splats ? splats.toLocaleString() + " splats, " + Math.round(splatMs) + " ms" : "loading the scene"}<br>building ${glbMs ? Math.round(glbMs) + " ms" : "loading"}, ${fps.toFixed(0)} fps`;
+  window.__lab = { fps, splats, splatMs, glbMs, splat, pivot, scene, camera, renderer, P, mid };
 });
 </script>
