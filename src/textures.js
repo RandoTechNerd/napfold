@@ -355,6 +355,10 @@ export function dressHouse(house, { facade = [], floors = null, region = "us", l
     } else if (mat === "Paving" || mat === "Tarmac" || (mat === "Concrete" && mesh.userData.group === "site")) {
       const key = mat.toLowerCase();
       planarUV(mesh.geometry, key, "floor"); mesh.material = texturedMaterial(key, mat);
+    } else if (mat === "Sidewalk" || mat === "Lawn") {
+      // the map's pavements and green areas (a site looked up from an address)
+      const key = mat === "Sidewalk" ? "paving" : "grass";
+      planarUV(mesh.geometry, key, "floor"); mesh.material = texturedMaterial(key, mat);
     } else if (mat === "Frame_White" && looks.frame === "dark") {
       // dark window and door frames (anthracite aluminium), a choice in the Looks menu
       mesh.material = FRAME_DARK ??= new THREE.MeshStandardMaterial({ name: "Frame_Dark", color: LOOKS.frame.dark.color, roughness: 0.45, metalness: 0.4 });
@@ -379,6 +383,14 @@ export function dressHouse(house, { facade = [], floors = null, region = "us", l
       planarUV(mesh.geometry, key, "floor"); mesh.material = texturedMaterial(key, mat);
     }
   }
+}
+
+/** The ground of a city site: concrete paving to the edge. */
+export function pavedMaterial(radius) {
+  const t = library().paving;
+  const map = t.map.clone(), bump = t.bump.clone();
+  for (const x of [map, bump]) { x.repeat.set((radius * 2) / t.size[0], (radius * 2) / t.size[1]); x.needsUpdate = true; }
+  return new THREE.MeshStandardMaterial({ name: "Paving", color: "#e4e0d8", map, bumpMap: bump, bumpScale: t.bumpScale, roughness: 0.92 });
 }
 
 export function grassMaterial(radius, wild = false) {

@@ -25,6 +25,11 @@ export function fillHouse(house, parts) {
       g = new THREE.CylinderGeometry(p.r, p.r, p.h, 32);
       g.rotateX(Math.PI / 2);
       g.translate(p.c[0], p.c[1], p.c[2] + p.h / 2);
+    } else if (p.kind === "poly" && p.prism) {
+      // an outline of any shape (concave too) stood up from z0 to z1; verts/faces stay on the part for the drawings
+      const sh = new THREE.Shape(p.prism.pts.map(([x, y]) => new THREE.Vector2(x, y)));
+      g = new THREE.ExtrudeGeometry(sh, { depth: p.prism.z1 - p.prism.z0, bevelEnabled: false });
+      g.translate(0, 0, p.prism.z0);
     } else if (p.kind === "poly") g = polyGeometry(p.verts, p.faces);
     if (!g) continue;
     if (g.index) g = g.toNonIndexed();

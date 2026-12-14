@@ -70,7 +70,10 @@ export function buildGarden(M, opts = {}) {
   keepOut.push(...site.holes.map((h) => grow(h, 0.15)));
 
   // ---- path from the front door ----
-  const entry = M.plan.extras?.site && (M.plan.extras.site.paving ?? (M.plan.extras.site.ramp ? 3 : 0)) ? null : M.openings.find((op) => op.type === "entry");
+  // a city site (plan.extras.site.paved, from an address among flats and offices) is pavement and the map's own
+  // street trees: no lawn, no garden path, no beds, no made-up trees
+  const paved = !!M.plan.extras?.site?.paved;
+  const entry = paved || (M.plan.extras?.site && (M.plan.extras.site.paving ?? (M.plan.extras.site.ramp ? 3 : 0))) ? null : M.openings.find((op) => op.type === "entry");
   if (entry) {
     const out = -entry.toSide;   // outwards, away from the room
     const f = entry.foot, wid = 1.1;
@@ -190,7 +193,7 @@ export function buildGarden(M, opts = {}) {
   });
   // the garden's own trees: placed round the house the first time, then kept in plan.extras.garden.trees once the
   // owner moves or removes one
-  let auto = M.plan.extras?.garden?.trees;
+  let auto = paved ? (M.plan.extras?.garden?.trees || []) : M.plan.extras?.garden?.trees;
   if (!Array.isArray(auto)) {
     auto = [];
     for (let tries = 0; tries < 200 && placed < 6; tries++) {
@@ -218,6 +221,7 @@ export function buildGarden(M, opts = {}) {
     }
   }
 
+  if (paved) return g;
   // ---- grass blades: instanced, coloured per blade, swaying in a shader ----
   const R = diag + 10, perM2 = 110;
   const count = Math.min(140000, Math.round(Math.PI * R * R * perM2 * 0.55));

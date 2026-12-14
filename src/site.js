@@ -12,11 +12,34 @@ const r2 = (v) => Math.round(v * 100) / 100;
 const snap = (v, s = 0.05) => r2(Math.round(v / s) * s);
 
 /** Ask the reader. Returns { building: { poly, storeys, kind }, others, north, ground, region, attribution }. */
-export async function lookupSite(address, { proxy, pass }) {
-  const r = await fetch(proxy.replace(/\/$/, "") + "/site", { method: "POST", headers: { "content-type": "application/json", "x-napfold-token": pass || "" }, body: JSON.stringify({ address }) });
+export async function lookupSite(address, { proxy, pass, pick = null, signal }) {
+  const body = pick ? { lat: pick.lat, lon: pick.lon, cc: pick.cc } : { address };
+  const r = await fetch(proxy.replace(/\/$/, "") + "/site", { method: "POST", signal, headers: { "content-type": "application/json", "x-napfold-token": pass || "" }, body: JSON.stringify(body) });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d?.error?.message || `Site lookup failed (${r.status})`);
   return d;
+}
+
+/** Address suggestions while typing: up to 5 { label, lat, lon, cc, exact } (exact = a house number matched). */
+export async function suggestAddress(q, { proxy, pass, signal }) {
+  const r = await fetch(proxy.replace(/\/$/, "") + "/suggest", { method: "POST", signal, headers: { "content-type": "application/json", "x-napfold-token": pass || "" }, body: JSON.stringify({ q }) });
+  if (!r.ok) return [];
+  return r.json().catch(() => []);
+}
+
+/** A street map round a point, for while the site is looked up: OpenStreetMap tiles at zoom 18, centred in the box. */
+export function mapTiles(box, lat, lon, z = 18) {
+  const n = 2 ** z, fx = ((lon + 180) / 360) * n, la = (lat * Math.PI) / 180;
+  const fy = ((1 - Math.log(Math.tan(la) + 1 / Math.cos(la)) / Math.PI) / 2) * n;
+  const W = box.clientWidth || 520, H = box.clientHeight || 220, cx = Math.floor(fx), cy = Math.floor(fy);
+  const nx = Math.ceil(W / 512) + 1, ny = Math.ceil(H / 512) + 1, imgs = [];
+  for (let dy = -ny; dy <= ny; dy++) for (let dx = -nx; dx <= nx; dx++) {
+    const x = cx + dx, y = cy + dy; if (y < 0 || y >= n) continue;
+    const left = W / 2 + (x - fx) * 256, top = H / 2 + (y - fy) * 256;
+    if (left > W || top > H || left < -256 || top < -256) continue;
+    imgs.push(`<img alt="" draggable="false" src="https://tile.openstreetmap.org/${z}/${((x % n) + n) % n}/${y}.png" style="left:${left.toFixed(1)}px;top:${top.toFixed(1)}px">`);
+  }
+  return imgs.join("");
 }
 
 /**
@@ -79,7 +102,11 @@ export function toRects(P, t = 0) {
 }
 
 const HOUSEY = /^(house|detached|semidetached_house|terrace|residential|bungalow|farm|apartments|cabin|static_caravan|yes)$/;
-function storeysOf(b) { return b.storeys || (HOUSEY.test(b.kind || "yes") ? 2 : 1); }
+// unmapped storeys: a guess from what the building is (flats and offices are rarely one or two storeys)
+const TALL = /^(apartments|residential|dormitory|hotel|office|commercial|hospital|university|college)$/;
+function storeysOf(b, area = 0) { return b.storeys || (TALL.test(b.kind || "") || area > 400 ? 4 : HOUSEY.test(b.kind || "yes") ? 2 : 1); }
+// a pitched roof only on something house-sized: a block wider than 14 m, or flats, shops and offices, are flat-roofed
+const roofOf = (o) => (TALL.test(o.kind || "") || /^(retail|industrial|warehouse|supermarket|school|church|garage|garages)$/.test(o.kind || "") || Math.min(o.rect[2] - o.rect[0], o.rect[3] - o.rect[1]) > 14 ? "flat" : "gable");
 
 /** The site, shifted so the building's outline starts at x = 0, y = 0 (the plan's own origin). */
 function siteParts(res) {
@@ -87,21 +114,37 @@ function siteParts(res) {
   const x0 = Math.min(...sq.map((p) => p[0])), y0 = Math.min(...sq.map((p) => p[1]));
   const sh = ([x, y]) => [r2(x - x0), r2(y - y0)];
   const outline = sq.map(sh);
-  const others = (res.others || []).map((o) => { const pts = o.pts.map(sh), xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-    return { rect: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)].map(r2), storeys: storeysOf(o), kind: o.kind }; })
+  const others = (res.others || []).map((o, i) => { const pts = o.pts.map(sh), xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+    return { rect: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)].map(r2), poly: pts, storeys: storeysOf(o, polyArea(pts)), kind: o.kind, i }; })
     .filter((o) => o.rect[2] - o.rect[0] > 2 && o.rect[3] - o.rect[1] > 2);
-  // the nearest dozen within 40 m: enough to judge the new building against, not a whole district in the 3D view
+  // everything within 60 m (up to 40 buildings): the block as the map shows it, so the 3D view reads like the street
   const W = Math.max(...outline.map((p) => p[0])), H = Math.max(...outline.map((p) => p[1]));
   const gap = (r) => Math.hypot(Math.max(0, r[0] - W, -r[2]), Math.max(0, r[1] - H, -r[3]));
-  const near = others.filter((o) => gap(o.rect) < 40).sort((a, b) => gap(a.rect) - gap(b.rect)).slice(0, 12);
+  const near = others.filter((o) => gap(o.rect) < 60).sort((a, b) => gap(a.rect) - gap(b.rect)).slice(0, 40);
   // a house joined on (row houses) is mapped a few cm into this one: cut it back to meet the wall
   for (const o of near) {
     const r = o.rect, ox = Math.min(r[2], W) - Math.max(r[0], 0), oy = Math.min(r[3], H) - Math.max(r[1], 0);
     if (ox <= 0 || oy <= 0) continue;
+    // only a box-shaped neighbour is cut back like this; a real outline that overlaps is left as mapped
+    if (o.poly.length > 5) continue;
     if (ox < oy) { if (r[0] < 0) r[2] = Math.min(r[2], 0); else r[0] = Math.max(r[0], W); }
     else { if (r[1] < 0) r[3] = Math.min(r[3], 0); else r[1] = Math.max(r[1], H); }
+    o.poly = null;
   }
-  return { outline, others: near.filter((o) => o.rect[2] - o.rect[0] > 1 && o.rect[3] - o.rect[1] > 1), storeys: storeysOf(res.building) };
+  // the ground as the map draws it (streets and paths, trees, green areas), shifted the same way
+  const map = { ways: (res.ways || []).map((w) => ({ w: w.w, kind: w.kind, pts: w.pts.map(sh) })), greens: (res.greens || []).map((g) => g.map(sh)), trees: (res.trees || []).map(sh) };
+  return { outline, others: near.filter((o) => o.rect[2] - o.rect[0] > 1 && o.rect[3] - o.rect[1] > 1), storeys: storeysOf(res.building), map };
+}
+
+const polyArea = (P) => Math.abs(P.reduce((a, p, i) => a + p[0] * P[(i + 1) % P.length][1] - P[(i + 1) % P.length][0] * p[1], 0)) / 2;
+
+/** The map's streets, paths, trees and green areas for plan.extras.site, moved by (dx, dy). A site among big
+ *  buildings (flats, offices, shops) is paved, not lawn. */
+function mapOf(map, others, mainKind, dx = 0, dy = 0) {
+  const m = ([x, y]) => [r2(x + dx), r2(y + dy)];
+  const big = others.filter((o) => (o.rect[2] - o.rect[0]) * (o.rect[3] - o.rect[1]) > 300).length;
+  const paved = TALL.test(mainKind || "") || (others.length >= 3 && big >= others.length / 2);
+  return { streets: map.ways.map((w) => ({ w: w.w, kind: w.kind, pts: w.pts.map(m) })), greens: map.greens.map((g) => g.map(m)), trees: map.trees.map((t) => [...m(t), null]), paved };
 }
 
 function groundOf(res) {
@@ -115,9 +158,12 @@ const overlaps = (a, b, m = 0) => a[0] < b[2] + m && a[2] > b[0] - m && a[1] < b
 
 /** Keep it: the building that stands there, as a plan to add on to. */
 export function existingPlan(res) {
-  const { outline, others, storeys } = siteParts(res), S = { ...clone(DEFAULT_SETTINGS), region: res.region || "us" };
+  const { outline, others, storeys, map } = siteParts(res), S = { ...clone(DEFAULT_SETTINGS), region: res.region || "us" };
   const rects = toRects(outline, S.extWall);
   if (!rects.length) throw new Error("The mapped outline is too small to build from.");
+  // the same roof rule as the neighbours: flats, offices and anything wider than a house get a flat roof
+  const xs0 = outline.map((p) => p[0]), ys0 = outline.map((p) => p[1]);
+  if (roofOf({ kind: res.building.kind, rect: [Math.min(...xs0), Math.min(...ys0), Math.max(...xs0), Math.max(...ys0)] }) === "flat") S.roof = { ...S.roof, type: "flat" };
   const name = (k) => (k === 0 ? "Ground floor (existing)" : `Floor ${k + 1} (existing)`);
   const room = (k) => ({ id: k ? `existing-${k}` : "existing", name: name(k), finish: "laminate", rects: rects.map((r) => [...r]) });
   // a front door on the street side (the bottom of the plan), on the widest rectangle that reaches it; windows every
@@ -142,14 +188,14 @@ export function existingPlan(res) {
     rooms: [room(0)], openings: [{ id: "entry", type: "entry", room: "existing", side: "bottom", at: door, width: S.region === "us" ? 0.914 : 0.838 }, ...windows(0, "existing")],
     fixtures: [], labels: [], questions: [], decks: [], groundName: name(0),
     levels: Array.from({ length: storeys - 1 }, (_, i) => ({ id: `l${i + 1}`, name: name(i + 1), rooms: [room(i + 1)], openings: windows(i + 1, `existing-${i + 1}`), fixtures: [] })),
-    extras: { site: { neighbours: others.map(({ rect, storeys: st }) => ({ rect, storeys: st, roof: "gable" })), ...(groundOf(res) || {}), from: "address" } },
+    extras: { site: { neighbours: others.map((o) => ({ rect: o.rect, poly: o.poly || undefined, storeys: o.storeys, roof: roofOf(o) })), ...mapOf(map, others, res.building.kind), ...(groundOf(res) || {}), from: "address" } },
   };
   return plan;
 }
 
 /** Clear it: put `plan` where the old building stood (centre on centre), old outline marked to be demolished. */
 export function placeOnSite(plan0, res) {
-  const plan = clone(plan0), { outline, others, storeys } = siteParts(res);
+  const plan = clone(plan0), { outline, others, storeys, map } = siteParts(res);
   const rs = [plan, ...(plan.levels || [])].flatMap((L) => (L.rooms || []).flatMap((r) => r.rects || []));
   const t = plan.settings?.extWall ?? 0.3;
   const bb = [Math.min(...rs.map((r) => r[0])) - t, Math.min(...rs.map((r) => r[1])) - t, Math.max(...rs.map((r) => r[2])) + t, Math.max(...rs.map((r) => r[3])) + t];
@@ -160,7 +206,8 @@ export function placeOnSite(plan0, res) {
   plan.extras = plan.extras || {};
   const site = (plan.extras.site = { ...(plan.extras.site || {}) });
   // the houses round it all stay, even one the new plan runs into: that is worth seeing, not hiding
-  site.neighbours = others.map((o) => ({ rect: mv(o.rect), storeys: o.storeys, roof: "gable" }));
+  site.neighbours = others.map((o) => ({ rect: mv(o.rect), poly: o.poly ? o.poly.map(([x, y]) => [r2(x + dx), r2(y + dy)]) : undefined, storeys: o.storeys, roof: roofOf(o) }));
+  Object.assign(site, mapOf(map, others, res.building.kind, dx, dy));
   const clash = site.neighbours.filter((o) => overlaps(o.rect, bb, -0.1)).length;
   site.demolish = [{ poly: outline.map(([x, y]) => [r2(x + dx), r2(y + dy)]), storeys }];
   delete site.lot;   // a lot line drawn round the old plan no longer fits the real site
@@ -175,12 +222,20 @@ export function placeOnSite(plan0, res) {
 }
 
 /** For the preview: the outline and the houses round it as a small SVG (plan metres, y up). */
+/** The owner says another building on the map is theirs: it becomes the building, the old one a neighbour. */
+export function pickBuilding(res, i) {
+  const o = res.others[i]; if (!o) return res;
+  const others = res.others.filter((_, j) => j !== i).concat([{ pts: res.building.poly, storeys: res.building.storeys, kind: res.building.kind }]);
+  return { ...res, building: { poly: o.pts, storeys: o.storeys, kind: o.kind }, others };
+}
+
 export function previewSVG(res, w = 320, h = 220) {
   const { outline, others } = siteParts(res), all = [...outline, ...others.flatMap((o) => [[o.rect[0], o.rect[1]], [o.rect[2], o.rect[3]]])];
   const cx = (Math.min(...outline.map((p) => p[0])) + Math.max(...outline.map((p) => p[0]))) / 2, cy = (Math.min(...outline.map((p) => p[1])) + Math.max(...outline.map((p) => p[1]))) / 2;
   const span = Math.min(80, Math.max(30, ...all.map(([x, y]) => 2.2 * Math.max(Math.abs(x - cx), Math.abs(y - cy)))));
   const k = Math.min(w, h) / span, X = (x) => w / 2 + (x - cx) * k, Y = (y) => h / 2 - (y - cy) * k;
-  const nb = others.map((o) => `<rect x="${X(o.rect[0])}" y="${Y(o.rect[3])}" width="${(o.rect[2] - o.rect[0]) * k}" height="${(o.rect[3] - o.rect[1]) * k}" fill="#d9dee5" stroke="#9aa5b3" stroke-width="1"/>`).join("");
+  // each neighbour carries its index in res.others, so the page can let the owner click the right building
+  const nb = others.map((o) => `<rect data-i="${o.i}" style="cursor:pointer" x="${X(o.rect[0])}" y="${Y(o.rect[3])}" width="${(o.rect[2] - o.rect[0]) * k}" height="${(o.rect[3] - o.rect[1]) * k}" fill="#d9dee5" stroke="#9aa5b3" stroke-width="1"><title>This one is mine</title></rect>`).join("");
   const me = `<path d="${outline.map(([x, y], i) => `${i ? "L" : "M"}${X(x).toFixed(1)} ${Y(y).toFixed(1)}`).join("")}Z" fill="#4f5bd5" fill-opacity="0.25" stroke="#4f5bd5" stroke-width="2"/>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="#f4f6f8"/>${nb}${me}<text x="${w / 2}" y="${h - 6}" font-size="11" text-anchor="middle" fill="#56616f" font-family="sans-serif">street side</text></svg>`;
 }

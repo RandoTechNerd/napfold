@@ -206,12 +206,52 @@ export function extrasParts(M, { levelZ, show, roofZ = null }) {
   return parts;
 }
 
+// an outline stood up from z0 to z1 (plan metres): meshes.js extrudes it exactly; verts/faces describe the same solid
+// for the drawings and BIM export, which only need its outline and heights
+function prism(name, mat, pts, z0, z1) {
+  const n = pts.length, verts = [...pts.map(([x, y]) => [x, y, z0]), ...pts.map(([x, y]) => [x, y, z1])];
+  const faces = [pts.map((_, i) => n - 1 - i), pts.map((_, i) => n + i), ...pts.map((_, i) => [i, (i + 1) % n, n + ((i + 1) % n), n + i])];
+  return { kind: "poly", name, group: "site", mat, verts, faces, prism: { pts, z0, z1 } };
+}
+
 /** The neighbourhood the owner describes: neighbours' houses, a slope in the garden, the lot line. */
 function siteContext(parts, S, o, P, H) {
   // neighbours: plain houses, so the addition can be judged against them (walls, a band of windows per storey, a roof)
+  // the ground as the map draws it: green areas, then streets, then paths and pavements on top, each a thin slab
+  // following the slope; a disc at each bend so the pieces join without gaps
+  for (const g of S.greens || []) if (g.length >= 3) { const z = GROUND + H(...g[0]); parts.push(prism("Map_green", "Lawn", g, z + 0.004, z + 0.012)); }
+  for (const w of [...(S.streets || [])].sort((a, b) => (a.kind === "path") - (b.kind === "path"))) {
+    const path = w.kind === "path", mat = path ? "Sidewalk" : "Tarmac", lift = path ? 0.035 : 0.018, hw = w.w / 2, nm = path ? "Map_paths" : "Map_streets";
+    for (let i = 0; i + 1 < w.pts.length; i++) {
+      const [ax, ay] = w.pts[i], [bx, by] = w.pts[i + 1], L = Math.hypot(bx - ax, by - ay); if (L < 0.05) continue;
+      const nx = (-(by - ay) / L) * hw, ny = ((bx - ax) / L) * hw, z = GROUND + H((ax + bx) / 2, (ay + by) / 2);
+      parts.push(prism(nm, mat, [[ax + nx, ay + ny], [bx + nx, by + ny], [bx - nx, by - ny], [ax - nx, ay - ny]], z + lift - 0.01, z + lift));
+      if (i > 0) parts.push(prism(nm, mat, Array.from({ length: 10 }, (_, k) => [ax + Math.cos((k / 10) * Math.PI * 2) * hw, ay + Math.sin((k / 10) * Math.PI * 2) * hw]), z + lift - 0.01, z + lift));
+    }
+  }
   for (const [k, n] of (S.neighbours || []).entries()) {
-    const r = n.rect, st = Math.max(1, Math.min(4, n.storeys || 2)), h = st * 2.7 + (st - 1) * 0.3, nm = `Neighbour_${k}`;
+    const r = n.rect, st = Math.max(1, Math.min(12, n.storeys || 2)), h = st * 2.7 + (st - 1) * 0.3, nm = `Neighbour_${k}`;
     if (!r || r[2] - r[0] < 1 || r[3] - r[1] < 1) continue;
+    // a mapped outline of any shape: walls stood up from it, a band of windows per storey on each long wall, then a
+    // flat roof, or a hipped one on a house
+    if (n.poly && n.poly.length >= 3) {
+      const P = n.poly, cx = P.reduce((a, p) => a + p[0], 0) / P.length, cy = P.reduce((a, p) => a + p[1], 0) / P.length;
+      const G0 = GROUND + H(cx, cy), low = Math.min(...P.map(([x, y]) => GROUND + H(x, y)));
+      parts.push(prism(nm, "Wall_Render", P, Math.min(low, G0) - 0.1, G0 + h));
+      const ccw = P.reduce((a, p, i) => a + p[0] * P[(i + 1) % P.length][1] - P[(i + 1) % P.length][0] * p[1], 0) > 0;
+      for (let i = 0; i < P.length; i++) {
+        const [ax, ay] = P[i], [bx, by] = P[(i + 1) % P.length], L = Math.hypot(bx - ax, by - ay); if (L < 2.4) continue;
+        const ux = (bx - ax) / L, uy = (by - ay) / L, ox = (ccw ? uy : -uy) * 0.03, oy = (ccw ? -ux : ux) * 0.03;
+        const p0 = [ax + ux * 0.6 + ox, ay + uy * 0.6 + oy], p1 = [bx - ux * 0.6 + ox, by - uy * 0.6 + oy];
+        for (let f = 0; f < st; f++) { const z = G0 + f * 3 + 0.9; parts.push({ kind: "poly", name: nm, group: "site", mat: "Glass", verts: [[...p0, z], [...p1, z], [...p1, z + 1.2], [...p0, z + 1.2]], faces: [[0, 1, 2, 3], [3, 2, 1, 0]] }); }
+      }
+      if (n.roof === "flat" || Math.min(r[2] - r[0], r[3] - r[1]) > 14) parts.push(prism(nm, "Roof_Membrane", P, G0 + h, G0 + h + 0.25));
+      else {
+        const rise = Math.min(r[2] - r[0], r[3] - r[1]) * 0.35, v = [...P.map(([x, y]) => [x, y, G0 + h]), [cx, cy, G0 + h + rise]], a = P.length;
+        parts.push({ kind: "poly", name: nm, group: "site", mat: "Roof_Tile", verts: v, faces: [...P.map((_, i) => [i, (i + 1) % a, a]), P.map((_, i) => a - 1 - i)] });
+      }
+      continue;
+    }
     // on sloping ground it stands at the height of its middle, its walls carried down past the lowest corner
     const G0 = GROUND + H((r[0] + r[2]) / 2, (r[1] + r[3]) / 2), low = Math.min(...[[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]].map(([x, y]) => GROUND + H(x, y)));
     const GROUND_ = G0;
@@ -221,7 +261,7 @@ function siteContext(parts, S, o, P, H) {
       parts.push(box(nm, "site", "Glass", [r[0] + 0.6, r[1] - 0.03, r[2] - 0.6, r[1]], z, z + 1.2));
       parts.push(box(nm, "site", "Glass", [r[0] + 0.6, r[3], r[2] - 0.6, r[3] + 0.03], z, z + 1.2));
     }
-    if (n.roof === "flat") { parts.push(box(nm, "site", "Roof_Membrane", [r[0] - 0.2, r[1] - 0.2, r[2] + 0.2, r[3] + 0.2], GROUND_ + h, GROUND_ + h + 0.25)); continue; }
+    if (n.roof === "flat" || Math.min(r[2] - r[0], r[3] - r[1]) > 14) { parts.push(box(nm, "site", "Roof_Membrane", [r[0] - 0.2, r[1] - 0.2, r[2] + 0.2, r[3] + 0.2], GROUND_ + h, GROUND_ + h + 0.25)); continue; }
     // a gable along the longer side, 35 degrees
     const along = r[2] - r[0] >= r[3] - r[1], span = along ? r[3] - r[1] : r[2] - r[0], rise = (span / 2) * Math.tan((35 * Math.PI) / 180), z0 = GROUND_ + h, e = 0.3;
     const v = along

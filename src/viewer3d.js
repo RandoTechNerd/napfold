@@ -22,7 +22,7 @@ function preToneMapped(c, exposure = 1) {
 export const CLASSIC = typeof location !== "undefined" && new URLSearchParams(location.search).get("look") === "classic";
 import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 import { fillHouse } from "./meshes.js";
-import { dressHouse, grassMaterial, leafTexture } from "./textures.js";
+import { dressHouse, grassMaterial, pavedMaterial, leafTexture } from "./textures.js";
 import { buildGarden } from "./garden.js";
 import { heightFn } from "./terrain.js";
 
@@ -43,8 +43,6 @@ export function createViewer(el) {
   // as it is): give the sky the colour that comes out of the ACES curve as the same pale blue
   if (!CLASSIC) {
     scene.background = preToneMapped(scene.background, renderer.toneMappingExposure);
-    // a light haze with distance, as in any photo of a site: the treeline and far lawn soften toward the sky colour
-    scene.fog = new THREE.Fog(new THREE.Color("#c9d6e2"), 60, 230);
   }
   const pmrem = new THREE.PMREMGenerator(renderer);
   // what glass and shiny surfaces reflect, and the soft fill light from all round: an outdoor sky (blue overhead, a pale
@@ -107,7 +105,8 @@ export function createViewer(el) {
   if (!CLASSIC) { sun.shadow.radius = 4; sun.shadow.blurSamples = 16; }
   scene.add(sun, sun.target);
 
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 64), grassMaterial(60, !CLASSIC));
+  const lawnMat = grassMaterial(60, !CLASSIC);
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 64), lawnMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.251;
   ground.receiveShadow = true;
@@ -120,7 +119,7 @@ export function createViewer(el) {
   house.rotation.x = -Math.PI / 2;
   scene.add(house);
 
-  let center = new THREE.Vector3(), radius = 10, framed = false;
+  let center = new THREE.Vector3(), radius = 10, siteRadius = 10, framed = false;
   // custom props (src/props3d.js buildProps): kept across rebuilds, inside the house so the GLB export carries them
   let props = null;
   function setProps(group) {
@@ -135,14 +134,22 @@ export function createViewer(el) {
     if (props) house.add(props);
     if (look.textures !== false) dressHouse(house, { ...look, skyEnv: SKY_ENV });
     const box = new THREE.Box3().setFromObject(house);
-    const c = box.getCenter(new THREE.Vector3());
-    radius = box.getSize(new THREE.Vector3()).length() / 2;
-    center = c;
+    // the camera frames the building itself, not the neighbours round it (a city block can be 150 m across)
+    const own = new THREE.Box3();
+    house.traverse((o) => { if (!o.isMesh) return; let p = o, nb = false; while (p && p !== house) { if (/^(Neighbour_|Map_)/.test(p.name)) nb = true; p = p.parent; } if (!nb) own.expandByObject(o); });
+    const fb = own.isEmpty() ? box : own;
+    center = fb.getCenter(new THREE.Vector3());
+    radius = fb.getSize(new THREE.Vector3()).length() / 2;
+    // the sun's shadows still cover everything, neighbours included
+    const all = siteRadius = box.getSize(new THREE.Vector3()).length() / 2;
     const sh = sun.shadow.camera;
-    sh.left = sh.bottom = -radius * 1.4; sh.right = sh.top = radius * 1.4; sh.near = 0.5; sh.far = radius * 8;
+    sh.left = sh.bottom = -all * 1.4; sh.right = sh.top = all * 1.4; sh.near = 0.5; sh.far = all * 8;
     sh.updateProjectionMatrix();
     if (!framed) { frame(); framed = true; }
     setSun(lastSun);
+    // a real site's neighbours can stand further out than the picture background: move the background out past them
+    const f = backdropFit();
+    if (backdropURL && (Math.abs(f.R - backdropR) > 1 || f.c.distanceTo(backdropC) > 1)) setBackdrop(backdropURL);
   }
 
   // floating room names (shown when the roof is off): a canvas label per room, always facing the camera
@@ -192,7 +199,7 @@ export function createViewer(el) {
     // the new look keeps the sun lower (about 40 degrees at most, like a photographer's morning or afternoon light), so
     // shadows fall long and the building reads deep; the classic look climbs to 60
     const az = (-0.5 + t) * Math.PI * 1.2, el = Math.max(0.12, Math.sin(t * Math.PI) * (CLASSIC ? 1.05 : 0.7));
-    const dist = radius * 4;
+    const dist = Math.max(radius, siteRadius) * 4;
     sun.position.set(center.x + Math.sin(az) * Math.cos(el) * dist, center.y + Math.sin(el) * dist, center.z + Math.cos(az) * Math.cos(el) * dist);
     sun.target.position.copy(center);
     const warm = 1 - Math.sin(t * Math.PI);
@@ -214,6 +221,9 @@ export function createViewer(el) {
   function setGarden(M) {
     if (garden) { scene.remove(garden); garden.traverse((o) => { o.geometry?.dispose?.(); }); }
     garden = M ? buildGarden(M, { leafTexture }) : null;
+    // a city site is paved to the edge; everywhere else, lawn
+    const paved = !!M?.plan.extras?.site?.paved;
+    if (paved !== !!ground.userData.paved) { ground.material = paved ? pavedMaterial(60) : lawnMat; ground.userData.paved = paved; }
     if (garden) scene.add(garden);
     // a ramp down to a garage needs a hole in the grass
     const holes = garden?.userData.holes || [];
@@ -233,7 +243,7 @@ export function createViewer(el) {
       ground.geometry = g;
     }
   }
-  renderer.setAnimationLoop(() => { garden?.userData.tick?.(clock.getElapsedTime()); controls.update(); fitDepth(); draw(); });
+  renderer.setAnimationLoop(() => { garden?.userData.tick?.(clock.getElapsedTime()); controls.update(); fitDepth(); if (backdrop) backdrop.visible = Math.hypot(camera.position.x - backdropC.x, camera.position.z - backdropC.z) < backdropR * 0.95; draw(); });
 
   function snapshot(scale = 2) {
     const w = el.clientWidth, h = el.clientHeight;
@@ -385,15 +395,30 @@ export function createViewer(el) {
   // a picture background: the sky and treeline from one of Gemini's empty-site plates (demo/layers/back-N.jpg), a band
   // tiled four times round a cylinder on the lawn's far edge, mirrored so the joins match, fading into the sky at its
   // top. Unlit and unfogged, so it looks as it did in the photo. null takes it away.
-  let backdrop = null;
+  let backdrop = null, backdropURL = null, backdropR = 57, backdropTicket = 0;
+  const backdropC = new THREE.Vector3();
+  // centred on the building itself (neighbours left out), and wide enough to stand past the neighbours' far corners,
+  // up to 110 m (a big block further out is cut by the picture, which reads as the far distance anyway)
+  function backdropFit() {
+    const own = new THREE.Box3(), all = new THREE.Box3();
+    house.traverse((o) => { if (!o.isMesh) return; all.expandByObject(o); let p = o, nb = false; while (p && p !== house) { if (/^(Neighbour_|Map_)/.test(p.name)) nb = true; p = p.parent; } if (!nb) own.expandByObject(o); });
+    const c = own.isEmpty() ? new THREE.Vector3() : own.getCenter(new THREE.Vector3()); c.y = 0;
+    let reach = 0;
+    if (!all.isEmpty()) for (const x of [all.min.x, all.max.x]) for (const z of [all.min.z, all.max.z]) reach = Math.max(reach, Math.hypot(x - c.x, z - c.z));
+    return { c, R: Math.min(110, Math.max(57, Math.ceil(reach + 12))) };
+  }
   async function setBackdrop(url) {
+    backdropURL = url || null;
+    const f = backdropFit(); backdropR = f.R; backdropC.copy(f.c);
     if (backdrop) { scene.remove(backdrop); backdrop.geometry.dispose(); backdrop.material.map.dispose(); backdrop.material.dispose(); backdrop = null; }
-    if (!url) { ground.material.color.set("#ffffff"); return; }
+    if (!url) { lawnMat.color.set("#ffffff"); return; }
+    const ticket = ++backdropTicket;
     const img = new Image(); img.src = url; await img.decode();
+    if (ticket !== backdropTicket) return;   // a newer background was asked for while this picture loaded
     // a bowl, not just a wall: the picture's own lawn (rows A..B, in front of its treeline) lies flat on the ground as a
     // ring from R0 out to RB and fades into our grass at its inner edge; the treeline and sky (rows 0..A) stand up at RB.
     // Rows are stretched so the canvas height follows the profile's length, which is how the lathe lays out v.
-    const R0 = 34, RB = 57, HB = RB * 0.45, A = 0.42, B = 0.6, Y0 = -0.235;
+    const RB = backdropR, R0 = Math.min(RB - 23, 45), HB = Math.min(RB, 70) * 0.45, A = 0.42, B = 0.6, Y0 = -0.235;
     const bw = 1024, px = bw / 30, wallH = Math.round(HB * px), ringH = Math.round((RB - R0) * px), bh = wallH + ringH, cv = document.createElement("canvas");
     cv.width = bw * 4; cv.height = bh; const g = cv.getContext("2d");
     for (let i = 0; i < 4; i++) {
@@ -442,15 +467,15 @@ export function createViewer(el) {
       if (n > 200) {
         const pic = new THREE.Color().setRGB(sum[0] / n / 255, sum[1] / n / 255, sum[2] / n / 255, THREE.SRGBColorSpace), own = new THREE.Color("#6f8f4e");
         const k = (a, b) => Math.min(1.5, Math.max(0.45, a / b));
-        ground.material.color.setRGB(k(pic.r, own.r), k(pic.g, own.g), k(pic.b, own.b));
-      } else ground.material.color.set("#ffffff");
+        lawnMat.color.setRGB(k(pic.r, own.r), k(pic.g, own.g), k(pic.b, own.b));
+      } else lawnMat.color.set("#ffffff");
     }
     // the profile, inner ground edge first (v = 0, the canvas bottom) to the top of the wall (v = 1), evenly spaced
     // along its length; the wall stands a little below the ground so no sliver opens at the crease
     const prof = [], total = (RB - R0) + HB;
     for (let k = 0; k <= 40; k++) { const d = (k / 40) * total; prof.push(d <= RB - R0 ? new THREE.Vector2(R0 + d, Y0) : new THREE.Vector2(RB, Y0 + d - (RB - R0))); }
     backdrop = new THREE.Mesh(new THREE.LatheGeometry(prof, 128), new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(K, K, K), side: THREE.DoubleSide, transparent: true, depthWrite: false, fog: false, toneMapped: false }));
-    backdrop.name = "Backdrop"; backdrop.renderOrder = 1;
+    backdrop.name = "Backdrop"; backdrop.position.set(backdropC.x, 0, backdropC.z); backdrop.renderOrder = 1;
     scene.add(backdrop);
   }
 

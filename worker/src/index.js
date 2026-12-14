@@ -38,6 +38,7 @@ export default {
     const url = new URL(req.url);
     if (req.method === "POST" && url.pathname === "/unlock") return unlock(req, env, cors, fail, okOrigin);
     if (req.method === "POST" && url.pathname === "/subscribe") return subscribe(req, env, cors, fail, okOrigin);
+    if (req.method === "POST" && url.pathname === "/suggest") return suggest(req, env, cors, fail, okOrigin, await checkPass(req.headers.get("x-napfold-token"), env));
     if (req.method === "POST" && url.pathname === "/site") return site(req, env, cors, fail, okOrigin, await checkPass(req.headers.get("x-napfold-token"), env));
     if (req.method === "POST" && url.pathname === "/terrain") return terrain(req, env, cors, fail, okOrigin, await checkPass(req.headers.get("x-napfold-token"), env));
     const pass = await checkPass(req.headers.get("x-napfold-token"), env);
@@ -286,6 +287,28 @@ async function terrain(req, env, cors, fail, okOrigin, pass) {
 }
 
 // heights at [lat, lon] points: USGS 3DEP (1 m lidar) in the US, else (or on any gap) Open-Meteo (about 90 m) for all
+// a line cut to the part inside a circle round the origin (a street is mapped end to end, often a kilometre long):
+// the pieces inside, each ending where it crosses the circle
+function clipLine(pts, R) {
+  const out = []; let cur = [];
+  const inside = (p) => Math.hypot(p[0], p[1]) <= R;
+  const cross = (a, b) => { // where a->b meets the circle (t in 0..1), the root nearest the inside point
+    const dx = b[0] - a[0], dy = b[1] - a[1], A = dx * dx + dy * dy, B = 2 * (a[0] * dx + a[1] * dy), C = a[0] * a[0] + a[1] * a[1] - R * R, D = B * B - 4 * A * C;
+    if (D < 0 || A === 0) return null; const r = Math.sqrt(D); return [(-B - r) / (2 * A), (-B + r) / (2 * A)];
+  };
+  const at = (a, b, t) => [Math.round((a[0] + (b[0] - a[0]) * t) * 100) / 100, Math.round((a[1] + (b[1] - a[1]) * t) * 100) / 100];
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i], b = pts[i + 1], ia = inside(a), ib = inside(b);
+    if (ia && ib) { if (!cur.length) cur.push(a); cur.push(b); continue; }
+    const t = cross(a, b); if (!t) { if (cur.length > 1) out.push(cur); cur = []; continue; }
+    if (ia) { if (!cur.length) cur.push(a); cur.push(at(a, b, t[1])); out.push(cur); cur = []; }
+    else if (ib) { cur = [at(a, b, t[0]), b]; }
+    else if (t[0] > 0 && t[1] < 1) { out.push([at(a, b, t[0]), at(a, b, t[1])]); }
+  }
+  if (cur.length > 1) out.push(cur);
+  return out;
+}
+
 async function heightsAt(at, us, UA) {
   const z = new Array(at.length).fill(null);
   let source = "Open-Meteo (Copernicus 90 m)", resolution = 90;
@@ -317,22 +340,50 @@ async function heightsAt(at, us, UA) {
 // What stands at an address now, from OpenStreetMap: the building there (its outline and storeys, when mapped), the
 // houses round it, and the ground's rise 8 m beyond each wall. Everything comes back in plan metres: x to the right,
 // y up the page, the side facing the nearest street at the bottom (the plan's front), the building's centre at 0, 0.
-// No address and no coordinates are returned or kept. Body: { address }. Shares the 10-a-day ground allowance.
+// Address suggestions while typing, from Photon (komoot's OpenStreetMap geocoder, which allows type-ahead; Nominatim's
+// rules do not). Body: { q }. Returns up to 5 { label, lat, lon, cc }. Nothing is kept; 400 a day per visitor.
+async function suggest(req, env, cors, fail, okOrigin, pass) {
+  if (!okOrigin) return fail(403, "Suggestions only work from the Napfold page.");
+  if (!pass) return fail(401, "Looking up a site needs the access code.");
+  let q = "";
+  try { q = String((await req.json()).q || "").trim().slice(0, 200); } catch { return fail(400, "Bad request."); }
+  if (q.length < 3) return new Response("[]", { headers: { ...cors, "content-type": "application/json" } });
+  const ip = req.headers.get("cf-connecting-ip") || "unknown", k = `sugg:${new Date().toISOString().slice(0, 10)}:${ip}`, n = Number((await env.RATE.get(k)) || 0);
+  if (n >= 400) return fail(429, "That is today's address suggestions. Type the full address and press Look up.");
+  await env.RATE.put(k, String(n + 1), { expirationTtl: 172800 });
+  const d = await fetch(`https://photon.komoot.io/api/?limit=5&lang=en&q=${encodeURIComponent(q)}`, { headers: { "user-agent": "Napfold/1.0 (+https://napfold.com)" } }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const out = (d?.features || []).map((f) => {
+    const p = f.properties || {}, [lon, lat] = f.geometry?.coordinates || [];
+    const line1 = [p.housenumber, p.street || (p.housenumber ? null : p.name)].filter(Boolean).join(" ") || p.name || "";
+    const label = [line1, p.city || p.town || p.village || p.district, p.state, p.postcode, p.countrycode?.toUpperCase()].filter(Boolean).join(", ");
+    return { label, lat: Math.round(lat * 1e6) / 1e6, lon: Math.round(lon * 1e6) / 1e6, cc: (p.countrycode || "").toLowerCase(), exact: !!p.housenumber };
+  }).filter((x) => x.label && Number.isFinite(x.lat) && Number.isFinite(x.lon));
+  return new Response(JSON.stringify(out), { headers: { ...cors, "content-type": "application/json" } });
+}
+
+// No address and no coordinates are returned or kept. Body: { address } or { lat, lon, cc } from a picked suggestion
+// (skips the address search). Shares the 10-a-day ground allowance.
 async function site(req, env, cors, fail, okOrigin, pass) {
   if (!okOrigin) return fail(403, "Site lookups only work from the Napfold page.");
   if (!pass) return fail(401, "Looking up a site needs the access code.");
-  let address = "";
-  try { address = String((await req.json()).address || "").trim().slice(0, 200); } catch { return fail(400, "Bad request."); }
-  if (address.length < 4) return fail(400, "Give an address.");
+  let address = "", pick = null;
+  try {
+    const b = await req.json(); address = String(b.address || "").trim().slice(0, 200);
+    const la = Number(b.lat), lo = Number(b.lon);
+    if (Number.isFinite(la) && Number.isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180) pick = { lat: la, lon: lo, cc: String(b.cc || "").toLowerCase().slice(0, 2) };
+  } catch { return fail(400, "Bad request."); }
+  if (!pick && address.length < 4) return fail(400, "Give an address.");
   const ip = req.headers.get("cf-connecting-ip") || "unknown", k = `terr:${new Date().toISOString().slice(0, 10)}:${ip}`, n = Number((await env.RATE.get(k)) || 0);
   if (n >= 10) return fail(429, "That is today's site lookups. Try again tomorrow.");
   await env.RATE.put(k, String(n + 1), { expirationTtl: 172800 });
   const UA = { "user-agent": "Napfold/1.0 (+https://napfold.com)", referer: "https://napfold.com/" };
-  const geo = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&addressdetails=1&q=${encodeURIComponent(address)}`, { headers: UA }).then((r) => r.json()).catch(() => null);
+  const geo = pick ? [{ lat: pick.lat, lon: pick.lon, address: { country_code: pick.cc } }]
+    : await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&addressdetails=1&q=${encodeURIComponent(address)}`, { headers: UA }).then((r) => r.json()).catch(() => null);
   if (!geo || !geo[0]) return fail(404, "That address was not found. Try the street and town, or a postcode.");
   const lat0 = Number(geo[0].lat), lon0 = Number(geo[0].lon), us = (geo[0].address?.country_code || "") === "us";
   const kx = 111320 * Math.cos((lat0 * Math.PI) / 180), ky = 111320;
-  const q = `[out:json][timeout:25];(way["building"](around:90,${lat0},${lon0});way["highway"~"^(residential|primary|secondary|tertiary|unclassified|living_street|service|trunk)$"](around:90,${lat0},${lon0}););out geom tags;`;
+  // buildings, every street and path, street trees and green areas round the point (the site as the map draws it)
+  const q = `[out:json][timeout:25];(way["building"](around:90,${lat0},${lon0});way["highway"](around:110,${lat0},${lon0});node["natural"="tree"](around:90,${lat0},${lon0});way["natural"="tree_row"](around:90,${lat0},${lon0});way["landuse"~"^(grass|meadow|village_green|recreation_ground)$"](around:90,${lat0},${lon0});way["leisure"~"^(park|garden|playground|pitch)$"](around:90,${lat0},${lon0}););out geom tags;`;
   let osm = null;
   // public Overpass servers, one after another (each limits how much one caller may ask)
   for (const host of ["https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass-api.de/api/interpreter"]) {
@@ -347,19 +398,32 @@ async function site(req, env, cors, fail, okOrigin, pass) {
     const m = await fetch(`https://api.openstreetmap.org/api/0.6/map.json?bbox=${(lon0 - dx).toFixed(6)},${(lat0 - dy).toFixed(6)},${(lon0 + dx).toFixed(6)},${(lat0 + dy).toFixed(6)}`, { headers: UA }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     if (m && m.elements) {
       const nodes = new Map(m.elements.filter((e) => e.type === "node").map((e) => [e.id, { lat: e.lat, lon: e.lon }]));
-      osm = { elements: m.elements.filter((e) => e.type === "way" && (e.tags?.building || e.tags?.highway)).map((e) => ({ tags: e.tags, geometry: (e.nodes || []).map((id) => nodes.get(id)).filter(Boolean) })) };
+      osm = { elements: [...m.elements.filter((e) => e.type === "way" && (e.tags?.building || e.tags?.highway || e.tags?.landuse || e.tags?.leisure || e.tags?.natural === "tree_row")).map((e) => ({ tags: e.tags, geometry: (e.nodes || []).map((id) => nodes.get(id)).filter(Boolean) })), ...m.elements.filter((e) => e.type === "node" && e.tags?.natural === "tree").map((e) => ({ type: "node", tags: e.tags, lat: e.lat, lon: e.lon }))] };
     }
   }
   if (!osm) return fail(502, "OpenStreetMap did not answer. Try again in a minute.");
   const EN = (g) => [(g.lon - lon0) * kx, (g.lat - lat0) * ky];
-  const blds = [], roads = [];
+  const blds = [], roads = [], ways = [], treePts = [], greens = [];
+  const ROADW = { motorway: 14, trunk: 14, primary: 13, secondary: 12, tertiary: 10, unclassified: 7, residential: 8, living_street: 6, service: 4, pedestrian: 6, footway: 2, path: 1.6, cycleway: 2, steps: 2, track: 3 };
   for (const el of osm.elements || []) {
+    if (el.type === "node" || (el.lat != null && !el.geometry)) { if (el.tags?.natural === "tree") treePts.push(EN(el)); continue; }
     if (!el.geometry || el.geometry.length < 2) continue;
-    const pts = el.geometry.map(EN);
-    if (el.tags?.building) {
+    const pts = el.geometry.map(EN), t = el.tags || {};
+    if (t.building) {
       if (pts.length > 3 && Math.hypot(pts[0][0] - pts.at(-1)[0], pts[0][1] - pts.at(-1)[1]) < 0.01) pts.pop();
-      if (pts.length >= 3) blds.push({ pts, tags: el.tags });
-    } else if (/^(residential|primary|secondary|tertiary|unclassified|living_street|service|trunk)$/.test(el.tags?.highway || "")) roads.push(pts);
+      if (pts.length >= 3) blds.push({ pts, tags: t });
+    } else if (t.highway) {
+      if (/^(residential|primary|secondary|tertiary|unclassified|living_street|service|trunk)$/.test(t.highway)) roads.push(pts);
+      const lanes = Number(t.lanes), w = parseFloat(t.width) > 0 ? parseFloat(t.width) : lanes > 0 && !/^(footway|path|cycleway|steps)$/.test(t.highway) ? lanes * 3.3 + 1 : ROADW[t.highway];
+      if (w && !/^(proposed|construction|corridor|elevator|platform|bus_stop)$/.test(t.highway) && t.tunnel !== "yes" && t.indoor !== "yes" && !(Number(t.layer) < 0))
+        ways.push({ pts, w: Math.min(30, w), kind: /^(footway|path|cycleway|steps|pedestrian|track)$/.test(t.highway) ? "path" : "road" });
+    } else if (t.natural === "tree_row") {
+      // a row of trees: one every 7 m along it
+      for (let i = 0; i + 1 < pts.length; i++) { const L = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); for (let d = 0; d < L; d += 7) treePts.push([pts[i][0] + ((pts[i + 1][0] - pts[i][0]) * d) / L, pts[i][1] + ((pts[i + 1][1] - pts[i][1]) * d) / L]); }
+    } else if (t.landuse || t.leisure) {
+      if (pts.length > 3 && Math.hypot(pts[0][0] - pts.at(-1)[0], pts[0][1] - pts.at(-1)[1]) < 0.01) pts.pop();
+      if (pts.length >= 3) greens.push(pts);
+    }
   }
   const inside = (P, x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < ((P[j][0] - P[i][0]) * (y - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
   const cen = (P) => P.reduce((a, p) => [a[0] + p[0] / P.length, a[1] + p[1] / P.length], [0, 0]);
@@ -393,9 +457,16 @@ async function site(req, env, cors, fail, okOrigin, pass) {
   const fromPlan = ([x, y]) => { const e = x * Math.cos(-th) - y * Math.sin(-th) + c0[0], nn = x * Math.sin(-th) + y * Math.cos(-th) + c0[1]; return [lat0 + nn / ky, lon0 + e / kx]; };
   const names = Object.keys(side), at = [fromPlan([0, 0]), ...names.map((s2) => fromPlan(side[s2]))];
   const hz = await heightsAt(at, us, UA);
-  const rises = hz.z.every((v) => v !== null) ? Object.fromEntries(names.map((s2, i) => [s2, Math.round((hz.z[i + 1] - hz.z[0]) * 100) / 100])) : null;
+  // the 90 m fallback cannot see an 8 m slope: points that straddle two of its cells read as a cliff, so its rises are
+  // capped at a steep street's grade (25%, 2 m over 8 m)
+  const cap = hz.resolution > 10 ? 2 : Infinity;
+  const rises = hz.z.every((v) => v !== null) ? Object.fromEntries(names.map((s2, i) => [s2, Math.round(Math.max(-cap, Math.min(cap, hz.z[i + 1] - hz.z[0])) * 100) / 100])) : null;
   return new Response(JSON.stringify({
     building: { poly, storeys: storeys(main.tags), kind: kindOf(main.tags) }, others, north, street: !!near,
+    // the ground as the map draws it, in plan metres: streets and paths (centre lines and widths), trees, green areas
+    ways: ways.flatMap((w) => clipLine(w.pts.map(toPlan), 90).map((pts) => ({ ...w, pts }))),
+    trees: treePts.map(toPlan).filter(([x, y]) => Math.hypot(x, y) < 85),
+    greens: greens.map((g) => g.map(toPlan)).filter((g) => g.some(([x, y]) => Math.hypot(x, y) < 95) && g.every(([x, y]) => Math.hypot(x, y) < 200)),
     ground: rises && { rises, source: hz.source, resolution: hz.resolution, length: 8 },
     region: us ? "us" : (geo[0].address?.country_code === "gb" ? "uk" : "us"),
     attribution: "Building outlines and address lookup: (c) OpenStreetMap contributors (ODbL)." + (rises ? " Heights: " + hz.source + "." : ""),
