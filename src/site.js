@@ -392,10 +392,12 @@ export function applyDetails(plan, d, { rects, storeys, BB }) {
         L.openings = (L.openings || []).filter((o) => !(o.type === "window" && o.side === side));
         const W = (a1 - a0) / nb;
         for (let i = 0; i < nb; i++) {
-          const k = Math.floor(nw / nb) + (i < nw % nb ? 1 : 0), c = doors[i], halves = [[a0 + i * W + 0.25, c - 1.3], [c + 1.3, a0 + (i + 1) * W - 0.25]];
+          const k = Math.floor(nw / nb) + (i < nw % nb ? 1 : 0), c = doors[i], halves = [[a0 + i * W + 0.15, c - 1.15], [c + 1.15, a0 + (i + 1) * W - 0.15]];
           [Math.ceil(k / 2), Math.floor(k / 2)].forEach((m, h) => {
-            const [g0, g1] = halves[h], fit = Math.min(m, Math.floor((g1 - g0) / (ww + 0.2)));
-            for (let j = 0; j < fit; j++) L.openings.push({ id: `w${lv}-${side}-b${i}-${h}${j}`, type: "window", room: L.rooms[0].id, side, at: r2(g0 + ((j + 0.5) * (g1 - g0)) / fit), width: ww });
+            // narrow bays get narrower windows (down to 0.6 m) rather than none: every flat keeps its windows
+            const [g0, g1] = halves[h], room = g1 - g0; if (m <= 0 || room < 0.7) return;
+            const fit = Math.min(m, Math.floor(room / 0.75)), w = r2(Math.max(0.6, Math.min(ww, room / fit - 0.15)));
+            for (let j = 0; j < fit; j++) L.openings.push({ id: `w${lv}-${side}-b${i}-${h}${j}`, type: "window", room: L.rooms[0].id, side, at: r2(g0 + ((j + 0.5) * room) / fit), width: w });
           });
         }
         continue;
