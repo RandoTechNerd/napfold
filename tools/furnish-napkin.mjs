@@ -16,7 +16,7 @@ const put = (level, id, x, y, rot = 0) => { const r = addItem(plan, level, [x, y
 // ---- ground floor: the cafe (0..5.6 x 0..6.4, door at x 2.8) and the studio (5.7..11.4, door at x 8.55)
 for (const [x, y] of [[1.15, 1.3], [1.15, 3.3], [4.45, 1.3]]) { put(0, "cafe_table", x, y, 0); put(0, "pendant", x, y); }
 put(0, "booth", 4.85, 3.9, 90); put(0, "bar_stool", 1.0, 5.15); put(0, "bar_stool", 1.8, 5.15); put(0, "bar_stool", 2.6, 5.15);
-put(0, "display_fridge", 5.1, 5.85, 270); put(0, "plant_big", 0.45, 0.45); put(0, "art_wall", 0.06, 2.3, 90); put(0, "street_bin", 5.2, 0.5);
+put(0, "display_fridge", 3.72, 8.6, 270); put(0, "plant_big", 0.45, 0.45); put(0, "art_wall", 0.06, 2.3, 90); put(0, "street_bin", 5.2, 0.5);
 put(0, "reception_desk", 8.55, 4.6, 0); put(0, "office_chair", 8.55, 5.4, 0); put(0, "sofa_2", 6.35, 2.2, 90); put(0, "side_table", 6.3, 3.6);
 put(0, "clothes_rack_shop", 10.6, 2.4, 90); put(0, "shop_shelf", 11.1, 4.6, 270); put(0, "mirror_floor", 10.9, 0.9, 315); put(0, "plant_big", 6.2, 0.5);
 put(0, "art_wall", 8.55, 6.34, 0); put(0, "floor_lamp", 6.2, 5.9); put(0, "rug_round", 8.55, 2.4);
@@ -29,7 +29,7 @@ put(0, "bike_rack", 10.2, -3.0, 0); put(0, "bicycle", 9.8, -3.0, 90); put(0, "bi
 for (const lv of [1, 2, 3]) {
   // Office A (0..5.6 x 0..6.4; sliders at the front x 4.2 and on the left y 3.2)
   put(lv, "monitor_desk", 1.1, 5.55, 0); put(lv, "monitor_desk", 3.0, 5.55, 0); put(lv, "monitor_desk", 1.2, 0.95, 180);
-  put(lv, "bookcase_low", 5.4, 2.6, 270); put(lv, "plant_big", 5.2, 4.3); put(lv, "filing", 4.75, 5.95, 0); put(lv, "rug", 2.9, 3.2);
+  put(lv, "bookcase_low", 5.4, 2.6, 270); put(lv, "plant_big", 0.45, 4.95); put(lv, "filing", 4.08, 6.0, 0); put(lv, "rug", 2.9, 3.2);
   // Office B (5.7..11.4 x 0..6.4; slider at the front x 7.1)
   put(lv, "desk_l", 10.4, 5.45, 0); put(lv, lv === 2 ? "sofa_l" : "sofa", lv === 2 ? 9.9 : 10.0, 1.2, 180); put(lv, "coffee_round", 9.9, 2.6);
   put(lv, "desk_standing", 6.25, 4.3, 270); put(lv, "bookcase", 8.2, 6.2, 0); put(lv, "plant_stand", 5.95, 0.4); put(lv, "floor_lamp", 11.05, 2.4);
