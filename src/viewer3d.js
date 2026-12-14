@@ -393,7 +393,7 @@ export function createViewer(el) {
     // a bowl, not just a wall: the picture's own lawn (rows A..B, in front of its treeline) lies flat on the ground as a
     // ring from R0 out to RB and fades into our grass at its inner edge; the treeline and sky (rows 0..A) stand up at RB.
     // Rows are stretched so the canvas height follows the profile's length, which is how the lathe lays out v.
-    const R0 = 34, RB = 57, HB = RB * 0.45, A = 0.42, B = 0.68, Y0 = -0.235;
+    const R0 = 34, RB = 57, HB = RB * 0.45, A = 0.42, B = 0.6, Y0 = -0.235;
     const bw = 1024, px = bw / 30, wallH = Math.round(HB * px), ringH = Math.round((RB - R0) * px), bh = wallH + ringH, cv = document.createElement("canvas");
     cv.width = bw * 4; cv.height = bh; const g = cv.getContext("2d");
     for (let i = 0; i < 4; i++) {
@@ -408,6 +408,17 @@ export function createViewer(el) {
     const inner = g.createLinearGradient(0, bh - ringH * 0.7, 0, bh); inner.addColorStop(0, "rgba(0,0,0,0)"); inner.addColorStop(1, "rgba(0,0,0,1)");
     g.fillStyle = inner; g.fillRect(0, bh - ringH * 0.7, cv.width, ringH * 0.7);
     g.globalCompositeOperation = "source-over";
+    // the empty plate's own building slab, paths and roads are grey: on the ground ring they read as stray concrete far
+    // out, so grey pixels there are cleared (softly, by how little colour they have) and our lawn shows through
+    {
+      const d = g.getImageData(0, wallH, cv.width, ringH), a = d.data;
+      for (let i = 0; i < a.length; i += 4) {
+        const mx = Math.max(a[i], a[i + 1], a[i + 2]), mn = Math.min(a[i], a[i + 1], a[i + 2]), sat = mx ? (mx - mn) / mx : 0;
+        const keep = Math.min(1, Math.max(0, (sat - 0.12) / 0.14)) * (a[i + 1] >= a[i + 2] ? 1 : 0.6);
+        a[i + 3] = Math.round(a[i + 3] * keep);
+      }
+      g.putImageData(d, 0, wallH);
+    }
     // the new look tone-maps the whole frame at the end (OutputPass), so the picture is pre-compensated: each channel
     // through the inverse of that curve (a table made from greys), stored scaled down by K and scaled back up in the
     // material, as the brightest sky needs more than 1.0 going in to come out white
