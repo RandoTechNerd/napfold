@@ -43,7 +43,7 @@ export function buildingFacts(M) {
   lines.push(`${levels.length} storey${levels.length > 1 ? "s" : ""}, ${S.roof?.type === "flat" ? "flat roof" : `${S.roof?.type || "pitched"} roof`}${plan.extras?.roof ? " with a rooftop terrace" : ""}.`);
   const ramp = plan.extras?.site?.ramp;
   if (ramp) lines.push(`Beside the building on its ${{ bottom: "front", top: "back", left: "left side", right: "right side" }[ramp.side] || ramp.side}, a ${ramp.width ? ramp.width + " m wide " : ""}concrete ramp slopes down between retaining walls with railings to an open garage entrance at its low end.`);
-  if (S.looks?.wall) lines.push(`Walls: ${{ red: "red brick", buff: "buff brick", grey: "grey brick", render: "smooth white render", cladding: "timber cladding", siding: "grey siding" }[S.looks.wall] || S.looks.wall}.`);
+  if (S.looks?.wall) lines.push(`Walls: ${{ red: "red brick", buff: "buff brick", grey: "grey brick", render: "smooth white render", cladding: "timber cladding", siding: "grey siding", charcoal: "dark charcoal panels" }[S.looks.wall] || S.looks.wall}.`);
   for (const side of ["bottom", "left", "right", "top"]) {
     const per = levels.map((L, i) => {
       const ops = (L.openings || []).filter((o) => o.kind === "ext" && o.side === side);
