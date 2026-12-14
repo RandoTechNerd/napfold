@@ -166,8 +166,12 @@ function resolveLevel(plan) {
   const allRects = rooms.flatMap((r) => r.rects);
   const env = allRects.map((r) => grow(r, S.extWall));
   const envEdges = outlineEdges(env);
-  const inner = bbox(allRects);
-  const outer = bbox(env);
+  // nothing drawn yet (a plan started on the blank grid): a small stand-in box in the middle of the sheet, so the
+  // drawings, the 3D view and the garden have somewhere to be; M.empty says it is not a real outline
+  const empty = !allRects.length, cv = plan.canvas || [0, 0, 16, 12], mid = [(cv[0] + cv[2]) / 2, (cv[1] + cv[3]) / 2];
+  const stand = [mid[0] - 3, mid[1] - 2.5, mid[0] + 3, mid[1] + 2.5];
+  const inner = empty ? stand : bbox(allRects);
+  const outer = empty ? grow(stand, S.extWall) : bbox(env);
 
   // openings: find the wall each one sits in
   const openings = plan.openings.map((o) => {
@@ -240,6 +244,7 @@ function resolveLevel(plan) {
   S.roof.wall = S.extWall;
   const M = { plan, S, rooms, byId, env, envEdges, inner, outer, openings, H, outerPerim, roomPerim, envArea, floorArea, wallFoot, extFoot, intFoot, intLen };
   M.voids = plan.voids || [];
+  if (empty) M.empty = true;
   M.furniture = S.furnish ? placeFurniture(M, swingBox) : [];
   return M;
 }

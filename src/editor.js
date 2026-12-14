@@ -17,7 +17,7 @@ export const TOOLS = [
   { id: "door", label: "Door", key: "D", hint: "Click a wall. Between rooms you get an internal door, on an outside wall a door to the garden." },
   { id: "window", label: "Window", key: "W", hint: "Click an outside wall." },
   { id: "stairs", label: "Stairs", key: "T", hint: "Click inside a room. The floor above gets the hole automatically." },
-  { id: "prop", label: "Prop", key: "P", hint: "Click where it stands: your couch, the car in the drive, a statue out front. Describe it or add a photo and Napfold makes the 3D model." },
+  { id: "prop", label: "Add item", key: "P", hint: "Click where it stands, then pick from the library: furniture, kitchens, trees and shrubs, cars, sheds, fences. Or bring your own: a free model, a photo, or a 3D file." },
 ];
 
 /**
@@ -113,8 +113,14 @@ export function mountEditor(opts) {
     const plan = preview || getPlan();
     let M, L;
     try { ({ M, L } = resolved(plan)); } catch { return; }
-    const F = floor(plan), ext = M.S.extWall, o = M.outer, pad = 1.6;
-    const vb = [o[0] - pad, -(o[3] + pad), o[2] - o[0] + 2 * pad, o[3] - o[1] + 2 * pad];
+    const F = floor(plan), ext = M.S.extWall, pad = 1.6;
+    // a plan started on the blank grid keeps its sheet (plan.canvas) so there is room to draw; nothing drawn yet = just the sheet
+    const has = !M.empty, cv = plan.canvas || (has ? null : [0, 0, 16, 12]);
+    const o = !has ? cv : cv ? [Math.min(M.outer[0] - pad, cv[0]) + pad, Math.min(M.outer[1] - pad, cv[1]) + pad, Math.max(M.outer[2] + pad, cv[2]) - pad, Math.max(M.outer[3] + pad, cv[3]) - pad] : M.outer;
+    // things placed outside (a car, a shed, a pergola) stay on the sheet too
+    const pp = (plan.props || []).filter((x) => (x.level || 0) === level() && x.at).flatMap(footprint);
+    const vo = pp.length ? [Math.min(o[0], ...pp.map((q) => q[0])), Math.min(o[1], ...pp.map((q) => q[1])), Math.max(o[2], ...pp.map((q) => q[0])), Math.max(o[3], ...pp.map((q) => q[1]))] : o;
+    const vb = [vo[0] - pad, -(vo[3] + pad), vo[2] - vo[0] + 2 * pad, vo[3] - vo[1] + 2 * pad];
     const outX = new Set(), outY = new Set();
     for (const e of L.envEdges) (e.axis === "v" ? outX : outY).add(+(e.side < 0 ? e.c + ext : e.c - ext).toFixed(3));
     const isOut = (axis, c) => [...(axis === "x" ? outX : outY)].some((v) => Math.abs(v - c) < ops.BAND);
@@ -125,6 +131,7 @@ export function mountEditor(opts) {
     // a faint 0.5 m grid
     for (let x = Math.ceil(vb[0] / 0.5) * 0.5; x < vb[0] + vb[2]; x += 0.5) S.push(`<line x1="${x}" y1="${vb[1]}" x2="${x}" y2="${vb[1] + vb[3]}" class="ed-grid${Math.abs(x % 1) < 1e-6 ? " m" : ""}"/>`);
     for (let y = Math.ceil(vb[1] / 0.5) * 0.5; y < vb[1] + vb[3]; y += 0.5) S.push(`<line x1="${vb[0]}" y1="${y}" x2="${vb[0] + vb[2]}" y2="${y}" class="ed-grid${Math.abs(y % 1) < 1e-6 ? " m" : ""}"/>`);
+    if (!has) S.push(`<text x="${vb[0] + vb[2] / 2}" y="${vb[1] + vb[3] / 2 - 0.2}" text-anchor="middle" font-size="0.5" font-weight="650" fill="#1f4fd8" pointer-events="none">Drag anywhere to draw your first room</text><text x="${vb[0] + vb[2] / 2}" y="${vb[1] + vb[3] / 2 + 0.5}" text-anchor="middle" font-size="0.32" fill="#6b7a99" pointer-events="none">Each square is 0.5 m. Draw more rooms beside it, then add doors, windows and things from the library.</text>`);
     S.push(`<g>${L.env.map((r) => `<rect x="${r[0]}" y="${-r[3]}" width="${r[2] - r[0]}" height="${r[3] - r[1]}" class="ed-wall"/>`).join("")}</g>`);
     for (const rm of L.rooms) {
       const on = sel?.kind === "room" && sel.id === rm.id, mf = mergeFrom === rm.id;
@@ -250,6 +257,8 @@ export function mountEditor(opts) {
   host.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || !host.querySelector("svg")) return;
     const plan = getPlan(), p0 = toPlan(e), t = e.target;
+    // an empty floor has nothing to select: a drag draws the first room whatever tool is picked
+    if (tool === "select" && !floor(plan).rooms.length && !t.closest("[data-prop]")) setTool("room");
     if (tool === "select") {
       const grab = t.closest(".ed-grab"), op = t.closest("[data-op]"), fx = t.closest("[data-fx]"), room = t.closest("[data-room]"), pr = t.closest("[data-prop]");
       const handle = t.closest(".ed-ophandle"), corner = t.closest(".ed-corner");
@@ -464,7 +473,7 @@ export function mountEditor(opts) {
     if (sel.kind === "prop") {
       const pr = (plan.props || []).find((x) => x.id === sel.id); if (!pr) { sel = null; return renderPanelMain(plan, L); }
       const sz = pr.size || {}, num = (v) => (v > 0 ? (+v).toFixed(2) : "");
-      const from = { "meshy-text": "Made by Meshy from words", "meshy-image": "Made by Meshy from a photo", polyhaven: "Poly Haven (CC0, free)", file: "Your own model file" }[pr.src?.kind] || "";
+      const from = { "meshy-text": "Made by Meshy from words", "meshy-image": "Made by Meshy from a photo", polyhaven: "Poly Haven (CC0, free)", file: "Your own model file", item: "From the Napfold library" }[pr.src?.kind] || "";
       panel.innerHTML = `<h4>${esc(pr.name)}</h4>
         <label>Name</label><input id="ep-name" value="${esc(pr.name)}">
         <label>Real size (m): fill in what you know, it keeps its shape</label>

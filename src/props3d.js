@@ -68,6 +68,7 @@ export async function buildProps(planId, M, props, { maxLevel = Infinity } = {})
   const group = new THREE.Group(); group.name = "Props";
   for (const p of props || []) {
     if ((p.level || 0) > maxLevel) continue;
+    if (p.src?.kind === "item") continue;   // library items are part of the house scene (src/items.js)
     const name = propObjectName(p), outer = new THREE.Group();
     outer.name = name;
     outer.position.set(p.at[0], p.at[1], floorZ(M, p));

@@ -61,6 +61,15 @@ export function addProp(plan, level, at, fields = {}) {
   return { plan: p2, select: { kind: "prop", id }, note: `${name} added` };
 }
 
+/** Place a thing from the item library (src/items.js): no model file, the scene builds it from its parts. */
+export function addItem(plan, level, at, it, fields = {}) {
+  const p2 = clone(plan), id = nextId(p2);
+  if (level >= floorsOf(p2).length) return { error: "That floor is not in the plan." };
+  const native = [it.w, it.h, it.d];
+  (p2.props ||= []).push({ id, name: it.name, level, at: at.map(round), rot: fields.rot || 0, size: {}, native, dims: fitDims(native, {}), src: { kind: "item", ref: it.id } });
+  return { plan: p2, select: { kind: "prop", id }, note: `${it.name} added. Drag it where you want it, R turns it.` };
+}
+
 export function updateProp(plan, id, patch) {
   const p2 = clone(plan), p = (p2.props || []).find((x) => x.id === id);
   if (!p) return { error: "That prop is gone." };

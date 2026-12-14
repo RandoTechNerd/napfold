@@ -407,6 +407,9 @@
   .start-steps { list-style:none; padding:0; margin:26px 0 0; display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; text-align:left; }
   .start-steps li { display:flex; gap:10px; align-items:center; color:var(--dim); font-size:14px; }
   .start-steps b { font-size:24px; font-weight:800; color:var(--acc, #1f4fd8); }
+  .start-alt { display:flex; align-items:center; justify-content:space-between; gap:14px; margin-top:14px; padding:12px 16px; border:1px solid var(--line2); border-radius:12px; text-align:left; font-size:14px; color:var(--dim); background:var(--panel, #fff); }
+  .start-alt b { color:var(--ink, #14213d); } .start-alt .btn { flex:none; }
+  @media (max-width: 560px) { .start-alt { flex-direction:column; align-items:stretch; text-align:center; } }
   .start-foot { margin-top:26px; color:var(--dim); font-size:14px; }
   .start-foot a { color:var(--acc, #1f4fd8); }
   .linkbtn { background:none; border:0; padding:0; color:var(--acc, #1f4fd8); font:inherit; cursor:pointer; text-decoration:underline; }
@@ -426,6 +429,7 @@
   <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
   <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5"/><path d="m16 7 5 5-5 5"/></symbol>
   <symbol id="i-roof" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></symbol>
+  <symbol id="i-roof-hip" viewBox="0 0 24 24"><path d="M3 16 8 8h8l5 8z"/><path d="M5 16v4h14v-4"/></symbol><symbol id="i-roof-gable" viewBox="0 0 24 24"><path d="M3 13 12 5l9 8"/><path d="M5 12v8h14v-8"/></symbol><symbol id="i-roof-flat" viewBox="0 0 24 24"><path d="M3 9h18"/><path d="M5 9v11h14V9"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-open" viewBox="0 0 24 24"><path d="M5 11v9h14v-9"/><path d="M3 7l4-3M21 7l-4-3" stroke-dasharray="2 2"/></symbol>
   <symbol id="i-cut" viewBox="0 0 24 24"><path d="M3 13h18"/><path d="M5 13v7h14v-7"/><path d="M5 9V5h14v4" stroke-dasharray="2 2.5"/></symbol>
   <symbol id="i-sofa" viewBox="0 0 24 24"><path d="M4 11V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3"/><path d="M2 13a2 2 0 0 1 4 0v2h12v-2a2 2 0 0 1 4 0v5H2z"/><path d="M5 18v2M19 18v2"/></symbol>
@@ -454,7 +458,7 @@
   <a class="brand" href="napfold/" title="Napfold home"><svg viewBox="6 6 52 52" aria-hidden="true"><clipPath id="ab"><rect x="8" y="8" width="48" height="48" rx="7"/></clipPath><g clip-path="url(#ab)"><rect x="8" y="8" width="48" height="48" fill="#a9c0f5"/><path d="M8 8V56H56Z" fill="#1f4fd8"/></g><path d="M17 47V17H24L40 38V17H47V47H40L24 26V47Z" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round"/><path d="M40 30A8 8 0 0 1 47 38" fill="none" stroke="#cfe0ff" stroke-width="1.8"/></svg>Napfold</a>
   <select class="btn" id="plan-pick" title="Your plans"></select>
   <select class="btn" id="ex-pick" title="Open one of the examples" hidden><option value="">See an example</option></select>
-  <button class="btn primary" id="new-btn"><svg class="i"><use href="#i-upload"/></svg>New from sketch</button>
+  <button class="btn primary" id="new-btn" title="New plan: from a sketch or photos, from an address, or drawn on a blank grid"><svg class="i"><use href="#i-plus"/></svg>New plan</button>
   <span class="sp"></span>
   <div class="menuwrap"><button class="btn icon" id="share-btn" title="Share this plan" aria-haspopup="menu" aria-expanded="false"><svg class="i"><use href="#i-share"/></svg></button>
     <div class="menu hide" id="share-menu" role="menu" style="width:260px">
@@ -477,6 +481,7 @@
         <button class="btn primary" id="start-file"><svg class="i"><use href="#i-upload"/></svg>Upload a sketch</button>
       </div>
     </div>
+    <div class="start-alt"><span><b>No sketch?</b> Draw the rooms yourself on a blank grid, then add doors, windows, furniture and a garden.</span><button class="btn" id="start-blank"><svg class="i"><use href="#i-edit"/></svg>Start on a blank grid</button></div>
     <ol class="start-steps"><li><b>1</b>Sketch rooms with sizes where you know them</li><li><b>2</b>Answer a few questions</li><li><b>3</b>Get plans, a 3D model and a material list</li></ol>
     <p class="start-foot">Just looking? <button class="linkbtn" id="start-ex">Open an example</button> or pick one at the top. Questions: <a href="mailto:RandoTechNerd@gmail.com">RandoTechNerd@gmail.com</a></p>
   </div>
@@ -537,7 +542,8 @@
         <label class="chip hide" id="cutchip"><svg class="i"><use href="#i-cut"/></svg><input type="range" id="cuth" min="0.3" max="2.4" step="0.05" value="1.2" aria-label="Cut height"><span id="cutv">1.20 m</span></label>
         <div class="menuwrap"><button class="btn icon" id="looks-btn" title="Looks: walls and roof" aria-haspopup="menu" aria-expanded="false" style="height:34px;width:34px"><svg class="i"><use href="#i-palette"/></svg></button><div class="menu hide drop" id="looks-menu" role="menu"></div></div>
         <div class="menuwrap hide" id="roofwrap"><button class="btn" id="roof-btn" title="The roof terrace: add, move and remove things" aria-haspopup="menu" aria-expanded="false" style="height:34px"><svg class="i"><use href="#i-umbrella"/></svg><span class="lf">Rooftop</span></button><div class="menu hide drop" id="roof-menu" role="menu"></div></div>
-        <div class="menuwrap" id="gardenwrap"><button class="btn" id="garden-btn" title="The garden: add trees, shrubs and flower beds, then drag them where you want them" aria-haspopup="menu" aria-expanded="false" style="height:34px"><svg class="i"><use href="#i-tree"/></svg><span class="lf">Garden</span></button><div class="menu hide drop" id="garden-menu" role="menu"></div></div>
+        <button class="btn" id="add-btn" title="Add things from the library: furniture, kitchens, trees and shrubs, cars, sheds, fences and more" style="height:34px"><svg class="i"><use href="#i-plus"/></svg><span class="lf">Add things</span></button>
+        <div class="menuwrap" id="gardenwrap"><button class="btn icon" id="garden-btn" title="Quick garden: add a tree, a shrub or a flower bed, then drag it where you want it" aria-haspopup="menu" aria-expanded="false" style="height:34px;width:34px"><svg class="i"><use href="#i-tree"/></svg></button><div class="menu hide drop" id="garden-menu" role="menu"></div></div>
         <button class="btn" id="photo-btn" title="Make a photoreal picture of this view with Gemini" style="height:34px"><svg class="i"><use href="#i-camera"/></svg>Photo</button>
         <button class="btn icon toggle on" id="furn" title="Furniture" aria-pressed="true" style="height:34px;width:34px"><svg class="i"><use href="#i-sofa"/></svg></button>
         <span class="sp"></span>
@@ -671,6 +677,7 @@
 <dialog id="new-dlg">
   <h3>New plan</h3>
   <div class="np-site"><span>Know the address? Start from the building that is there now (optional).</span><button class="btn" id="np-site-btn" type="button">Start from an address</button></div>
+  <div class="np-site"><span>No sketch? Draw the rooms yourself and build it up piece by piece.</span><button class="btn" id="np-blank-btn" type="button"><svg class="i"><use href="#i-edit"/></svg>Start on a blank grid</button></div>
   <p class="note">Up to 4 pictures: a sketch of the plan, photos of the house, the backyard, or a map screenshot (a PDF works too). Designing an addition? Show the house as it is, and say what you want added below.</p>
   <label class="np-drop" id="np-drop" for="np-file">
     <svg class="i"><use href="#i-upload"/></svg>
@@ -705,7 +712,7 @@ import { mountEditor, TOOLS } from "./src/editor.js";
 import { mountProps } from "./src/propsui.js";
 import { buildProps, loadGLBBlob } from "./src/props3d.js";
 import { zipStored } from "./src/bim.js";
-import { propsForExport } from "./src/propsplan.js";
+import { propsForExport, addItem } from "./src/propsplan.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -818,7 +825,35 @@ const editor = mountEditor({
 const props = mountProps({
   getPlan: () => base, getPlanId: () => current, commit: commitEdit, getPass: () => getPass(), proxyURL: () => proxyURL(),
   toast: (m, bad) => toast(m, bad), afterAdd: (id) => { editor.setTool("select"); editor.select({ kind: "prop", id }); },
+  addItem: (it, where) => addLibraryItem(it, where),
 });
+// a thing from the item library (src/items.js). Trees, shrubs and flower beds join the garden's own lists (the 3D view
+// gives those real crowns); everything else is placed as a prop. With no spot given (the 3D view's Add things), it
+// goes in the middle of the biggest room, or in front of the house for outdoor things, and the Edit tab opens on it.
+const OUTDOOR_CATS = new Set(["plants", "outdoor", "garden", "drive", "structure"]);
+function addLibraryItem(it, { at, level: lv = 0, auto = false } = {}) {
+  const M = out.model, o = M.outer, Ls = M.levels || [M], n = (base.props || []).length;
+  const outside = OUTDOOR_CATS.has(it.cat);
+  if (auto || !at) {
+    lv = outside ? 0 : Math.min(view === "full" ? 0 : level ?? 0, Ls.length - 1);
+    const rooms = Ls[lv].rooms || [], big = rooms.flatMap((rm) => rm.rects).sort((a, b) => (b[2] - b[0]) * (b[3] - b[1]) - (a[2] - a[0]) * (a[3] - a[1]))[0];
+    at = outside || !big ? [r2(o[0] + 1.5 + it.w / 2 + (n % 5) * 2.2), r2(o[1] - 1.5 - it.d / 2 - (Math.floor(n / 5) % 3) * 2.5)]
+      : [r2((big[0] + big[2]) / 2 + ((n % 3) - 1) * 0.4), r2((big[1] + big[3]) / 2 + ((n % 2) - 0.5) * 0.4)];
+  }
+  if (it.garden) {
+    const [kind, size] = it.garden, plan = clonePlan(base), list = treesOf(plan, { kind: "tree", src: kind === "tree" ? "auto" : kind });
+    list.push(kind === "bed" ? [at[0] - 1, at[1] - 0.5, at[0] + 1, at[1] + 0.5].map(r2) : [r2(at[0]), r2(at[1]), size]);
+    commitEdit(plan, `${it.name} added. In 3D, drag it where you want it.`);
+    if (!$("p-3d").classList.contains("hide")) return;
+    document.querySelector('.tabbar button[data-p="3d"]').click(); return;
+  }
+  const r = addItem(base, lv, at, it);
+  if (r.error) { toast(r.error, true); return; }
+  commitEdit(r.plan, r.note);
+  if (auto) { editLevel = lv; renderEdLevels(); document.querySelector('.tabbar button[data-p="edit"]').click(); }
+  editor.setTool("select"); editor.select(r.select);
+}
+$("add-btn").onclick = () => props.open({ auto: true, level: view === "full" ? 0 : level ?? 0 });
 // ---------- Basic | Takeoff: Basic shapes the house; Takeoff colours the plan by condition with running totals ----------
 let edMode = store.get("fpl-edmode", "basic");
 function setMode(m, { jump = true } = {}) {
@@ -1146,13 +1181,22 @@ const download = (name, blob) => { const a = document.createElement("a"); a.href
 // looks: outside wall and roof finish, kept in the plan's settings (so undo and saved plans carry it)
 const looksMenu = $("looks-menu"), looksBtn = $("looks-btn");
 function renderLooks() {
-  const cur = base.settings?.looks || {}, region = out?.model?.S?.region || "us";
+  const cur = base.settings?.looks || {}, region = out?.model?.S?.region || "us", shape = out?.model?.S?.roof?.type || "gable";
   const pick = (part, def) => Object.entries(LOOKS[part]).map(([k, L]) => `<button role="menuitemradio" aria-checked="${(cur[part] || def) === k}" data-part="${part}" data-k="${k}" class="sw ${(cur[part] || def) === k ? "on" : ""}"><i style="background:${L.color}"></i>${esc(L.label)}</button>`).join("");
-  looksMenu.innerHTML = `<h4>Outside walls</h4><div class="swatches">${pick("wall", "red")}</div><h4>Roof</h4><div class="swatches">${pick("roof", region === "us" ? "charcoal" : "clay")}</div><h4>Window frames</h4><div class="swatches">${pick("frame", "white")}</div><p class="note" style="margin:8px 4px 2px">Changes the look only. The material list follows the wall build-up question.</p>`;
+  looksMenu.innerHTML = `<h4>Outside walls</h4><div class="swatches">${pick("wall", "red")}</div><h4>Roof shape</h4><div class="swatches">${[["hip", "Hip"], ["gable", "Gable"], ["flat", "Flat"]].map(([k, n]) => `<button role="menuitemradio" aria-checked="${shape === k}" data-shape="${k}" class="sw ${shape === k ? "on" : ""}"><svg class="i" style="margin-right:2px"><use href="#i-roof-${k}"/></svg>${n}</button>`).join("")}</div><h4>Roof covering</h4><div class="swatches">${pick("roof", region === "us" ? "charcoal" : "clay")}</div><h4>Window frames</h4><div class="swatches">${pick("frame", "white")}</div><p class="note" style="margin:8px 4px 2px">Changes the look only. The material list follows the wall build-up question.</p>`;
 }
 looksBtn.onclick = (e) => { e.stopPropagation(); const on = looksMenu.classList.contains("hide"); if (on) renderLooks(); looksMenu.classList.toggle("hide", !on); looksBtn.setAttribute("aria-expanded", on); };
 looksMenu.onclick = (e) => {
   e.stopPropagation();
+  const sh = e.target.closest("button[data-shape]");
+  if (sh) {
+    // the roof's shape: set on the plan, and any walkthrough answer about the roof steps aside so this choice shows
+    const plan = JSON.parse(JSON.stringify(base));
+    plan.settings = { ...(plan.settings || {}), roof: { ...(plan.settings?.roof || {}), type: sh.dataset.shape } };
+    for (const q of plan.questions || []) if ((q.options || []).some((o) => o.set && "settings.roof.type" in o.set)) delete answers[q.id];
+    store.set("fpl-answers:" + current, answers);
+    commitEdit(plan, `Roof: ${sh.dataset.shape}`); renderLooks(); return;
+  }
   const b = e.target.closest("button[data-part]"); if (!b) return;
   const plan = JSON.parse(JSON.stringify(base));
   plan.settings = { ...(plan.settings || {}), looks: { ...(plan.settings?.looks || {}), [b.dataset.part]: b.dataset.k } };
@@ -1738,6 +1782,15 @@ $("np-go").onclick = async () => {
 // ---------- start from an address: what is there now (OpenStreetMap), kept or cleared for a new plan ----------
 let siteRes = null, pendingSite = null;
 $("np-site-btn").onclick = () => { $("new-dlg").close(); openSite(); };
+// no sketch at all: an empty sheet in the Edit tab with the Room tool ready (the plan keeps its sheet size in plan.canvas)
+async function startBlank() {
+  if ($("new-dlg").open) $("new-dlg").close();
+  const n = Object.values(myPlans).filter((p) => p.canvas).length + 1;
+  await addPlan({ name: n > 1 ? `My plan ${n}` : "My plan", rooms: [], openings: [], fixtures: [], questions: [], settings: {}, canvas: [0, 0, 16, 12] });
+  document.querySelector('.tabbar button[data-p="edit"]').click(); editor.setTool("room");
+  toast("Drag on the grid to draw your first room");
+}
+$("np-blank-btn").onclick = startBlank; $("start-blank").onclick = startBlank;
 function openSite() {
   siteRes = null; $("site-status").textContent = ""; $("site-prev").classList.add("hide"); $("site-pick").classList.add("hide");
   sitePick = null; showSugg([]); $("site-map").classList.add("hide"); $("site-steps").classList.add("hide");

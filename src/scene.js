@@ -9,6 +9,8 @@
 import { CATALOG } from "./furnish.js";
 import { stairLayout } from "./stairs.js";
 import { extrasParts } from "./extras.js";
+import { ITEM_MATERIALS, itemParts } from "./items.js";
+import { floorZ } from "./propsplan.js";
 
 // one palette for the viewer, the GLB and BREPcode. rough/metal follow glTF PBR; opacity < 1 = see-through
 export const MATERIALS = {
@@ -27,6 +29,7 @@ export const MATERIALS = {
   Fabric_Mattress: { color: "#f3f1ec", rough: 1 }, Fabric_Headboard: { color: "#8d99a6", rough: 1 }, Fabric_Linen: { color: "#ffffff", rough: 1 }, Fabric_Throw: { color: "#5f7a8c", rough: 1 },
   Fabric_Sofa: { color: "#5d6b78", rough: 1 }, Fabric_Cushion: { color: "#6f7e8b", rough: 1 }, Fabric_Rug: { color: "#c9b79c", rough: 1 },
   Screen_Black: { color: "#111317", rough: 0.2 }, Lamp_Shade: { color: "#f5ead6", rough: 1 }, Ceramic_Pot: { color: "#c96f4a", rough: 0.7 }, Plant_Leaves: { color: "#4f7d3a", rough: 0.9 },
+  ...ITEM_MATERIALS,
 };
 
 const FLOOR_MAT = { carpet: "Floor_Carpet", laminate: "Floor_Laminate", vinyl: "Floor_Vinyl", "engineered wood": "Floor_Wood" };
@@ -52,6 +55,13 @@ export function buildScene(M, opts = {}) {
   if (M.plan.extras) {
     const top = (M.roofs || []).find((r) => r.level === levels.length - 1);
     parts.push(...extrasParts(M, { levelZ: (i) => levels[i]?.z || 0, show: (i) => i < levels.length && (view === "full" || i <= focus), roofZ: view === "full" && top?.flat?.length ? top.z0 + 0.3 : null }));
+  }
+  // things placed from the item library (plan.props with src.kind "item"): block models, on the floor they stand on
+  for (const pr of M.plan.props || []) {
+    if (pr.src?.kind !== "item" || !pr.at) continue;
+    const li = pr.level || 0;
+    if (li >= levels.length || (view !== "full" && li > focus)) continue;
+    for (const p of itemParts(pr, floorZ(M, pr))) { p.level = li; parts.push(p); }
   }
   return parts;
 }
