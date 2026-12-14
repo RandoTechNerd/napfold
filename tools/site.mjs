@@ -3,7 +3,8 @@
 //   /app/        the Floorplan app (index.html, src, plans, prompts, sketches, sample drawing)
 // Deploy: npx wrangler@4 pages deploy dist --project-name napfold --branch main
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { posix } from "node:path";
+import { posix, resolve } from "node:path";
+import * as esbuild from "esbuild";
 
 const D = "dist";
 rmSync(D, { recursive: true, force: true });
@@ -38,11 +39,12 @@ app = app.replaceAll('"napfold/favicon.svg"', '"../favicon.svg"').replaceAll('hr
   .replace('<meta name="fpl-proxy" content="">', '<meta name="fpl-proxy" content="https://api.napfold.com">');
 writeFileSync(`${D}/app/index.html`, app);
 
-// three.js served from napfold.com itself (jsdelivr outages left the 3D blank): the build files plus every
-// add-on the pages import, with the add-ons' own relative imports followed
-const T = "node_modules/three", V = `${D}/vendor/three`;
+// three.js served from napfold.com itself (jsdelivr outages left the 3D blank): the minified build files plus every
+// add-on the landing pages import, with the add-ons' own relative imports followed. The folder carries the version,
+// so browsers may keep it for a year (_headers below) and an upgrade still reaches everyone at once.
+const T = "node_modules/three", VER = JSON.parse(readFileSync(`${T}/package.json`, "utf8")).version, VP = `/vendor/three-${VER}`, V = `${D}${VP}`;
 mkdirSync(`${V}/build`, { recursive: true });
-for (const f of ["three.module.js", "three.core.js"]) cpSync(`${T}/build/${f}`, `${V}/build/${f}`);
+for (const f of ["three.module.min.js", "three.core.min.js"]) cpSync(`${T}/build/${f}`, `${V}/build/${f}`);
 const pages = ["napfold/index.html", "napfold/minis.js", "napfold/hero.js", "napfold/og.html", "index.html"].filter(existsSync)
   .concat(readdirSync("src", { recursive: true }).filter((f) => /\.m?js$/.test(f)).map((f) => `src/${f}`));
 const todo = [...new Set(pages.flatMap((f) => [...readFileSync(f, "utf8").matchAll(/three\/addons\/([\w/.-]+\.js)/g)].map((m) => m[1])))];
@@ -50,13 +52,54 @@ const seen = new Set();
 while (todo.length) {
   const rel = posix.normalize(todo.pop()); if (seen.has(rel)) continue; seen.add(rel);
   const src = `${T}/examples/jsm/${rel}`, dst = `${V}/examples/jsm/${rel}`;
-  mkdirSync(posix.dirname(dst), { recursive: true }); cpSync(src, dst);
+  mkdirSync(posix.dirname(dst), { recursive: true });
+  writeFileSync(dst, (await esbuild.transform(readFileSync(src, "utf8"), { minify: true, format: "esm" })).code);
   for (const m of readFileSync(src, "utf8").matchAll(/from\s*['"](\.{1,2}\/[^'"]+)['"]/g)) todo.push(posix.join(posix.dirname(rel), m[1]));
 }
-console.log(`three.js vendored: ${seen.size} add-ons`);
-for (const f of [`${D}/index.html`, `${D}/app/index.html`, ...(existsSync(`${D}/og.html`) ? [`${D}/og.html`] : [])]) {
-  const h = readFileSync(f, "utf8").replaceAll("/node_modules/three/", "/vendor/three/");
-  writeFileSync(f, h);
-}
+console.log(`three.js ${VER} vendored: ${seen.size} add-ons`);
+const vendored = (h) => h.replaceAll("/node_modules/three/build/three.module.js", `${VP}/build/three.module.min.js`)
+  .replaceAll("/node_modules/three/build/three.core.js", `${VP}/build/three.core.min.js`).replaceAll("/node_modules/three/", `${VP}/`);
+
+// the app's own code: the page's inline module and everything under src/ it imports become one minified file
+// (plus a small chunk for each part loaded on demand), named by content so it can be cached for good.
+// three itself stays the shared vendored copy (the landing page uses the same one); its add-ons are bundled in.
+const appFile = `${D}/app/index.html`, appHTML = readFileSync(appFile, "utf8");
+const mod = appHTML.match(/<script type="module">\n([\s\S]*?)\n<\/script>/);
+if (!mod) throw new Error("the app page has no inline module to bundle");
+const ENTRY = ".site-entry.mjs";
+writeFileSync(ENTRY, mod[1]);
+let built;
+try {
+  built = await esbuild.build({
+    entryPoints: { app: ENTRY }, bundle: true, splitting: true, format: "esm", minify: true, target: "es2022", legalComments: "none",
+    outdir: `${D}/app/assets`, entryNames: "[name]-[hash]", chunkNames: "c-[hash]", metafile: true, logLevel: "warning",
+    plugins: [{ name: "three", setup(b) {
+      b.onResolve({ filter: /^(three|three\/webgpu|three\/tsl|@anthropic-ai\/sdk)$/ }, (a) => ({ path: a.path, external: true }));
+      b.onResolve({ filter: /^three\/addons\// }, (a) => ({ path: resolve(`${T}/examples/jsm/${a.path.slice("three/addons/".length)}`) }));
+    } }],
+  });
+} finally { rmSync(ENTRY, { force: true }); }
+const outs = Object.entries(built.metafile.outputs), entry = outs.map(([f]) => f.split("/").pop()).find((f) => /^app-.*\.js$/.test(f));
+writeFileSync(appFile, vendored(appHTML.replace(mod[0], () => `<script type="module" src="assets/${entry}"></script>`)
+  .replace("</style>", () => `</style>\n<link rel="modulepreload" href="${VP}/build/three.module.min.js">\n<link rel="modulepreload" href="${VP}/build/three.core.min.js">\n<link rel="modulepreload" href="assets/${entry}">`)));
+console.log(`app bundled: ${outs.length} files, ${Math.round(outs.reduce((s, [, o]) => s + o.bytes, 0) / 1024)} kB (entry ${entry})`);
+
+// the landing page's own modules, and the copies of src/ it loads on demand: same code, minified
+for (const f of [`${D}/hero.js`, `${D}/minis.js`, ...readdirSync(`${D}/app/src`).filter((f) => f.endsWith(".js")).map((f) => `${D}/app/src/${f}`)]) if (existsSync(f))
+  writeFileSync(f, (await esbuild.transform(readFileSync(f, "utf8"), { minify: true, format: "esm", target: "es2022" })).code);
+for (const f of [`${D}/index.html`, ...(existsSync(`${D}/og.html`) ? [`${D}/og.html`] : [])]) writeFileSync(f, vendored(readFileSync(f, "utf8")));
+
+// how long browsers may keep things: files named by content or version for a year, pictures for a day, pages always fresh
+writeFileSync(`${D}/_headers`, `/app/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+${VP}/*
+  Cache-Control: public, max-age=31536000, immutable
+/app/demo/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/app/sketches/*
+  Cache-Control: public, max-age=86400
+/blender.mp4
+  Cache-Control: public, max-age=86400
+`);
 
 console.log("dist/ ready");
