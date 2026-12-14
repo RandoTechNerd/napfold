@@ -3,7 +3,7 @@
 <title>Napfold lab: gaussian splat background</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Lab test, not part of the app: a gaussian splat as the surroundings, the building as ordinary meshes.
-     Open through the dev server: http://127.0.0.1:5561/lab/splat.html?splat=valley&s=20&y=0
+     Open through the dev server: http://127.0.0.1:5561/lab/splat.html?splat=snow-street&s=3&y=0
      Needs out/napkin-furnished/house-full.glb (node tools/export-glb.mjs plans/napkin-furnished.plan.json --view full).
      Spark (sparkjs.dev, MIT) draws the splat; sample splats are Spark's own example files. -->
 <style>html,body{margin:0;height:100%;background:#111;font:13px system-ui;color:#fff}#hud{position:fixed;left:10px;top:10px;background:#0008;padding:8px 10px;border-radius:8px;line-height:1.5}canvas{display:block}</style>
@@ -16,7 +16,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
 
 const q = new URLSearchParams(location.search), name = q.get("splat") || "valley";
-const S = +(q.get("s") || 20), Y = +(q.get("y") || 0), hud = document.getElementById("hud");
+const S = +(q.get("s") || 3), Y = +(q.get("y") || 0), hud = document.getElementById("hud");
 const renderer = new THREE.WebGLRenderer({ antialias: false });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -33,7 +33,13 @@ const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.Shadow
 ground.rotation.x = -Math.PI / 2; ground.position.y = 0.02; ground.receiveShadow = true; scene.add(ground);
 
 const t0 = performance.now(); let splats = 0, glbMs = 0, splatMs = 0;
-const splat = new SplatMesh({ url: `https://sparkjs.dev/assets/splats/${name}.spz`, onLoad: (m) => { splatMs = performance.now() - t0; splats = m.packedSplats?.numSplats ?? m.numSplats ?? 0; } });
+const splat = new SplatMesh({ url: `https://sparkjs.dev/assets/splats/${name}.spz`, onLoad: (m) => {
+  splatMs = performance.now() - t0; splats = m.packedSplats?.numSplats ?? m.numSplats ?? 0;
+  // a capture's origin is wherever the camera started: put its middle on the building and its ground (5th percentile) at y = 0
+  const xs = [], ys = [], zs = [], at = (a, p) => a.sort((x, y) => x - y)[Math.floor(a.length * p)] || 0;
+  m.forEachSplat((i, c) => { if (i % 200 === 0 && isFinite(c.x)) { xs.push(c.x); ys.push(-c.y); zs.push(-c.z); } });
+  m.position.set(-at(xs, 0.5) * S, Y - at(ys, 0.05) * S, -at(zs, 0.5) * S);
+} });
 splat.quaternion.set(1, 0, 0, 0); splat.scale.setScalar(S); splat.position.set(0, Y, 0); scene.add(splat);
 new GLTFLoader().load("/out/napkin-furnished/house-full.glb", (g) => {
   const box = new THREE.Box3().setFromObject(g.scene), c = box.getCenter(new THREE.Vector3());
