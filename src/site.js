@@ -20,6 +20,28 @@ export async function lookupSite(address, { proxy, pass, pick = null, signal }) 
   return d;
 }
 
+/** Check the building from photos: the aerial photo (US), street photos near it and the owner's own (File objects),
+ *  read for storeys, roof, roof terrace, balconies, awnings and walls. Returns { read, aerial, aerialOutline, street,
+ *  used, credits }. The owner's photos are shrunk to 1280 px here and are not kept anywhere. */
+export async function lookBuilding(res, { proxy, pass, files = [], signal }) {
+  const photos = [];
+  for (const f of [...files].slice(0, 4)) {
+    const url = URL.createObjectURL(f);
+    try {
+      const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(`${f.name} is not a picture this browser can open.`)); i.src = url; });
+      const k = Math.min(1, 1280 / Math.max(img.width, img.height));
+      const c = Object.assign(document.createElement("canvas"), { width: Math.round(img.width * k), height: Math.round(img.height * k) });
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      photos.push({ mime: "image/jpeg", data: c.toDataURL("image/jpeg", 0.85).split(",")[1] });
+    } finally { URL.revokeObjectURL(url); }
+  }
+  const r = await fetch(proxy.replace(/\/$/, "") + "/look", { method: "POST", signal, headers: { "content-type": "application/json", "x-napfold-token": pass || "" },
+    body: JSON.stringify({ look: res?.look || "", poly: res?.building?.poly || [], photos }) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d?.error?.message || `Photo check failed (${r.status})`);
+  return d;
+}
+
 /** Address suggestions while typing: up to 5 { label, lat, lon, cc, exact } (exact = a house number matched). */
 export async function suggestAddress(q, { proxy, pass, signal }) {
   const r = await fetch(proxy.replace(/\/$/, "") + "/suggest", { method: "POST", signal, headers: { "content-type": "application/json", "x-napfold-token": pass || "" }, body: JSON.stringify({ q }) });
@@ -157,13 +179,18 @@ function groundOf(res) {
 const overlaps = (a, b, m = 0) => a[0] < b[2] + m && a[2] > b[0] - m && a[1] < b[3] + m && a[3] > b[1] - m;
 
 /** Keep it: the building that stands there, as a plan to add on to. */
-export function existingPlan(res) {
-  const { outline, others, storeys, map } = siteParts(res), S = { ...clone(DEFAULT_SETTINGS), region: res.region || "us" };
+export function existingPlan(res, { terrace = false, balconies = false, storeys: told = 0, roof = null, wall = null } = {}) {
+  const parts = siteParts(res), { outline, others, map } = parts, S = { ...clone(DEFAULT_SETTINGS), region: res.region || "us" };
+  // storeys, roof and walls the owner gave (or confirmed from photos) win over the map's guess
+  const storeys = told >= 1 ? Math.min(60, Math.round(told)) : parts.storeys;
   const rects = toRects(outline, S.extWall);
   if (!rects.length) throw new Error("The mapped outline is too small to build from.");
   // the same roof rule as the neighbours: flats, offices and anything wider than a house get a flat roof
   const xs0 = outline.map((p) => p[0]), ys0 = outline.map((p) => p[1]);
-  if (roofOf({ kind: res.building.kind, rect: [Math.min(...xs0), Math.min(...ys0), Math.max(...xs0), Math.max(...ys0)] }) === "flat") S.roof = { ...S.roof, type: "flat" };
+  // ... and pale render walls, as most blocks of flats and offices are, rather than the house default of red brick
+  if (roofOf({ kind: res.building.kind, rect: [Math.min(...xs0), Math.min(...ys0), Math.max(...xs0), Math.max(...ys0)] }) === "flat") { S.roof = { ...S.roof, type: "flat" }; S.looks = { ...(S.looks || {}), wall: "render" }; }
+  if (roof === "flat" || roof === "gable" || roof === "hip") S.roof = { ...S.roof, type: roof };
+  if (wall) S.looks = { ...(S.looks || {}), wall };
   const name = (k) => (k === 0 ? "Ground floor (existing)" : `Floor ${k + 1} (existing)`);
   const room = (k) => ({ id: k ? `existing-${k}` : "existing", name: name(k), finish: "laminate", rects: rects.map((r) => [...r]) });
   // a front door on the street side (the bottom of the plan), on the widest rectangle that reaches it; windows every
@@ -184,12 +211,24 @@ export function existingPlan(res) {
   const plan = {
     name: "Existing building", subtitle: "Started from the address: the outline and storeys as OpenStreetMap has them",
     units: "m", north: res.north || "up", settings: S,
-    reading: [`The outline, storeys and the houses round it come from OpenStreetMap (${storeys} storey${storeys > 1 ? "s" : ""}${res.building.storeys ? "" : ", a guess: the map does not say"}). Rooms inside are not mapped, so each floor is one open space: draw the rooms in Edit, or read a sketch onto this site.`, res.attribution],
+    reading: [`The outline, storeys and the houses round it come from OpenStreetMap (${storeys} storey${storeys > 1 ? "s" : ""}${told >= 1 ? ", as you gave it" : res.building.storeys ? "" : ", a guess: the map does not say"}). Rooms inside are not mapped, so each floor is one open space: draw the rooms in Edit, or read a sketch onto this site.`, res.attribution],
     rooms: [room(0)], openings: [{ id: "entry", type: "entry", room: "existing", side: "bottom", at: door, width: S.region === "us" ? 0.914 : 0.838 }, ...windows(0, "existing")],
     fixtures: [], labels: [], questions: [], decks: [], groundName: name(0),
     levels: Array.from({ length: storeys - 1 }, (_, i) => ({ id: `l${i + 1}`, name: name(i + 1), rooms: [room(i + 1)], openings: windows(i + 1, `existing-${i + 1}`), fixtures: [] })),
     extras: { site: { neighbours: others.map((o) => ({ rect: o.rect, poly: o.poly || undefined, storeys: o.storeys, roof: roofOf(o) })), ...mapOf(map, others, res.building.kind), ...(groundOf(res) || {}), from: "address" } },
   };
+  // what the map cannot say, the owner can: a roof terrace (a deck with a rail on the biggest flat part of the roof,
+  // ready for the Rooftop menu's furniture) and balconies along the street side on every upper floor
+  if (terrace && S.roof.type === "flat") {
+    const big = [...rects].sort((a, b) => (b[2] - b[0]) * (b[3] - b[1]) - (a[2] - a[0]) * (a[3] - a[1]))[0];
+    plan.extras.roof = { rail: rects.length > 1 ? "deck" : true, deck: [r2(big[0] + 0.1), r2(big[1] + 0.1), r2(big[2] - 0.1), r2(big[3] - 0.1)], items: [] };
+  }
+  if (balconies && storeys > 1) {
+    const list = [];
+    for (let lv = 1; lv < storeys; lv++) for (const r of rects.filter((q) => Math.abs(q[1] - bot) < 1e-6))
+      for (let at = r[0] + 3; at <= r[2] - 2.5; at += 6) list.push({ level: lv, side: "bottom", at: r2(at), width: 2.6, depth: 1.3 });
+    if (list.length) plan.extras.balconies = list;
+  }
   return plan;
 }
 
@@ -222,6 +261,9 @@ export function placeOnSite(plan0, res) {
 }
 
 /** For the preview: the outline and the houses round it as a small SVG (plan metres, y up). */
+/** The map's storeys for the building, or the guess used when it has none. */
+export const storeysFor = (res) => storeysOf(res.building);
+
 /** The owner says another building on the map is theirs: it becomes the building, the old one a neighbour. */
 export function pickBuilding(res, i) {
   const o = res.others[i]; if (!o) return res;

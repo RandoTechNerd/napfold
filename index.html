@@ -209,9 +209,17 @@
   #site-steps li .t { margin-left:auto; font-variant-numeric:tabular-nums; font-size:12px; opacity:.7; }
   @keyframes sitespin { to { transform:rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { #site-map.busy .ring, #site-steps li.now::before { animation:none; } #site-map.busy .ring { opacity:.6; transform:scale(.5); } }
-  #site-prev { margin:12px 0 6px; } #site-prev svg { display:block; width:100%; height:auto; border-radius:8px; }
-  #site-pick { display:grid; gap:8px; margin-top:10px; } #site-pick .choice { display:flex; flex-direction:column; align-items:flex-start; gap:2px; text-align:left; padding:10px 12px; }
-  #site-pick .choice small { color:var(--dim); font-weight:normal; } #site-pick .inl { display:flex; gap:8px; align-items:center; }
+  #site-prev { margin:12px 0 6px; }
+  #site-dlg .site-has { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; margin:4px 0 10px; font-size:14px; color:var(--dim); } #site-dlg .site-has label { display:flex; gap:6px; align-items:center; color:var(--text); cursor:pointer; } #site-prev svg { display:block; width:100%; height:auto; border-radius:8px; }
+  #site-dlg .site-look { margin:4px 0 8px; padding:10px 12px; border:1px solid var(--line2); border-radius:10px; }
+  #site-dlg .lk-head { display:flex; flex-direction:column; gap:2px; font-size:14px; } #site-dlg .lk-head span, #site-dlg .lk-tip, #site-files { color:var(--dim); font-size:13px; }
+  #site-dlg .lk-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0 4px; }
+  #site-shots { display:flex; gap:6px; margin:8px 0 4px; overflow-x:auto; } #site-shots figure { position:relative; margin:0; flex:none; } #site-shots img { display:block; height:110px; width:auto; border-radius:6px; }
+  #site-shots svg { position:absolute; inset:0; width:100%; height:100%; } #site-shots figcaption { font-size:11px; color:var(--dim); max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } #site-shots figcaption a { color:inherit; }
+  #site-read { font-size:14px; margin-top:6px; } #site-read .seen { color:var(--dim); font-size:13px; margin-top:2px; }
+  #site-storeys { width:4.5em; }
+  #site-pick { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; margin-top:10px; } #site-pick .choice { display:flex; flex-direction:column; align-items:flex-start; gap:2px; text-align:left; padding:10px 12px; }
+  #site-pick .choice small { color:var(--dim); font-weight:normal; max-width:100%; } #site-pick .choice { min-width:0; } #site-pick .inl { display:flex; gap:8px; align-items:center; }
   #np-status { margin-top:8px; font-size:13px; }
   #np-status.err { color:#c62828; }
   /* editor */
@@ -610,6 +618,14 @@
   <div id="site-status" class="note"></div>
   <div id="site-prev" class="hide"></div>
   <div id="site-pick" class="hide">
+    <div class="site-look">
+      <div class="lk-head"><b>Check it from photos</b><span>The map has the outline. Photos show the rest: storeys, roof, a roof terrace, balconies.</span></div>
+      <div class="lk-row"><label class="btn" for="site-photos">Add your street photos</label><input type="file" id="site-photos" accept="image/*" multiple hidden><button class="btn primary" id="site-look" type="button">Read the building</button><span id="site-files" class="dim"></span></div>
+      <div class="lk-tip">Your own photos of the front give the most accurate building (up to 4). Without them it uses the aerial photo (US) and street photos near you, when there are any. Photos are read once and not kept.</div>
+      <div id="site-shots" class="hide"></div>
+      <div id="site-read" class="hide"></div>
+    </div>
+    <div class="site-has"><span>It has</span><label><input type="number" id="site-storeys" min="1" max="60" step="1"> storeys</label><label><input type="checkbox" id="site-terrace"> a roof terrace</label><label><input type="checkbox" id="site-balc"> balconies</label></div>
     <button class="btn choice" id="site-keep" type="button"><b>Keep it</b><small>The building there becomes your plan: one open space per floor, ready to add on to or draw rooms in.</small></button>
     <div class="btn choice"><b>Clear it and build new</b><small>The old building is marked to be demolished, and a plan goes where it stood.</small>
       <span class="inl"><select class="btn" id="site-plan"></select><button class="btn primary" id="site-place" type="button">Put it here</button></span></div>
@@ -797,7 +813,7 @@ function renderTakeoff(panel, shown) {
   const ops = levels.flatMap((L) => L.openings);
   const roof = sum("roofSlopeArea");
   const row = (sw, name, sub, val) => `<div class="to-row"><span class="sw${sw.line ? " line" : ""}" style="background:var(${sw.v})"></span><span>${esc(name)}${sub ? `<small>${esc(sub)}</small>` : ""}</span><b>${val}</b></div>`;
-  const book = loadBook(mat.region), c = costed(mat, book.prices, book.rates, avgFor(mat.region)), cur = mat.currency;
+  const PR = pricing(mat), book = PR.book, c = costed(mat, book.prices, book.rates, PR.avg), cur = PR.cur;
   const anyPrice = c.priced || c.labour.length - c.unratedTrades;
   panel.innerHTML = `<h4>Takeoff</h4><p class="note">Whole house${levels.length > 1 ? `, ${levels.length} floors` : ""}${hasAddition(shown) ? (phase === "existing" ? ", as it is" : ", with the addition") : ""}. Totals follow every change as you make it.</p>
     <div class="to-h">Conditions</div><div class="to-list">
@@ -924,10 +940,24 @@ let instant = store.get("fpl-instant", true);
 const avgFor = (r) => (instant ? AVERAGES[r] || null : null);
 const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 const avgTag = (a) => a ? `<span class="avgtag" title="Industry average${a.src ? `, from ${esc(hostOf(a.src))}` : ""}. Type your own price to replace it.">avg</span>` : "";
-const money = (v, cur) => v == null ? "" : new Intl.NumberFormat(undefined, { style: "currency", currency: cur, maximumFractionDigits: 2 }).format(v);
+// money in the chosen currency, always written the same way for it ($1,234.56, €1,234.56, £1,234.56) whatever the
+// browser's own number format
+const CUR_LOCALE = { USD: "en-US", EUR: "en-IE", GBP: "en-GB" };
+const money = (v, cur) => v == null ? "" : new Intl.NumberFormat(CUR_LOCALE[cur] || "en-US", { style: "currency", currency: cur, maximumFractionDigits: 2 }).format(v);
+// The currency the estimate is in: the parts library's own (US dollars for the US library) unless the owner picks
+// another. Prices typed in another currency keep their own book; the industry averages are converted at the rate the
+// owner types (none is guessed: without a rate the averages are left out rather than shown in the wrong money).
+const CURRENCIES = [["USD", "US dollars ($)"], ["EUR", "Euros (€)"], ["GBP", "Pounds (£)"]];
+function pricing(m) {
+  const base = m.currency, cur = store.get("fpl-currency", "") || base, fx = cur === base ? 1 : +store.get(`fpl-fx-${base}-${cur}`, 0) || 0;
+  const key = cur === base ? m.region : `${m.region}-${cur}`, a = avgFor(m.region);
+  const sc = (o, f) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k, { ...v, [f]: Math.round(v[f] * fx * 100) / 100 }]));
+  const avg = !a ? null : fx === 1 ? a : fx > 0 ? { ...a, prices: sc(a.prices, "price"), rates: sc(a.rates, "rate") } : null;
+  return { base, cur, fx, key, avg, book: loadBook(key), needFx: !!a && instant && cur !== base && !(fx > 0) };
+}
 
 function renderMaterials() {
-  const m = out.materials, book = loadBook(m.region), c = costed(m, book.prices, book.rates, avgFor(m.region));
+  const m = out.materials, PR = pricing(m), book = PR.book, c = costed(m, book.prices, book.rates, PR.avg), CUR = PR.cur;
   const avgReady = !!AVERAGES[m.region];
   const srcs = new Map();
   for (const x of [...c.groups.flatMap((g) => g.items), ...c.labour]) if (x.avg?.src) { const h = hostOf(x.avg.src); srcs.set(h, [...(srcs.get(h) || []), x.avg.src]); }
@@ -935,17 +965,20 @@ function renderMaterials() {
   const num = (v) => v == null ? "" : String(v);
   $("p-materials").innerHTML =
     `<div class="mathead">Parts library <select class="btn" id="region">${regionQ ? regionQ.options.map((o, i) => `<option value="${i}" ${o.set["settings.region"] === m.region ? "selected" : ""}>${esc(o.label)}</option>`).join("") : ""}</select>
+     <select class="btn" id="currency" aria-label="Currency" title="The currency of the estimate">${CURRENCIES.map(([c, l]) => `<option value="${c}" ${c === CUR ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
+     ${CUR !== PR.base ? `<label class="btn fx" title="To convert the industry averages, which are in ${PR.base}">1 ${PR.base} = <input type="number" id="fx" min="0" step="0.0001" inputmode="decimal" value="${PR.fx || ""}" placeholder="rate" style="width:6em"> ${CUR}</label>` : ""}
      <span>${Math.round((out.plan.settings.waste ?? 0.1) * 100)}% waste included, whole packs. Check before ordering.</span>
      <span class="sp"></span>
      <label class="btn" title="CSV with id,price columns, or a material list CSV with Unit price filled in">Import prices<input type="file" id="price-csv" accept=".csv,text/csv" hidden></label>
      ${avgReady ? `<label class="btn instant" title="Fill every blank price and day rate with an industry average, so the totals show a ballpark at once"><input type="checkbox" id="instant" ${instant ? "checked" : ""}> Instant estimate</label>` : ""}
      <button class="btn" id="quote-btn" title="A printable estimate with your prices and rates">Print quote</button></div>
+     ${PR.needFx ? `<p class="note instant-note">The industry averages are in ${PR.base}. Type today's rate (1 ${PR.base} = how many ${CUR}) to convert them, or type your own prices in ${CUR}.</p>` : ""}
      ${instant && (c.avgItems || c.avgTrades) ? `<p class="note instant-note">Instant estimate: ${c.avgItems} price${c.avgItems === 1 ? "" : "s"} and ${c.avgTrades} day rate${c.avgTrades === 1 ? "" : "s"} are industry averages${c.asOf ? ` (${esc(c.asOf)})` : ""}, marked <span class="avgtag">avg</span>. Type your own to replace any of them. Sources are at the bottom.</p>` : ""}
-     <div class="totals"><div><small>Materials</small><b>${c.priced ? money(c.materialTotal, m.currency) : "-"}</b><span>${c.priced} of ${c.count} priced${c.avgItems ? `, ${c.avgItems} at averages` : ""}</span></div><div><small>Labour</small><b>${c.labour.length - c.unratedTrades ? money(c.labourTotal, m.currency) : "-"}</b><span>${c.labour.length - c.unratedTrades} of ${c.labour.length} trades rated${c.avgTrades ? `, ${c.avgTrades} at averages` : ""}</span></div><div><small>${c.avgItems || c.avgTrades ? "Instant estimate" : "Total so far"}</small><b>${c.priced || c.labour.length - c.unratedTrades ? money(c.materialTotal + c.labourTotal, m.currency) : "-"}</b><span>${c.unpriced || c.unratedTrades ? "Incomplete: blank prices count as nothing" : c.avgItems || c.avgTrades ? "Ballpark: averages, not quotes" : "Everything priced"}</span></div></div>` +
+     <div class="totals"><div><small>Materials</small><b>${c.priced ? money(c.materialTotal, CUR) : "-"}</b><span>${c.priced} of ${c.count} priced${c.avgItems ? `, ${c.avgItems} at averages` : ""}</span></div><div><small>Labour</small><b>${c.labour.length - c.unratedTrades ? money(c.labourTotal, CUR) : "-"}</b><span>${c.labour.length - c.unratedTrades} of ${c.labour.length} trades rated${c.avgTrades ? `, ${c.avgTrades} at averages` : ""}</span></div><div><small>${c.avgItems || c.avgTrades ? "Instant estimate" : "Total so far"}</small><b>${c.priced || c.labour.length - c.unratedTrades ? money(c.materialTotal + c.labourTotal, CUR) : "-"}</b><span>${c.unpriced || c.unratedTrades ? "Incomplete: blank prices count as nothing" : c.avgItems || c.avgTrades ? "Ballpark: averages, not quotes" : "Everything priced"}</span></div></div>` +
     c.groups.filter((g) => g.items.length).map((g) => `<h3>${esc(g.group)}</h3><table><tr><th>Item</th><th style="text-align:right">Qty</th><th>Unit</th><th>Note</th><th class="pc">Unit price</th><th class="pc">Cost</th></tr>${
-      g.items.map((i) => `<tr><td>${esc(i.item)}</td><td class="q">${i.qty}</td><td>${esc(i.unit)}</td><td class="n">${esc(i.note)}</td><td class="pc"><input class="price" type="number" min="0" step="0.01" inputmode="decimal" data-id="${esc(i.id)}" value="${i.avg ? "" : num(book.prices[i.id] ?? i.price)}" placeholder="${i.avg ? `avg ${i.price}` : "price"}" aria-label="Unit price for ${esc(i.item)}"></td><td class="q">${money(i.cost, m.currency)}${avgTag(i.avg)}</td></tr>`).join("")}</table>`).join("") +
+      g.items.map((i) => `<tr><td>${esc(i.item)}</td><td class="q">${i.qty}</td><td>${esc(i.unit)}</td><td class="n">${esc(i.note)}</td><td class="pc"><input class="price" type="number" min="0" step="0.01" inputmode="decimal" data-id="${esc(i.id)}" value="${i.avg ? "" : num(book.prices[i.id] ?? i.price)}" placeholder="${i.avg ? `avg ${i.price}` : "price"}" aria-label="Unit price for ${esc(i.item)}"></td><td class="q">${money(i.cost, CUR)}${avgTag(i.avg)}</td></tr>`).join("")}</table>`).join("") +
     `<h3>Labour</h3><p class="note">Days come from typical output rates (the basis is shown). Type your own day rate per trade.</p><table><tr><th>Trade</th><th style="text-align:right">Days</th><th>Basis</th><th class="pc">Day rate</th><th class="pc">Cost</th></tr>${
-      c.labour.map((t) => `<tr><td>${esc(t.trade)}</td><td class="q">${t.days}</td><td class="n">${esc(t.basis)}</td><td class="pc"><input class="rate" type="number" min="0" step="1" inputmode="decimal" data-t="${esc(t.trade)}" value="${t.avg ? "" : num(t.rate)}" placeholder="${t.avg ? `avg ${t.rate}` : "rate"}" aria-label="Day rate for ${esc(t.trade)}"></td><td class="q">${money(t.cost, m.currency)}${avgTag(t.avg)}</td></tr>`).join("")}</table>` +
+      c.labour.map((t) => `<tr><td>${esc(t.trade)}</td><td class="q">${t.days}</td><td class="n">${esc(t.basis)}</td><td class="pc"><input class="rate" type="number" min="0" step="1" inputmode="decimal" data-t="${esc(t.trade)}" value="${t.avg ? "" : num(t.rate)}" placeholder="${t.avg ? `avg ${t.rate}` : "rate"}" aria-label="Day rate for ${esc(t.trade)}"></td><td class="q">${money(t.cost, CUR)}${avgTag(t.avg)}</td></tr>`).join("")}</table>` +
     `<h3>Not included</h3><ul>${m.excluded.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>` +
     (srcs.size ? `<h3>Where the averages come from</h3><p class="note">Typical mid-market prices${c.asOf ? ` checked ${esc(c.asOf)}` : ""}, materials only, from these merchants and cost guides. Local prices vary: check with your supplier before ordering.</p><ul class="srcs">${[...srcs].sort((a, b) => b[1].length - a[1].length).map(([h, us]) => `<li><a href="${esc(us[0])}" target="_blank" rel="noopener">${esc(h)}</a> <span class="note">${us.length} item${us.length === 1 ? "" : "s"}</span></li>`).join("")}</ul>` : "");
   if ($("instant")) $("instant").onchange = (e) => { instant = e.target.checked; store.set("fpl-instant", instant); keep(); if (!$("p-edit").classList.contains("hide")) editor.draw(); };
@@ -954,23 +987,26 @@ function renderMaterials() {
   const keep = () => { const y = $("p-materials").scrollTop; renderMaterials(); $("p-materials").scrollTop = y; };
   document.querySelectorAll("#p-materials input.price").forEach((el) => el.onchange = () => {
     const v = parseFloat(el.value); if (Number.isFinite(v) && v >= 0) book.prices[el.dataset.id] = v; else delete book.prices[el.dataset.id];
-    saveBook(m.region, book); keep();
+    saveBook(PR.key, book); keep();
   });
   document.querySelectorAll("#p-materials input.rate").forEach((el) => el.onchange = () => {
     const v = parseFloat(el.value); if (Number.isFinite(v) && v >= 0) book.rates[el.dataset.t] = v; else delete book.rates[el.dataset.t];
-    saveBook(m.region, book); keep();
+    saveBook(PR.key, book); keep();
   });
   $("price-csv").onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
     const got = parsePriceCSV(await f.text()), known = new Set(c.groups.flatMap((g) => g.items.map((i) => i.id)));
     const used = Object.keys(got).filter((k) => known.has(k));
-    Object.assign(book.prices, got); saveBook(m.region, book); keep();
+    Object.assign(book.prices, got); saveBook(PR.key, book); keep();
     toast(`${used.length} price${used.length === 1 ? "" : "s"} matched products on this list${Object.keys(got).length > used.length ? `, ${Object.keys(got).length - used.length} kept for other plans` : ""}`);
   };
   $("quote-btn").onclick = () => printQuote(m, c);
+  $("currency").onchange = (e) => { store.set("fpl-currency", e.target.value === m.currency ? "" : e.target.value); keep(); if (!$("p-edit").classList.contains("hide")) editor.draw(); };
+  if ($("fx")) $("fx").onchange = (e) => { const v = parseFloat(e.target.value); store.set(`fpl-fx-${PR.base}-${CUR}`, Number.isFinite(v) && v > 0 ? v : 0); keep(); };
 }
 
 function printQuote(m, c) {
+  const CUR = pricing(m).cur;
   const w = window.open("", "_blank");
   if (!w) return toast("Allow pop-ups to print the quote");
   const row = (cells) => `<tr>${cells.map((x, i) => `<td${i && typeof x === "number" ? ' class="r"' : ""}>${typeof x === "number" ? x : esc(x ?? "")}</td>`).join("")}</tr>`;
@@ -984,9 +1020,9 @@ function printQuote(m, c) {
     .warn{border:1px solid #c80;background:#fff8e6;padding:8px 10px;margin:10px 0}
   </style><h1>Estimate: ${esc(base.name || "House")}</h1><div class="meta">${esc(m.regionName)}. ${esc(today)}. Quantities from Napfold, ${Math.round((out.plan.settings.waste ?? 0.1) * 100)}% waste included.</div>
   ${c.unpriced || c.unratedTrades ? `<div class="warn">Incomplete: ${c.unpriced} item${c.unpriced === 1 ? "" : "s"} without a price and ${c.unratedTrades} trade${c.unratedTrades === 1 ? "" : "s"} without a day rate are left out of the totals.</div>` : ""}
-  ${c.groups.filter((g) => g.items.length).map((g) => `<h2>${esc(g.group)}</h2><table><tr><th>Item</th><th class="r">Qty</th><th>Unit</th><th class="r">Unit price</th><th class="r">Cost</th></tr>${g.items.map((i) => `<tr><td>${esc(i.item)}<div class="n">${esc(i.note)}</div></td><td class="r">${i.qty}</td><td>${esc(i.unit)}</td><td class="r">${money(i.price, m.currency)}${i.avg ? " *" : ""}</td><td class="r">${money(i.cost, m.currency)}</td></tr>`).join("")}</table>`).join("")}
-  <h2>Labour</h2><table><tr><th>Trade</th><th class="r">Days</th><th class="r">Day rate</th><th class="r">Cost</th></tr>${c.labour.map((t) => `<tr><td>${esc(t.trade)}<div class="n">${esc(t.basis)}</div></td><td class="r">${t.days}</td><td class="r">${money(t.rate, m.currency)}${t.avg ? " *" : ""}</td><td class="r">${money(t.cost, m.currency)}</td></tr>`).join("")}</table>
-  <table class="tot"><tr><td>Materials</td><td class="r">${money(c.materialTotal, m.currency)}</td></tr><tr><td>Labour</td><td class="r">${money(c.labourTotal, m.currency)}</td></tr><tr><td>Total</td><td class="r">${money(c.materialTotal + c.labourTotal, m.currency)}</td></tr></table>
+  ${c.groups.filter((g) => g.items.length).map((g) => `<h2>${esc(g.group)}</h2><table><tr><th>Item</th><th class="r">Qty</th><th>Unit</th><th class="r">Unit price</th><th class="r">Cost</th></tr>${g.items.map((i) => `<tr><td>${esc(i.item)}<div class="n">${esc(i.note)}</div></td><td class="r">${i.qty}</td><td>${esc(i.unit)}</td><td class="r">${money(i.price, CUR)}${i.avg ? " *" : ""}</td><td class="r">${money(i.cost, CUR)}</td></tr>`).join("")}</table>`).join("")}
+  <h2>Labour</h2><table><tr><th>Trade</th><th class="r">Days</th><th class="r">Day rate</th><th class="r">Cost</th></tr>${c.labour.map((t) => `<tr><td>${esc(t.trade)}<div class="n">${esc(t.basis)}</div></td><td class="r">${t.days}</td><td class="r">${money(t.rate, CUR)}${t.avg ? " *" : ""}</td><td class="r">${money(t.cost, CUR)}</td></tr>`).join("")}</table>
+  <table class="tot"><tr><td>Materials</td><td class="r">${money(c.materialTotal, CUR)}</td></tr><tr><td>Labour</td><td class="r">${money(c.labourTotal, CUR)}</td></tr><tr><td>Total</td><td class="r">${money(c.materialTotal + c.labourTotal, CUR)}</td></tr></table>
   <h2>Not included</h2><ul>${m.excluded.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>
   <p class="n">Draft from a hand sketch. Quantities are an estimate for budgeting, not for ordering without a check on site. ${c.avgItems || c.avgTrades ? `* Industry average price or day rate${c.asOf ? ` (${esc(c.asOf)})` : ""}, not a supplier quote. Other prices and rates were entered by the user.` : "Prices and rates were entered by the user."}</p>
   <script>onload=()=>setTimeout(()=>print(),300)<\/script>`);
@@ -1217,7 +1253,7 @@ The script places, turns and sizes each model in props/ from the plan. By hand: 
   cobie: () => download(`${stem()}-COBie.xlsx`, cobieXLSX(out.model, { name: base.name })),
   print: () => openPrint(),
   dae: () => download(`${stem()}.dae`, new Blob([sketchupDAE(out.model, { name: base.name })], { type: "model/vnd.collada+xml" })),
-  csv: () => { const m = out.materials, b = loadBook(m.region); return download(`${stem()}-materials.csv`, new Blob([materialsCSV({ ...m, groups: costed(m, b.prices, b.rates).groups })], { type: "text/csv" })); },
+  csv: () => { const m = out.materials, b = pricing(m).book; return download(`${stem()}-materials.csv`, new Blob([materialsCSV({ ...m, groups: costed(m, b.prices, b.rates).groups })], { type: "text/csv" })); },
   brep: () => download(`${stem()}.brep.js`, new Blob([out.code], { type: "text/javascript" })),
   plan: () => download(`${stem()}.plan.json`, new Blob([JSON.stringify({ ...base, answers, ...(base.props ? { props: propsForExport(out.model, base.props) } : {}) }, null, 2)], { type: "application/json" })),
 };
@@ -1542,6 +1578,7 @@ $("np-site-btn").onclick = () => { $("new-dlg").close(); openSite(); };
 function openSite() {
   siteRes = null; $("site-status").textContent = ""; $("site-prev").classList.add("hide"); $("site-pick").classList.add("hide");
   sitePick = null; showSugg([]); $("site-map").classList.add("hide"); $("site-steps").classList.add("hide");
+  siteLook = null; $("site-photos").value = ""; $("site-files").textContent = ""; $("site-shots").classList.add("hide"); $("site-read").classList.add("hide");
   const plans = [["@here", `This plan (${base?.name || "open now"})`], ...SAMPLES.map(([id, n]) => [id, n]), ...Object.entries(myPlans).filter(([id]) => !SAMPLES.some(([x]) => x === id) && id !== current).map(([id, p]) => [id, p.name]), ["@sketch", "A sketch I read next"]];
   $("site-plan").innerHTML = plans.map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join("");
   $("site-dlg").showModal(); $("site-addr").focus();
@@ -1599,6 +1636,7 @@ function showFound() {
   const S = siteMod, st = $("site-status");
   $("site-prev").innerHTML = S.previewSVG(siteRes, 520, 300); $("site-prev").classList.remove("hide"); $("site-pick").classList.remove("hide");
   const b = siteRes.building, g = siteRes.ground;
+  $("site-storeys").value = siteLook?.read?.storeys || S.storeysFor(siteRes);
   st.className = "note";
   st.textContent = `Found it: your building in blue, ${siteRes.others.length} round it in grey. Not the right one? Click yours on the map. ${b.storeys ? b.storeys + " storeys" : `Storeys not mapped (${/^(apartments|residential|dormitory|hotel|office|commercial|hospital|university|college)$/.test(b.kind || "") ? "4 assumed for flats or offices" : "2 assumed for a house"})`}. ` +
     (g ? `Ground from ${g.source}.` : "No ground heights came back, so it starts level.") + ` Then keep it, or put your own plan there. ${siteRes.attribution}`;
@@ -1606,7 +1644,7 @@ function showFound() {
 let siteMod = null;
 $("site-prev").onclick = (e) => {
   const r = e.target.closest("rect[data-i]"); if (!r || !siteRes || !siteMod) return;
-  siteRes = siteMod.pickBuilding(siteRes, +r.dataset.i); showFound();
+  siteRes = siteMod.pickBuilding(siteRes, +r.dataset.i); siteLook = null; $("site-shots").classList.add("hide"); $("site-read").classList.add("hide"); showFound();
 };
 $("site-go").onclick = async () => {
   const addr = $("site-addr").value.trim(), st = $("site-status");
@@ -1615,6 +1653,7 @@ $("site-go").onclick = async () => {
   if (!getPass()) { $("site-dlg").close(); askUnlock("Looking up an address needs the access code."); return; }
   $("site-go").disabled = true; st.className = "note"; st.textContent = "";
   $("site-prev").classList.add("hide"); $("site-pick").classList.add("hide");
+  siteLook = null; $("site-shots").classList.add("hide"); $("site-read").classList.add("hide");
   const steps = siteSteps(["Finding the address", "Reading the buildings and streets from OpenStreetMap", "Asking for the ground heights", "Drawing the site"]);
   const proxy = proxyURL() || "https://api.napfold.com";
   try {
@@ -1637,9 +1676,41 @@ $("site-go").onclick = async () => {
   } finally { $("site-go").disabled = false; }
 };
 async function addPlan(plan) { const id = "local:" + Date.now(); myPlans[id] = plan; store.set("fpl-plans", myPlans); $("site-dlg").close(); await loadPlan(id); }
+// the building from photos: suggestions only, put into the boxes above for the owner to check
+let siteLook = null;
+$("site-photos").onchange = () => { const n = $("site-photos").files.length; $("site-files").textContent = n ? `${Math.min(n, 4)} photo${n > 1 ? "s" : ""} ready${n > 4 ? " (the first 4 are used)" : ""}` : ""; };
+$("site-look").onclick = async () => {
+  if (!siteRes) return;
+  const st = $("site-status"), btn = $("site-look"), files = $("site-photos").files;
+  btn.disabled = true; const was = btn.textContent; btn.textContent = files.length ? "Reading your photos..." : "Finding photos of it...";
+  try {
+    const S = await import("./src/site.js");
+    const d = siteLook = await S.lookBuilding(siteRes, { proxy: proxyURL() || "https://api.napfold.com", pass: getPass(), files });
+    const shots = [];
+    if (d.aerial) {
+      const pts = (d.aerialOutline || []).map((p) => p.join(",")).join(" ");
+      shots.push(`<figure><img src="${d.aerial}" alt="Aerial photo of the building"><svg viewBox="0 0 640 640" preserveAspectRatio="none"><polygon points="${pts}" fill="none" stroke="#2f4bb8" stroke-width="5"/></svg><figcaption>From above: USDA NAIP</figcaption></figure>`);
+    }
+    for (const s2 of d.street || []) shots.push(`<figure><img src="${esc(s2.thumb)}" alt="Street photo near the building" referrerpolicy="no-referrer"><figcaption><a href="${esc(s2.link)}" target="_blank" rel="noopener">${esc(s2.by)}${s2.at ? ", " + esc(s2.at) : ""}, Mapillary, CC BY-SA</a></figcaption></figure>`);
+    for (const f of [...files].slice(0, 4)) shots.push(`<figure><img src="${URL.createObjectURL(f)}" alt="Your photo"><figcaption>Your photo</figcaption></figure>`);
+    $("site-shots").innerHTML = shots.join(""); $("site-shots").classList.toggle("hide", !shots.length);
+    const R = d.read, said = [];
+    if (R.storeys) { $("site-storeys").value = R.storeys; said.push(`${R.storeys} storeys`); }
+    if (R.roof) said.push(`a ${R.roof} roof`);
+    if (R.terrace != null) { $("site-terrace").checked = R.terrace; said.push(R.terrace ? "a roof terrace" : "no roof terrace"); }
+    if (R.balconies != null) { $("site-balc").checked = R.balconies; said.push(R.balconies ? `balconies${R.balconySide && R.balconySide !== "front" ? ` (${R.balconySide}; Napfold puts them on the street side, move them in Edit)` : ""}` : "no balconies"); }
+    if (R.awnings) said.push("awnings over the ground floor");
+    if (R.wall) said.push({ red: "red brick", buff: "buff brick", grey: "grey brick", render: "pale render", cladding: "timber cladding", siding: "siding" }[R.wall] + " walls");
+    $("site-read").innerHTML = `<div><b>From the photos (${esc(R.sure)} confidence):</b> ${said.length ? esc(said.join(", ")) : "nothing it could be sure of"}. The boxes below are set to match: change anything that is wrong.</div>` +
+      (R.seen ? `<div class="seen">${esc(R.seen)}</div>` : "") + (d.credits ? `<div class="seen">${esc(d.credits)}</div>` : "");
+    $("site-read").classList.remove("hide");
+  } catch (e) { st.className = "err"; st.textContent = e.message || String(e); if (/access code/.test(e.message || "")) { localStorage.removeItem(PASS); showLock(); } }
+  finally { btn.disabled = false; btn.textContent = was; }
+};
 $("site-keep").onclick = async () => {
   if (!siteRes) return;
-  try { const S = await import("./src/site.js"); await addPlan(S.existingPlan(siteRes)); toast("Started from the building that is there now"); }
+  const R = siteLook?.read || {};
+  try { const S = await import("./src/site.js"); await addPlan(S.existingPlan(siteRes, { terrace: $("site-terrace").checked, balconies: $("site-balc").checked, storeys: +$("site-storeys").value || 0, roof: R.roof, wall: R.wall })); toast("Started from the building that is there now"); }
   catch (e) { $("site-status").className = "err"; $("site-status").textContent = e.message || String(e); }
 };
 $("site-place").onclick = async () => {

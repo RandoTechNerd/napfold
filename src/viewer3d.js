@@ -106,6 +106,7 @@ export function createViewer(el) {
   scene.add(sun, sun.target);
 
   const lawnMat = grassMaterial(60, !CLASSIC);
+  let PAVED = null, pavedSite = false;
   const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 64), lawnMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.251;
@@ -222,8 +223,9 @@ export function createViewer(el) {
     if (garden) { scene.remove(garden); garden.traverse((o) => { o.geometry?.dispose?.(); }); }
     garden = M ? buildGarden(M, { leafTexture }) : null;
     // a city site is paved to the edge; everywhere else, lawn
-    const paved = !!M?.plan.extras?.site?.paved;
-    if (paved !== !!ground.userData.paved) { ground.material = paved ? pavedMaterial(60) : lawnMat; ground.userData.paved = paved; }
+    // (a city site is also paved further out, 125 m, so the map's streets never run off the edge of the ground)
+    const paved = pavedSite = !!M?.plan.extras?.site?.paved, GR = paved ? 125 : 60;
+    if (paved !== !!ground.userData.paved) { ground.material = paved ? (PAVED ??= pavedMaterial(125)) : lawnMat; ground.userData.paved = paved; }
     if (garden) scene.add(garden);
     // a ramp down to a garage needs a hole in the grass
     const holes = garden?.userData.holes || [];
@@ -231,17 +233,18 @@ export function createViewer(el) {
     // sloping ground (plan.extras.site.terrain): a finely ringed disc lifted to the height of the ground at each point
     const H = M ? heightFn(M) : null;
     if (H && !holes.length) {
-      const g = new THREE.RingGeometry(0.01, 60, 128, 72), p = g.attributes.position;
+      const g = new THREE.RingGeometry(0.01, GR, 128, 72), p = g.attributes.position;
       for (let i = 0; i < p.count; i++) p.setZ(i, H(p.getX(i), p.getY(i)));
       g.computeVertexNormals(); ground.geometry = g;
-    } else if (!holes.length) ground.geometry = new THREE.CircleGeometry(60, 64);
+    } else if (!holes.length) ground.geometry = new THREE.CircleGeometry(GR, 64);
     else {
-      const sh = new THREE.Shape().absarc(0, 0, 60, 0, Math.PI * 2, false);
+      const sh = new THREE.Shape().absarc(0, 0, GR, 0, Math.PI * 2, false);
       for (const h of holes) sh.holes.push(new THREE.Path([new THREE.Vector2(h[0], h[1]), new THREE.Vector2(h[2], h[1]), new THREE.Vector2(h[2], h[3]), new THREE.Vector2(h[0], h[3])]));
       const g = new THREE.ShapeGeometry(sh, 64), uv = g.attributes.uv;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) + 60) / 120, (uv.getY(i) + 60) / 120);
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) + GR) / (2 * GR), (uv.getY(i) + GR) / (2 * GR));
       ground.geometry = g;
     }
+      if (backdropURL) { const f = backdropFit(); if (Math.abs(f.R - backdropR) > 1 || f.c.distanceTo(backdropC) > 1) setBackdrop(backdropURL); }
   }
   renderer.setAnimationLoop(() => { garden?.userData.tick?.(clock.getElapsedTime()); controls.update(); fitDepth(); if (backdrop) backdrop.visible = Math.hypot(camera.position.x - backdropC.x, camera.position.z - backdropC.z) < backdropR * 0.95; draw(); });
 
@@ -405,6 +408,8 @@ export function createViewer(el) {
     const c = own.isEmpty() ? new THREE.Vector3() : own.getCenter(new THREE.Vector3()); c.y = 0;
     let reach = 0;
     if (!all.isEmpty()) for (const x of [all.min.x, all.max.x]) for (const z of [all.min.z, all.max.z]) reach = Math.max(reach, Math.hypot(x - c.x, z - c.z));
+    // a paved city site: the picture stands beyond the paving (125 m), its own ground filling the last stretch
+    if (pavedSite) return { c, R: 140 };
     return { c, R: Math.min(110, Math.max(57, Math.ceil(reach + 12))) };
   }
   async function setBackdrop(url) {
@@ -418,7 +423,7 @@ export function createViewer(el) {
     // a bowl, not just a wall: the picture's own lawn (rows A..B, in front of its treeline) lies flat on the ground as a
     // ring from R0 out to RB and fades into our grass at its inner edge; the treeline and sky (rows 0..A) stand up at RB.
     // Rows are stretched so the canvas height follows the profile's length, which is how the lathe lays out v.
-    const RB = backdropR, R0 = Math.min(RB - 23, 45), HB = Math.min(RB, 70) * 0.45, A = 0.42, B = 0.6, Y0 = -0.235;
+    const RB = backdropR, R0 = pavedSite ? RB - 40 : Math.min(RB - 23, 45), HB = Math.min(RB, 70) * 0.45, A = 0.42, B = 0.6, Y0 = -0.235;
     const bw = 1024, px = bw / 30, wallH = Math.round(HB * px), ringH = Math.round((RB - R0) * px), bh = wallH + ringH, cv = document.createElement("canvas");
     cv.width = bw * 4; cv.height = bh; const g = cv.getContext("2d");
     for (let i = 0; i < 4; i++) {

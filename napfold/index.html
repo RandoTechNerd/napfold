@@ -484,10 +484,24 @@ const tick = () => { if (finished) { ticking = false; return; } const t = (perfo
 const finish = (text) => { finished = true; cap.classList.add("done"); cap.innerHTML = `<svg viewBox="6 6 52 52"><use href="#logo"/></svg><b>Napfold</b><span>${text}</span>`; };
 const run = (w) => { finished = false; cap.classList.remove("done"); words = w; start = performance.now(); if (!ticking) { ticking = true; tick(); } };
 const show = (bar) => { for (const b of [bar1, bar2]) b.classList.toggle("show", b === bar); };
+// once the intro has played (or after 12 s at the latest, or on the first scroll), the media further down is fetched
+// in the background (the card's first video, the parallax pictures and their depth, the 3D code), so it is ready by
+// the time the visitor scrolls to it. Data-saver and 2G/3G connections get the pictures only, not the video.
+let warmCard = null, warmed = false;
+function warmMedia() {
+  if (warmed) return; warmed = true;
+  (window.requestIdleCallback || ((f) => setTimeout(f, 300)))(() => {
+    const c = navigator.connection, slow = !!(c && (c.saveData || /(^|-)(2g|3g)$/.test(c.effectiveType || "")));
+    import("./minis.js").catch(() => {}); import("../src/render.js").catch(() => {});
+    warmCard?.(slow);
+  }, { timeout: 2000 });
+}
+setTimeout(warmMedia, 12000);
+addEventListener("scroll", warmMedia, { once: true, passive: true });
 const hero = mountHero($("stage"), { onPhase: (p) => {
   if (p === "ready") { $("stage").classList.add("ready"); start = performance.now(); }   // captions keep time with the fold
   if (p === "folded") { show(bar1); hint.classList.add("show"); finish("Four storeys from one napkin"); autoFurther(); }
-  if (p === "further-done") { show(bar2); hint.classList.add("show"); finish("Site, rooftop and parking, folded out"); syncBar(); }
+  if (p === "further-done") { warmMedia(); show(bar2); hint.classList.add("show"); finish("Site, rooftop and parking, folded out"); syncBar(); }
   if (p === "folding" || p === "further") { show(null); hint.classList.remove("show"); }
 } });
 window.napfoldHero = hero;
@@ -595,7 +609,8 @@ const DEMO = "../demo/", SRC = "../src/";
       if (!mini) { mini = true; (await import("./minis.js")).blenderMini(m3); } return; }
     if (m === "blender") { vid.loop = !auto; vid.poster = "blender.jpg"; vid.src = "blender.mp4"; cap.textContent = "Rendered in Blender from the plan: sunrise to after dark"; }
     else { await photos();
-      if (!gem.length) return; const g = gem[gi % gem.length]; vid.loop = false; vid.poster = DEMO + g.file.split("/").pop(); vid.src = DEMO + g.video.split("/").pop();
+      if (!gem.length) return; const g = gem[gi % gem.length]; vid.loop = false; vid.poster = DEMO + g.file.split("/").pop();
+      const want = new URL(DEMO + g.video.split("/").pop(), location.href).href; if (vid.src !== want) vid.src = want;   // already loading if warmed
       cap.textContent = `Gemini video ${gi % gem.length + 1} of ${gem.length}: ${g.label}`; }
     play();
   }
@@ -609,6 +624,17 @@ const DEMO = "../demo/", SRC = "../src/";
   pxPrev.onclick = () => step(-1); pxNext.onclick = () => step(1);
   // the live model takes a drag: that also counts as picking it
   m3.addEventListener("pointerdown", () => { auto = false; clearTimeout(tTimer); });
+  // warmed after the intro: the first video starts loading (not playing), and every picture the parallax tour shows
+  // first is fetched with its depth and layers, so the card is ready when it scrolls into view
+  warmCard = async (slow) => {
+    const all = await photos(); if (!all.length) return;
+    const g = all[0];
+    if (!seen) { vid.poster = DEMO + g.file.split("/").pop(); if (!slow) { vid.preload = "auto"; vid.src = new URL(DEMO + g.video.split("/").pop(), location.href).href; } }
+    turnInfo ??= await fetch(DEMO + "depth.json").then((r) => r.json()).catch(() => null);
+    const pics = [DEMO + "depth-turn.png", DEMO + "depth-bg.png", DEMO + "depth.png", "blender.jpg"];
+    for (const p of all.slice(1, 3)) { pics.push(DEMO + p.file.split("/").pop()); const L = lay(p); if (L) pics.push(L.back, L.bld, ...(L.fore ? [L.fore] : [])); }
+    pics.forEach((u) => { const im = new Image(); im.decoding = "async"; im.src = u; });
+  };
   new IntersectionObserver(([e]) => { if (e.isIntersecting) { if (!seen) { seen = true; show(mode); } else play(); } else vid.pause(); }, { rootMargin: "200px" }).observe(box);
 }
 // ---- cards slide in as they arrive

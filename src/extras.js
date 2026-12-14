@@ -6,7 +6,7 @@ import { toRects } from "./site.js";
 // plan.extras = {
 //   balconies: [{ level, side: "bottom"|"top"|"left"|"right", at, width, depth }],
 //   awnings:   [{ side, at, width, depth, z, sign }],          z = height of the awning's wall edge above the floor
-//   roof:      { rail: true, deck: [x0,y0,x1,y1], items: [{ type: "pavilion"|"turf"|"planter", rect }, { type: "umbrella"|"grill"|"firepit", at: [x, y] }] },
+//   roof:      { rail: true | "deck", deck: [x0,y0,x1,y1], items: [{ type: "pavilion"|"turf"|"planter", rect }, { type: "umbrella"|"grill"|"firepit", at: [x, y] }] },
 //   site:      { paving: 3, curb: true, trees: [[x, y]], ramp: { side, at, width, length, depth } }
 // }
 // Sides are the faces of the outside walls; `at` runs along that face in plan metres.
@@ -97,7 +97,10 @@ export function extrasParts(M, { levelZ, show, roofZ = null }) {
     const holes = roofStairs.map((f) => [...f.rect]);
     if (R.deck) { for (const q of cut(R.deck, holes)) parts.push(box("Roof_deck", "extras", "Deck_Timber", q, z, z + 0.04)); }   // one surface, boards in the texture
     if (R.rail !== false) {
-      const x0 = o[0] + inset, y0 = o[1] + inset, x1 = o[2] - inset, y1 = o[3] - inset;
+      // round the whole roof, or (rail: "deck") round the terrace deck only: on an L-shaped or stepped roof the
+      // bounding box would stand in mid-air past the missing corner
+      const D = R.rail === "deck" && R.deck ? R.deck : null;
+      const x0 = D ? D[0] : o[0] + inset, y0 = D ? D[1] : o[1] + inset, x1 = D ? D[2] : o[2] - inset, y1 = D ? D[3] : o[3] - inset;
       rail(parts, "Roof_rail", [[[x0, y0], [x1, y0]], [[x1, y0], [x1, y1]], [[x1, y1], [x0, y1]], [[x0, y1], [x0, y0]]], z, 1.1);
     }
     for (const [k, it] of (R.items || []).entries()) {
@@ -221,12 +224,23 @@ function siteContext(parts, S, o, P, H) {
   // following the slope; a disc at each bend so the pieces join without gaps
   for (const g of S.greens || []) if (g.length >= 3) { const z = GROUND + H(...g[0]); parts.push(prism("Map_green", "Lawn", g, z + 0.004, z + 0.012)); }
   for (const w of [...(S.streets || [])].sort((a, b) => (a.kind === "path") - (b.kind === "path"))) {
-    const path = w.kind === "path", mat = path ? "Sidewalk" : "Tarmac", lift = path ? 0.035 : 0.018, hw = w.w / 2, nm = path ? "Map_paths" : "Map_streets";
-    for (let i = 0; i + 1 < w.pts.length; i++) {
-      const [ax, ay] = w.pts[i], [bx, by] = w.pts[i + 1], L = Math.hypot(bx - ax, by - ay); if (L < 0.05) continue;
-      const nx = (-(by - ay) / L) * hw, ny = ((bx - ax) / L) * hw, z = GROUND + H((ax + bx) / 2, (ay + by) / 2);
-      parts.push(prism(nm, mat, [[ax + nx, ay + ny], [bx + nx, by + ny], [bx - nx, by - ny], [ax - nx, ay - ny]], z + lift - 0.01, z + lift));
-      if (i > 0) parts.push(prism(nm, mat, Array.from({ length: 10 }, (_, k) => [ax + Math.cos((k / 10) * Math.PI * 2) * hw, ay + Math.sin((k / 10) * Math.PI * 2) * hw]), z + lift - 0.01, z + lift));
+    // one continuous strip per street: its two edges offset from the centre line, mitred at each bend, every corner
+    // lifted to the ground's own height there, so it lies on a slope with no steps (paths a little above the road)
+    const path = w.kind === "path", mat = path ? "Sidewalk" : "Asphalt", lift = path ? 0.08 : 0.05, hw = w.w / 2, nm = path ? "Map_paths" : "Map_streets";
+    const P = w.pts.filter((p, i) => i === 0 || Math.hypot(p[0] - w.pts[i - 1][0], p[1] - w.pts[i - 1][1]) > 0.05);
+    if (P.length < 2) continue;
+    const dir = (i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; };
+    const seg = (i) => { const a = P[i], b = P[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; };
+    const edges = P.map((p, i) => {
+      // the mitre: the normal of the averaged direction, lengthened so the edge keeps its width round the bend
+      // (capped, so a hairpin does not throw a spike)
+      const d = dir(i), n = [-d[1], d[0]], s0 = seg(Math.min(i, P.length - 2)), k = Math.min(2.5, 1 / Math.max(0.4, Math.abs(n[0] * -s0[1] + n[1] * s0[0])));
+      const L = [p[0] + n[0] * hw * k, p[1] + n[1] * hw * k], R = [p[0] - n[0] * hw * k, p[1] - n[1] * hw * k];
+      return [[...L, GROUND + H(...L) + lift], [...R, GROUND + H(...R) + lift]];
+    });
+    for (let i = 0; i + 1 < edges.length; i++) {
+      const [l0, r0] = edges[i], [l1, r1] = edges[i + 1];
+      parts.push({ kind: "poly", name: nm, group: "site", mat, verts: [l0, r0, r1, l1], faces: [[0, 1, 2, 3], [3, 2, 1, 0]] });
     }
   }
   for (const [k, n] of (S.neighbours || []).entries()) {

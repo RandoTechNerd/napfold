@@ -40,6 +40,7 @@ export default {
     if (req.method === "POST" && url.pathname === "/subscribe") return subscribe(req, env, cors, fail, okOrigin);
     if (req.method === "POST" && url.pathname === "/suggest") return suggest(req, env, cors, fail, okOrigin, await checkPass(req.headers.get("x-napfold-token"), env));
     if (req.method === "POST" && url.pathname === "/site") return site(req, env, cors, fail, okOrigin, await checkPass(req.headers.get("x-napfold-token"), env));
+    if (req.method === "POST" && url.pathname === "/look") return look(req, env, cors, fail, okOrigin, await checkPass(req.headers.get("x-napfold-token"), env));
     if (req.method === "POST" && url.pathname === "/terrain") return terrain(req, env, cors, fail, okOrigin, await checkPass(req.headers.get("x-napfold-token"), env));
     const pass = await checkPass(req.headers.get("x-napfold-token"), env);
     if (req.method === "POST" && url.pathname === "/gemini/render") return render(req, env, cors, fail, okOrigin, pass);
@@ -415,7 +416,8 @@ async function site(req, env, cors, fail, okOrigin, pass) {
     } else if (t.highway) {
       if (/^(residential|primary|secondary|tertiary|unclassified|living_street|service|trunk)$/.test(t.highway)) roads.push(pts);
       const lanes = Number(t.lanes), w = parseFloat(t.width) > 0 ? parseFloat(t.width) : lanes > 0 && !/^(footway|path|cycleway|steps)$/.test(t.highway) ? lanes * 3.3 + 1 : ROADW[t.highway];
-      if (w && !/^(proposed|construction|corridor|elevator|platform|bus_stop)$/.test(t.highway) && t.tunnel !== "yes" && t.indoor !== "yes" && !(Number(t.layer) < 0))
+      // crossings are paint on the road, not a raised path: left out
+      if (w && !/^(proposed|construction|corridor|elevator|platform|bus_stop)$/.test(t.highway) && t.footway !== "crossing" && t.cycleway !== "crossing" && t.tunnel !== "yes" && t.indoor !== "yes" && !(Number(t.layer) < 0))
         ways.push({ pts, w: Math.min(30, w), kind: /^(footway|path|cycleway|steps|pedestrian|track)$/.test(t.highway) ? "path" : "road" });
     } else if (t.natural === "tree_row") {
       // a row of trees: one every 7 m along it
@@ -464,11 +466,160 @@ async function site(req, env, cors, fail, okOrigin, pass) {
   return new Response(JSON.stringify({
     building: { poly, storeys: storeys(main.tags), kind: kindOf(main.tags) }, others, north, street: !!near,
     // the ground as the map draws it, in plan metres: streets and paths (centre lines and widths), trees, green areas
-    ways: ways.flatMap((w) => clipLine(w.pts.map(toPlan), 90).map((pts) => ({ ...w, pts }))),
+    ways: ways.flatMap((w) => clipLine(w.pts.map(toPlan), 90).map((pts) => ({ ...w, pts })))
+      .filter((w) => w.pts.reduce((L, p, i) => (i ? L + Math.hypot(p[0] - w.pts[i - 1][0], p[1] - w.pts[i - 1][1]) : 0), 0) >= (w.kind === "path" ? 4 : 2)),
     trees: treePts.map(toPlan).filter(([x, y]) => Math.hypot(x, y) < 85),
     greens: greens.map((g) => g.map(toPlan)).filter((g) => g.some(([x, y]) => Math.hypot(x, y) < 95) && g.every(([x, y]) => Math.hypot(x, y) < 200)),
     ground: rises && { rises, source: hz.source, resolution: hz.resolution, length: 8 },
     region: us ? "us" : (geo[0].address?.country_code === "gb" ? "uk" : "us"),
+    // a sealed ticket for /look (the photo check): the way back from plan metres to the ground, encrypted so the page
+    // never sees the coordinates, and good for 6 hours
+    look: await seal({ lat0, lon0, c0, th, us, exp: Date.now() + 6 * 3600e3 }, env),
     attribution: "Building outlines and address lookup: (c) OpenStreetMap contributors (ODbL)." + (rises ? " Heights: " + hz.source + "." : ""),
   }), { headers: { ...cors, "content-type": "application/json" } });
+}
+
+// ---------------------------------------------------------------- the building from photos
+// What the map cannot say (storeys, roof, a roof terrace, balconies, awnings, the walls), read from pictures:
+//   - from above: a USDA NAIP aerial photo (public domain, US only, about 60 cm a pixel), from the USGS image server;
+//   - from the street: up to 3 Mapillary photos that face the building (CC BY-SA 4.0, credited and linked), when the
+//     Worker secret MAPILLARY_TOKEN is set;
+//   - the owner's own photos, uploaded for this one read.
+// The reader model looks at them and suggests; the owner confirms in the page. Nothing is kept: no photo, no place.
+// Body: { look (the ticket from /site), poly (the building in plan metres), photos: [{ mime, data }] }.
+const keyOf = async (env) => crypto.subtle.importKey("raw", await crypto.subtle.digest("SHA-256", enc.encode("look|" + (env.TOKEN_KEY || ""))), "AES-GCM", false, ["encrypt", "decrypt"]);
+const ub64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+async function seal(obj, env) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  return b64u(iv) + "." + b64u(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await keyOf(env), enc.encode(JSON.stringify(obj))));
+}
+async function unseal(t, env) {
+  try {
+    const [a, b] = String(t || "").split(".");
+    const o = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: ub64u(a) }, await keyOf(env), ub64u(b))));
+    return o.exp > Date.now() ? o : null;
+  } catch { return null; }
+}
+const b64 = (buf) => { const u = new Uint8Array(buf); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+const getImage = async (url, headers = {}) => {
+  const r = await fetch(url, { headers, signal: AbortSignal.timeout(15000) }).catch(() => null);
+  if (!r || !r.ok || !/^image\/(jpeg|png)/.test(r.headers.get("content-type") || "")) return null;
+  const buf = await r.arrayBuffer();
+  return buf.byteLength > 2000 ? { mime: r.headers.get("content-type").split(";")[0], data: b64(buf) } : null;
+};
+
+const LOOK_PROMPT = `You are checking one existing building for a floor-plan app. The map already gives its outline. Look at the pictures above and say what the map cannot. Answer only from what you can see; say null when the pictures do not show it.
+
+Return JSON only, no other text:
+{"storeys": whole number of floors above ground, counting the ground floor, or null if no picture shows the whole height,
+ "roof": "flat" | "gable" | "hip" | null,
+ "terrace": true | false | null   (a usable roof terrace: railings, decking, furniture, planters or a roof garden on the roof),
+ "balconies": true | false | null (balconies on the upper floors of THIS building),
+ "balconySide": "front" | "back" | "side" | "several" | null,
+ "awnings": true | false | null   (awnings or canopies over the ground-floor doors or shop fronts),
+ "wall": "red" | "buff" | "grey" | "render" | "cladding" | "siding" | null   (closest of: red brick, buff or yellow brick, grey brick, smooth pale render, stucco or concrete, timber cladding, siding),
+ "seen": one or two short sentences: what you saw and in which picture,
+ "sure": "low" | "medium" | "high"}
+
+Street photos can show other buildings too: the building is the one the camera faces, in the middle. If a picture plainly shows a different building from the others, leave it out and say so in "seen".`;
+
+async function look(req, env, cors, fail, okOrigin, pass) {
+  if (!okOrigin) return fail(403, "The photo check only works from the Napfold page.");
+  if (!pass) return fail(401, "Checking a building from photos needs the access code.");
+  if (Number(req.headers.get("content-length") || 0) > 9 * 1024 * 1024) return fail(413, "Those photos are too large. Try fewer.");
+  let b;
+  try { b = await req.json(); } catch { return fail(400, "Bad request."); }
+  const T = await unseal(b.look, env);
+  const photos = (Array.isArray(b.photos) ? b.photos : []).slice(0, 4).filter((p) => p && /^image\/(jpeg|png|webp)$/.test(p.mime) && typeof p.data === "string" && p.data.length < 3e6);
+  if (!T && !photos.length) return fail(400, b.look ? "The site lookup is too old. Look the address up again." : "Add a photo of the building first.");
+  // local testing only (LOOK_DRY=1 in the git-ignored .dev.vars): gather the pictures, skip the model
+  const dry = env.LOOK_DRY === "1" && b.dry === true;
+  if (!env.ANTHROPIC_API_KEY && !dry) return fail(503, "The photo check is not switched on yet.");
+  const poly = (Array.isArray(b.poly) ? b.poly : []).slice(0, 300).map((p) => [Number(p[0]), Number(p[1])]).filter((p) => p.every(Number.isFinite));
+
+  const day = new Date().toISOString().slice(0, 10), ip = req.headers.get("cf-connecting-ip") || "unknown";
+  const ipKey = `look:${day}:${ip}`, allKey = `lookall:${day}`;
+  const [ipN, allN] = await Promise.all([env.RATE.get(ipKey), env.RATE.get(allKey)]).then((v) => v.map((x) => Number(x || 0)));
+  if (ipN >= Number(env.LOOKS_PER_IP_DAY || 10)) return fail(429, "That is today's photo checks. Tick the boxes yourself, or try tomorrow.");
+  if (allN >= Number(env.LOOKS_PER_DAY || 150)) return fail(429, "The photo check is busy for today. Tick the boxes yourself, or try tomorrow.");
+  const count = (a, c) => Promise.all([env.RATE.put(ipKey, String(a), { expirationTtl: 172800 }), env.RATE.put(allKey, String(c), { expirationTtl: 172800 })]);
+  await count(ipN + 1, allN + 1);
+
+  const content = [], credits = [];
+  let aerial = null, aerialOutline = null, street = [];
+  if (T && poly.length >= 3) {
+    const kx = 111320 * Math.cos((T.lat0 * Math.PI) / 180), ky = 111320, th = T.th;
+    // plan metres back to metres east and north of the lookup point
+    const toEN = ([x, y]) => [x * Math.cos(-th) - y * Math.sin(-th) + T.c0[0], x * Math.sin(-th) + y * Math.cos(-th) + T.c0[1]];
+    const en = poly.map(toEN), es = en.map((p) => p[0]), ns = en.map((p) => p[1]);
+    const ce = (Math.min(...es) + Math.max(...es)) / 2, cn = (Math.min(...ns) + Math.max(...ns)) / 2;
+    const side = Math.min(240, Math.max(70, Math.max(Math.max(...es) - Math.min(...es), Math.max(...ns) - Math.min(...ns)) + 40));
+    const lat = T.lat0 + cn / ky, lon = T.lon0 + ce / kx;
+    // the front of the plan (its bottom side, the street) as a compass direction in a north-up picture
+    const fe = -Math.sin(th), fn = -Math.cos(th), front = Math.abs(fe) > Math.abs(fn) ? (fe > 0 ? "right (east)" : "left (west)") : fn > 0 ? "top (north)" : "bottom (south)";
+    const tasks = [];
+    if (T.us) {
+      // web-mercator metres are ground metres stretched by 1/cos(latitude): a square on the ground is a square here
+      const R = 6378137, mx = (R * lon * Math.PI) / 180, my = R * Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)), h = side / 2 / Math.cos((lat * Math.PI) / 180), N = 640;
+      tasks.push(getImage(`https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage?bbox=${mx - h},${my - h},${mx + h},${my + h}&bboxSR=3857&imageSR=3857&size=${N},${N}&format=jpg&f=image`).then((img) => {
+        if (!img) return;
+        aerial = img;
+        aerialOutline = en.map(([e, n]) => [Math.round(((e - ce) / side + 0.5) * N), Math.round((0.5 - (n - cn) / side) * N)]);
+        content.unshift({ type: "text", text: `Picture 1: an aerial photo from straight above (north at the top, ${Math.round(side)} m across). The building is in the middle; its outline in pixels (640 x 640) is ${JSON.stringify(aerialOutline)}. Its street front faces the ${front} of this picture. Roof terraces show as decking, railings, furniture or planters on the roof.` }, { type: "image", source: { type: "base64", media_type: img.mime, data: img.data } });
+        credits.push("Aerial photo: USDA NAIP (public domain).");
+      }));
+    }
+    if (env.MAPILLARY_TOKEN) {
+      const d = 50 / ky, dl = 50 / kx;
+      tasks.push(fetch(`https://graph.mapillary.com/images?access_token=${encodeURIComponent(env.MAPILLARY_TOKEN)}&fields=id,thumb_1024_url,computed_compass_angle,compass_angle,computed_geometry,geometry,captured_at,is_pano,creator&bbox=${lon - dl},${lat - d},${lon + dl},${lat + d}&limit=200`, { signal: AbortSignal.timeout(15000) })
+        .then((r) => (r.ok ? r.json() : null)).catch(() => null).then(async (m) => {
+          // photos taken 8 to 45 m away whose camera points at the building, newest and best-aimed first, a few metres apart
+          const cand = [];
+          for (const im of m?.data || []) {
+            const g = (im.computed_geometry || im.geometry)?.coordinates, hd = im.computed_compass_angle ?? im.compass_angle;
+            if (!g || hd == null || im.is_pano || !im.thumb_1024_url) continue;
+            const pe = (g[0] - lon) * kx, pn = (g[1] - lat) * ky, dist = Math.hypot(pe, pn);
+            if (dist < 8 || dist > 45) continue;
+            const bearing = ((Math.atan2(-pe, -pn) * 180) / Math.PI + 360) % 360, off = Math.abs((((hd - bearing) % 360) + 540) % 360 - 180);
+            if (off > 35) continue;
+            const age = (Date.now() - Number(im.captured_at || 0)) / (365 * 864e5);
+            cand.push({ im, pe, pn, score: off / 35 + Math.min(age, 10) / 5 + Math.abs(dist - 22) / 30 });
+          }
+          cand.sort((a, c) => a.score - c.score);
+          const pick = [];
+          for (const c of cand) { if (pick.every((p) => Math.hypot(p.pe - c.pe, p.pn - c.pn) > 8)) pick.push(c); if (pick.length === 3) break; }
+          const got = await Promise.all(pick.map((c) => getImage(c.im.thumb_1024_url).then((img) => img && { img, c })));
+          street = got.filter(Boolean).map(({ img, c }) => ({ img, thumb: c.im.thumb_1024_url, link: `https://www.mapillary.com/app/?pKey=${c.im.id}`, by: c.im.creator?.username || "a Mapillary contributor", at: c.im.captured_at ? new Date(c.im.captured_at).toISOString().slice(0, 7) : "" }));
+          if (street.length) credits.push("Street photos: Mapillary contributors (CC BY-SA 4.0).");
+        }));
+    }
+    await Promise.all(tasks);
+  }
+  let n = content.length ? 1 : 0;
+  for (const s of street) content.push({ type: "text", text: `Picture ${++n}: a street photo taken ${s.at || "some years ago"} from about where the camera faces the building.` }, { type: "image", source: { type: "base64", media_type: s.img.mime, data: s.img.data } });
+  for (const p of photos) content.push({ type: "text", text: `Picture ${++n}: the owner's own photo of the building${n === 1 ? "" : " (the most recent and most trustworthy)"}.` }, { type: "image", source: { type: "base64", media_type: p.mime, data: p.data } });
+  if (!n) { await count(ipN, allN); return fail(404, "No photos of this spot came back. Add your own street photos, or tick the boxes yourself."); }
+  content.push({ type: "text", text: LOOK_PROMPT });
+  if (dry) { await count(ipN, allN); return new Response(JSON.stringify({ dry: true, aerial: aerial && `data:${aerial.mime};base64,${aerial.data}`, aerialOutline, prompt: content.filter((c) => c.type === "text").map((c) => c.text) }), { headers: { ...cors, "content-type": "application/json" } }); }
+
+  const up = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST", headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
+    body: JSON.stringify({ model: ALLOWED_MODELS[0], max_tokens: 1500, messages: [{ role: "user", content }] }),
+  }).catch(() => null);
+  const d = up && (await up.json().catch(() => null));
+  const text = (d?.content || []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
+  let read = null;
+  try { read = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)); } catch {}
+  if (!up?.ok || !read) { await count(ipN, allN); return fail(502, "The photo check did not answer. Try again in a minute."); }
+  const one = (v, list) => (list.includes(v) ? v : null), yn = (v) => (typeof v === "boolean" ? v : null);
+  const out = {
+    read: { storeys: Number.isInteger(read.storeys) && read.storeys > 0 && read.storeys <= 60 ? read.storeys : null, roof: one(read.roof, ["flat", "gable", "hip"]),
+      terrace: yn(read.terrace), balconies: yn(read.balconies), balconySide: one(read.balconySide, ["front", "back", "side", "several"]), awnings: yn(read.awnings),
+      wall: one(read.wall, ["red", "buff", "grey", "render", "cladding", "siding"]), seen: String(read.seen || "").slice(0, 600), sure: one(read.sure, ["low", "medium", "high"]) || "low" },
+    aerial: aerial && `data:${aerial.mime};base64,${aerial.data}`, aerialOutline,
+    street: street.map(({ thumb, link, by, at }) => ({ thumb, link, by, at })),
+    used: { aerial: !!aerial, street: street.length, photos: photos.length },
+    credits: credits.join(" "),
+  };
+  return new Response(JSON.stringify(out), { headers: { ...cors, "content-type": "application/json" } });
 }
