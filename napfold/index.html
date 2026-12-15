@@ -600,6 +600,18 @@ const DEMO = "../demo/", SRC = "../src/";
     clearTimeout(pxTimer); pxTimer = setTimeout(() => { if (mode !== "px") return; pxi++; if (auto && ++pxShown >= 2) next(); else parallax(); }, auto ? 7000 : 10000);
   }
   const play = () => { if (seen && mode !== "3d" && mode !== "px") vid.play().catch(() => {}); };
+  // the live 3D: the furnished napkin building drawn by the app's own viewer (same textures, light and furniture as
+  // the app), turning slowly until it is dragged. The toy tower in minis.js stays as the fallback.
+  async function liveModel(el) {
+    const [{ createViewer }, F] = await Promise.all([import(SRC + "viewer3d.js"), import(SRC + "floorplan.js")]);
+    const plan = await fetch(SRC.replace(/src\/$/, "plans/") + "napkin-furnished.plan.json").then((r) => { if (!r.ok) throw new Error("plan"); return r.json(); });
+    const v = createViewer(el), M = F.buildAll(plan).model;
+    v.show(F.buildScene(M, { view: "full", furnish: M.S.furnish, curtains: true, weather: true }), { facade: M.envEdges, floors: (M.levels || [M]).map((L) => ({ env: L.env, z0: L.z || 0, z1: (L.z || 0) + (L.wallH ?? M.S.ceiling) })), region: M.S.region, looks: M.S.looks || {}, chamfer: (M.plan.extras?.chamfer || []).map((c) => ({ ...c, o: M.outer })), zones: M.plan.extras?.zones || [] });
+    // the app frames for a full screen; the card is small, so step back until the whole building and its roof fit
+    v.frame([1, 0.7, 1.25]); const cam = v.three.camera, tg = v.three.controls.target;
+    cam.position.sub(tg).multiplyScalar(0.82).add(tg); tg.y += 1.5;
+    const c = v.three.controls; c.autoRotate = true; c.autoRotateSpeed = 0.9; c.addEventListener("start", () => { c.autoRotate = false; });
+  }
   async function show(m) {
     mode = m; pxPrev.hidden = pxNext.hidden = m !== "px"; seg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.m === m));
     vid.hidden = m === "3d" || m === "px"; m3.hidden = m !== "3d"; pxc.hidden = m !== "px";
@@ -607,7 +619,7 @@ const DEMO = "../demo/", SRC = "../src/";
     if (m === "px") { vid.pause(); parallax(); return; }
     clearTimeout(tTimer);
     if (m === "3d") { vid.pause(); cap.textContent = "Live 3D: drag to turn it"; if (auto) tTimer = setTimeout(next, 9000);
-      if (!mini) { mini = true; (await import("./minis.js")).blenderMini(m3); } return; }
+      if (!mini) { mini = true; liveModel(m3).catch(() => import("./minis.js").then((x) => x.blenderMini(m3))); } return; }
     if (m === "blender") { vid.loop = !auto; vid.poster = "blender.jpg"; vid.src = "blender.mp4"; cap.textContent = "Rendered in Blender from the plan: sunrise to after dark"; }
     else { await photos();
       if (!gem.length) return; const g = gem[gi % gem.length]; vid.loop = false; vid.poster = DEMO + g.file.split("/").pop();
