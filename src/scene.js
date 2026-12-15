@@ -66,6 +66,29 @@ export function buildScene(M, opts = {}) {
   return parts;
 }
 
+/** Furniture standing in other furniture: pairs of placed things whose solids run into each other by more than
+ * `tol` metres in every direction. parts = buildScene output (view "full"). Rugs and other thin mats do not count. */
+export function clashes(parts, tol = 0.03) {
+  const things = new Map();
+  for (const p of parts) {
+    if (p.group !== "furniture" || !/^(Item|Furniture)_/.test(p.name || "")) continue;
+    const b = p.kind === "box" ? [p.min, p.max] : p.kind === "cyl" ? [[p.c[0] - p.r, p.c[1] - p.r, p.c[2]], [p.c[0] + p.r, p.c[1] + p.r, p.c[2] + p.h]]
+      : [[0, 1, 2].map((k) => Math.min(...p.verts.map((v) => v[k]))), [0, 1, 2].map((k) => Math.max(...p.verts.map((v) => v[k])))];
+    if (b[1][2] - b[0][2] < 0.03) continue;
+    const key = `${p.level ?? 0}|${p.name}`;
+    if (!things.has(key)) things.set(key, { level: p.level ?? 0, name: p.name, boxes: [] });
+    things.get(key).boxes.push(b);
+  }
+  const list = [...things.values()], out = [];
+  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+    const A = list[i], Bq = list[j]; if (A.level !== Bq.level) continue;
+    let depth = 0;
+    for (const a of A.boxes) for (const b of Bq.boxes) depth = Math.max(depth, Math.min(...[0, 1, 2].map((k) => Math.min(a[1][k], b[1][k]) - Math.max(a[0][k], b[0][k]))));
+    if (depth > tol) out.push({ level: A.level, a: A.name, b: Bq.name, depth });
+  }
+  return out;
+}
+
 function shiftZ(p, dz) {
   if (!dz) return;
   if (p.kind === "box") { p.min = [p.min[0], p.min[1], p.min[2] + dz]; p.max = [p.max[0], p.max[1], p.max[2] + dz]; }

@@ -20,11 +20,11 @@ put(0, "display_fridge", 3.72, 8.6, 270); put(0, "plant_big", 0.45, 0.45); put(0
 put(0, "reception_desk", 8.55, 4.6, 0); put(0, "office_chair", 8.55, 5.4, 0); put(0, "sofa_2", 6.35, 2.2, 90); put(0, "side_table", 6.3, 3.6);
 put(0, "clothes_rack_shop", 10.6, 2.4, 90); put(0, "shop_shelf", 11.1, 4.6, 270); put(0, "mirror_floor", 10.9, 0.9, 315); put(0, "plant_big", 6.2, 0.5);
 put(0, "art_wall", 8.55, 6.34, 0); put(0, "floor_lamp", 6.2, 5.9); put(0, "rug_round", 8.55, 2.4);
-put(0, "shelf_metal", 8.15, 10.1, 90); put(0, "moving_boxes", 8.3, 9.5); put(0, "water_heater", 9.6, 7.0); put(0, "coat_rack", 6.9, 6.9);
+put(0, "shelf_metal", 8.15, 10.1, 90); put(0, "moving_boxes", 9.3, 9.3); put(0, "water_heater", 9.6, 7.0); put(0, "coat_rack", 6.9, 6.9);
 // ---- the pavement in front
 for (const x of [0.5, 5.15, 6.2, 10.9]) put(0, "planter_tall", x, -0.75);
-put(0, "cafe_table", 1.3, -1.9, 0); put(0, "cafe_table", 4.2, -1.9, 0); put(0, "umbrella", 1.3, -1.9); put(0, "street_bench", 8.55, -2.6, 180);
-put(0, "bike_rack", 10.2, -3.0, 0); put(0, "bicycle", 9.8, -3.0, 90); put(0, "bicycle", 10.6, -3.05, 90); put(0, "flower_pots", 7.2, -0.7);
+put(0, "cafe_table", 1.3, -1.9, 0); put(0, "cafe_table", 4.2, -1.9, 0); put(0, "umbrella", 2.75, -1.9); put(0, "street_bench", 8.55, -2.6, 180);
+put(0, "bike_rack", 10.4, -3.0, 0); put(0, "bicycle", 10.4, -2.25, 90); put(0, "flower_pots", 7.2, -0.7);
 // ---- three office floors
 for (const lv of [1, 2, 3]) {
   // Office A (0..5.6 x 0..6.4; sliders at the front x 4.2 and on the left y 3.2)

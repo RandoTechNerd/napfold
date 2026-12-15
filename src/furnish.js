@@ -115,16 +115,23 @@ export function placeFurniture(M, swingBox) {
   const doorways = M.openings.filter((o) => o.isDoor && o.type !== "cupboard").map((o) => {
     const f = o.foot; return o.axis === "v" ? [f[0] - 0.8, f[1] - 0.05, f[2] + 0.8, f[3] + 0.05] : [f[0] - 0.05, f[1] - 0.8, f[2] + 0.05, f[3] + 0.8];
   });
+  // things placed by hand (M.propBoxes) are never stood on. A room with three or more of them has been dressed by
+  // hand, so it gets no automatic furniture at all; with fewer, the automatic pieces find room round them.
+  const props = (M.propBoxes || []).map((b) => grow(b, 0.05));
+  const within = (b, rm) => { const x = (b[0] + b[2]) / 2, y = (b[1] + b[3]) / 2; return rm.rects.some((r) => x > r[0] && x < r[2] && y > r[1] && y < r[3]); };
   for (const rm of M.rooms) {
     const wants = wishList(rm);
     if (!wants.length) continue;
+    if (props.filter((b) => within(b, rm)).length >= 3) continue;
     const rects = [...rm.rects].sort((a, b) => (b[2] - b[0]) * (b[3] - b[1]) - (a[2] - a[0]) * (a[3] - a[1]));
     const blocked = [
       ...fixtures.map((f) => grow(f.rect, f.type === "counter" || f.type === "tall" ? 0.0 : 0)),
       ...fixtures.filter((f) => f.type === "counter").map((f) => frontZone(f.rect, rm, 1.0)),
       ...doorBoxes, ...doorways,
       ...(M.voids || []).map((v) => grow(v, 0.1)),   // never furnish the hole over the stairs
+      ...props,
     ];
+    blocked.solid = props;   // also kept out of the clear space in front of a wardrobe, a desk, a bed
     const windows = M.openings.filter((o) => !o.isDoor);
     let anchor = null; // the sofa or bed, for pieces placed relative to it
     for (const type of wants) {
@@ -183,9 +190,12 @@ function fits(f, clearZone, rm, rects, blocked, out, flat) {
   if (!insideRects(f, rects)) return false;
   if (!flat && blocked.some((b) => overlap(f, b, 0.001))) return false;
   if (!flat && out.some((p) => !CATALOG[p.type].flat && overlap(f, p.foot, 0.001))) return false;
+  // the space kept clear in front of an earlier piece (a desk's chair, a wardrobe's doors) stays clear
+  if (!flat && out.some((p) => p.keep && overlap(f, p.keep, 0.02))) return false;
   if (clearZone) {
     if (!insideRects(clearZone, rects)) return false;
     if (out.some((p) => !CATALOG[p.type].flat && overlap(clearZone, p.foot, 0.02))) return false;
+    if ((blocked.solid || []).some((b) => overlap(clearZone, b, 0.02))) return false;
   }
   return true;
 }
@@ -216,7 +226,7 @@ function againstWall(it, rm, rects, blocked, out, windows, prefer) {
         if (!fits(f, cz, rm, rects, blocked, out)) continue;
         const mid = (s.lo + s.hi) / 2;
         const score = prefer === "center" ? Math.abs(p - mid) - (s.hi - s.lo) * 0.3 : Math.min(p - across / 2 - s.lo, s.hi - p - across / 2);
-        cands.push({ x, y, rot: s.rot, foot: f, score, wall: s, along: p });
+        cands.push({ x, y, rot: s.rot, foot: f, score, wall: s, along: p, ...(cz ? { keep: cz } : {}) });
       }
     }
   }

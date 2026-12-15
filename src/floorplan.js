@@ -9,6 +9,8 @@ import { STANDARDS } from "./library.js";
 import { moveWall } from "./editops.js";
 import { roomUse } from "./furnish.js";
 import { placeFurniture, CATALOG } from "./furnish.js";
+import { itemParts } from "./items.js";
+import { footprint } from "./propsplan.js";
 import { buildScene, leavesOf, MATERIALS } from "./scene.js";
 import { materials, materialsMarkdown, materialsCSV } from "./materials.js";
 export { materials, materialsMarkdown, materialsCSV, buildScene, CATALOG, MATERIALS };
@@ -248,8 +250,33 @@ function resolveLevel(plan) {
   const M = { plan, S, rooms, byId, env, envEdges, inner, outer, openings, H, outerPerim, roomPerim, envArea, floorArea, wallFoot, extFoot, intFoot, intLen };
   M.voids = plan.voids || [];
   if (empty) M.empty = true;
+  // things the user placed on this floor take their ground first: the automatic furniture works round them
+  M.propBoxes = propBoxes(plan.props, plan._level || 0);
   M.furniture = S.furnish ? placeFurniture(M, swingBox) : [];
   return M;
+}
+
+/** Floor boxes [x0, y0, x1, y1] of the placed things on one floor that stand in the way: rugs, ceiling lights and
+ * anything else that never comes between 5 cm and 1.9 m above the floor are left out. */
+export function propBoxes(props, level) {
+  const out = [];
+  for (const pr of props || []) {
+    if ((pr.level || 0) !== level || !pr.at) continue;
+    let pts = [];
+    if (pr.src?.kind === "item") {
+      for (const p of itemParts(pr, 0)) {
+        const zs = p.kind === "box" ? [p.min[2], p.max[2]] : p.kind === "cyl" ? [p.c[2], p.c[2] + p.h] : [p.verts[0][2], p.verts[4][2]];
+        if (zs[1] < 0.05 || zs[0] > 1.9) continue;
+        if (p.kind === "box") pts.push(p.min, p.max);
+        else if (p.kind === "cyl") pts.push([p.c[0] - p.r, p.c[1] - p.r], [p.c[0] + p.r, p.c[1] + p.r]);
+        else pts.push(...p.verts);
+      }
+    } else pts = footprint(pr);
+    if (!pts.length) continue;
+    const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+    out.push([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
+  }
+  return out;
 }
 
 export const FLOOR_DEPTH = 0.3;   // joists + floor between storeys
@@ -270,7 +297,7 @@ export function resolve(plan) {
     const stairHoles = below.filter((f) => f.type === "stair" && !f.hide).map((f) => [...f.rect]);
     const voids = [...(L.voids || []).filter((v) => !stairHoles.some((h) => h.every((x, k) => Math.abs(x - v[k]) < 1e-6))), ...stairHoles];
     below = L.fixtures || [];
-    const sub = { ...plan, rooms: L.rooms, openings: L.openings || [], fixtures: L.fixtures || [], voids, decks: [], labels: [], levels: [] };
+    const sub = { ...plan, _level: levels.length, rooms: L.rooms, openings: L.openings || [], fixtures: L.fixtures || [], voids, decks: [], labels: [], levels: [] };
     const Mi = resolveLevel(sub);
     Mi.name = L.name || `Floor ${levels.length}`;
     Mi.index = levels.length;

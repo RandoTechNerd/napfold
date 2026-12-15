@@ -188,6 +188,12 @@
   dialog input[type=password], dialog textarea, dialog input[type=text] { width:100%; background:var(--bg); border:1px solid var(--line); border-radius:var(--r); padding:8px; }
   dialog textarea { min-height:60px; resize:vertical; }
   dialog .row { display:flex; gap:8px; justify-content:flex-end; margin-top:14px; }
+  #plans-list { list-style:none; margin:10px 0 0; padding:0; max-height:52vh; overflow:auto; border:1px solid var(--line); border-radius:var(--r); }
+  #plans-list li { display:flex; gap:10px; align-items:center; padding:8px 10px; border-bottom:1px solid var(--line); }
+  #plans-list li:last-child { border-bottom:0; }
+  #plans-list li > div { flex:1; min-width:0; }
+  #plans-list small { display:block; margin-top:3px; color:var(--dim); font-size:12px; }
+  #plans-dlg .row { flex-wrap:wrap; }
   .note { color:var(--dim); font-size:12px; margin:6px 0; }
   #np-preview { width:100%; max-height:240px; object-fit:contain; background:#fff; border-radius:6px; margin:8px 0; }
   .np-thumbs { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin:8px 0; }
@@ -649,6 +655,12 @@
   <div class="row"><button class="btn" id="key-clear">Forget key</button><button class="btn" id="key-cancel">Cancel</button><button class="btn primary" id="key-save">Save</button></div>
 </dialog>
 
+<dialog id="plans-dlg">
+  <h3>Your plans</h3>
+  <p class="note">Plans are kept in this browser. Type over a name to change it. Tick the ones you no longer want.</p>
+  <ul id="plans-list"></ul>
+  <div class="row"><button class="btn" id="plans-older" hidden></button><button class="btn" id="plans-all">Tick all</button><span style="flex:1"></span><button class="btn" id="plans-del" disabled>Delete ticked</button><button class="btn primary" id="plans-close">Done</button></div>
+</dialog>
 <dialog id="site-dlg">
   <h3>Start from an address</h3>
   <p class="note">Napfold looks the address up on OpenStreetMap once (suggestions as you type come from Photon, an OpenStreetMap search): the building's outline and storeys, the houses round it, and the ground's slope (USGS in the US). Only the shapes in metres are kept, never the address.</p>
@@ -797,11 +809,69 @@ async function loadPlan(id) {
   renderPicker();
   rebuild(true);
 }
+// the picker: your own plans first (newest on top), the samples after them. Plans that share a name also show when
+// they were made, so nine "Existing building" lines can be told apart; "Manage plans" renames and deletes them.
+const isSample = (id) => SAMPLES.some(([s]) => s === id);
+const madeAt = (id) => Number((/^local:(\d+)$/.exec(id) || [])[1]) || 0;
+const madeText = (id) => { const t = madeAt(id); return t ? new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : ""; };
+const ownPlans = () => Object.entries(myPlans).filter(([id]) => !isSample(id)).sort((a, b) => madeAt(b[0]) - madeAt(a[0]));
 function renderPicker() {
-  const opts = [...SAMPLES.map(([id, n]) => [id, myPlans[id] ? n + " (edited)" : n]), ...Object.entries(myPlans).filter(([id]) => !SAMPLES.some(([s]) => s === id)).map(([id, p]) => [id, p.name])];
-  $("plan-pick").innerHTML = opts.map(([id, n]) => `<option value="${esc(id)}" ${id === current ? "selected" : ""}>${esc(n)}</option>`).join("");
+  const own = ownPlans(), count = {};
+  for (const [, p] of own) count[p.name] = (count[p.name] || 0) + 1;
+  const opt = ([id, n]) => `<option value="${esc(id)}" ${id === current ? "selected" : ""}>${esc(n)}</option>`;
+  const mine = own.map(([id, p]) => [id, (p.name || "Plan") + (count[p.name] > 1 && madeText(id) ? " \u00b7 " + madeText(id) : "")]);
+  const samples = SAMPLES.map(([id, n]) => [id, myPlans[id] ? n + " (edited)" : n]);
+  $("plan-pick").innerHTML = (mine.length ? `<optgroup label="Your plans">${mine.map(opt).join("")}<option value="__manage">Manage plans\u2026</option></optgroup>` : "")
+    + `<optgroup label="Samples">${samples.map(opt).join("")}</optgroup>`;
 }
-$("plan-pick").onchange = (e) => loadPlan(e.target.value);
+$("plan-pick").onchange = (e) => { if (e.target.value === "__manage") { e.target.value = current; openPlans(); } else loadPlan(e.target.value); };
+
+// ---------- manage plans: rename, delete, clear out older copies of the same building ----------
+const buildingSig = (p) => (p?.extras?.site?.from === "address" ? JSON.stringify((p.rooms?.[0]?.rects || []).map((r) => r.map((v) => Math.round(v * 10)))) : null);
+function olderCopies() {   // ids of address-started plans with a newer plan of the same footprint
+  const seen = new Set(), out = [];
+  for (const [id, p] of ownPlans()) { const g = buildingSig(p); if (!g) continue; if (seen.has(g)) out.push(id); else seen.add(g); }
+  return out;
+}
+function openPlans() {
+  const own = ownPlans(), older = olderCopies();
+  $("plans-list").innerHTML = own.map(([id, p]) => {
+    const floors = 1 + (p.levels || []).filter((l) => !l.hide).length;
+    const meta = [madeText(id), `${floors} floor${floors > 1 ? "s" : ""}`, p.extras?.site?.from === "address" ? "from an address" : id.startsWith("shared:") ? "shared with you" : "", id === current ? "open now" : ""].filter(Boolean).join(" \u00b7 ");
+    return `<li><input type="checkbox" data-id="${esc(id)}" aria-label="Tick to delete"><div><input type="text" data-name="${esc(id)}" value="${esc(p.name || "Plan")}" maxlength="60" aria-label="Plan name"><small>${esc(meta)}</small></div></li>`;
+  }).join("");
+  $("plans-older").hidden = !older.length;
+  $("plans-older").textContent = `Tick ${older.length} older cop${older.length === 1 ? "y" : "ies"} of the same building`;
+  $("plans-older").onclick = () => { for (const c of $("plans-list").querySelectorAll("input[type=checkbox]")) if (older.includes(c.dataset.id)) c.checked = true; plansCount(); };
+  plansCount();
+  $("plans-dlg").showModal();
+}
+const plansTicked = () => [...$("plans-list").querySelectorAll("input[type=checkbox]:checked")].map((c) => c.dataset.id);
+function plansCount() { const n = plansTicked().length; $("plans-del").disabled = !n; $("plans-del").textContent = n ? `Delete ${n} plan${n > 1 ? "s" : ""}` : "Delete ticked"; }
+$("plans-list").onchange = (e) => {
+  const id = e.target.dataset.name;
+  if (!id) return plansCount();
+  const name = e.target.value.trim().slice(0, 60); if (!name || !myPlans[id]) { e.target.value = myPlans[id]?.name || ""; return; }
+  myPlans[id].name = name; store.set("fpl-plans", myPlans);
+  if (id === current) { base.name = name; rebuild(); }
+  renderPicker();
+};
+$("plans-all").onclick = () => { const boxes = [...$("plans-list").querySelectorAll("input[type=checkbox]")], on = boxes.some((c) => !c.checked); boxes.forEach((c) => (c.checked = on)); plansCount(); };
+$("plans-close").onclick = () => $("plans-dlg").close();
+$("plans-del").onclick = async () => {
+  const ids = plansTicked(); if (!ids.length) return;
+  if (!confirm(`Delete ${ids.length} plan${ids.length > 1 ? "s" : ""} from this browser? This cannot be undone.`)) return;
+  const P = await import("./src/props3d.js");
+  for (const id of ids) {
+    for (const pr of myPlans[id]?.props || []) P.deleteGLB(id, pr.id).catch(() => {});
+    for (const g of ["map", "aerial", "map-far", "aerial-far"]) P.deleteGLB(id, "blob:ground-" + g).catch(() => {});
+    delete myPlans[id]; localStorage.removeItem("fpl-undo:" + id); localStorage.removeItem("fpl-answers:" + id);
+  }
+  store.set("fpl-plans", myPlans);
+  $("plans-dlg").close();
+  if (ids.includes(current)) await loadPlan(ownPlans()[0]?.[0] || SAMPLE); else renderPicker();
+  toast(`${ids.length} plan${ids.length > 1 ? "s" : ""} deleted`);
+};
 
 // ---------- build everything from the plan + answers ----------
 const viewer = createViewer($("view3d"));
